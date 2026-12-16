@@ -407,6 +407,12 @@ public class BrokerCredentialService {
     }
 
     /** Package-private-ish helper reused by OrderExecutionService so decryption logic lives in one place. */
+    /** For closing a position only: also accepts a revoked credential, as monitoring does. */
+    BrokerCredential ownedCredentialForExit(String userId, String credentialId) {
+        return credentialRepo.findByIdAndUserId(credentialId, userId)
+            .orElseThrow(() -> new IllegalArgumentException("No broker credential found for this user with that id."));
+    }
+
     BrokerCredential ownedCredential(String userId, String credentialId) {
         return credentialRepo.findByIdAndUserId(credentialId, userId)
             .filter(BrokerCredential::isActive)

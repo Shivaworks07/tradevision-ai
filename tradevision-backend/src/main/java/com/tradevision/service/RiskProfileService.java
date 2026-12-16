@@ -731,13 +731,9 @@ public class RiskProfileService {
      * it; the user must still separately revoke the key on the broker's own site if they believe
      * it was genuinely exposed.
      *
-     * Deactivating every credential also stops PositionMonitorService from monitoring any
-     * position still open on them (its reconciliation loop skips inactive credentials), which is
-     * the correct trade-off for a genuine suspected-compromise scenario -- "stop touching this
-     * credential at all" -- as distinct from haltAll() alone, which stops new trades while still
-     * keeping existing positions monitored. The exact count of open positions this action is
-     * about to stop monitoring is computed before deactivation and returned to the caller so the
-     * consequence is stated concretely rather than left implicit.
+     * A deactivated credential takes no new orders, but positions still open on it keep being
+     * monitored and protected (and can be closed manually) until they are resolved. The count of
+     * those positions is returned so the caller can be told.
      */
     public long emergencyRevokeAll(String userId, String reason) {
         String effectiveReason = reason != null && !reason.isBlank() ? reason : "Emergency account revocation requested by user.";

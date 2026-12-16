@@ -497,7 +497,8 @@ public class BinanceBrokerAdapter implements BrokerAdapter {
                 o.path("side").asText(),
                 o.path("status").asText(),
                 new BigDecimal(o.path("origQty").asText("0")),
-                new BigDecimal(o.path("price").asText("0"))
+                new BigDecimal(o.path("price").asText("0")),
+                o.path("clientOrderId").asText(null)
             ));
         }
         return result;
@@ -622,6 +623,11 @@ public class BinanceBrokerAdapter implements BrokerAdapter {
         // placement would have no reliable way to be told apart from a genuine failure.
         String clientId = (listClientOrderId != null && !listClientOrderId.isBlank())
             ? "&listClientOrderId=" + enc(listClientOrderId) : "";
+        // Binance gives OCO legs random ids unless told otherwise. Tagging them as ours lets the
+        // emergency flatten tell a leftover leg apart from an order the user placed by hand.
+        if (listClientOrderId != null && listClientOrderId.startsWith("tv-") && listClientOrderId.length() <= 34) {
+            clientId += "&aboveClientOrderId=" + enc(listClientOrderId + "-a") + "&belowClientOrderId=" + enc(listClientOrderId + "-b");
+        }
 
         if (trailingDeltaBips != null) {
             // A market stop with no stopPrice: it starts trailing immediately. With a stopPrice,

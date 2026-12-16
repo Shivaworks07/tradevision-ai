@@ -1020,7 +1020,7 @@ class PositionSafetyServiceTest {
     void strayOpenOrderForSymbol_isCancelledBeforeTheSell() {
         Position position = openPosition(1.0, 100, 10.0);
         when(adapter.getOpenOrders(any(), any(), any(), any())).thenReturn(
-            List.of(new OpenOrderInfo("999", null, "BTCUSDT", "SELL", "NEW", BigDecimal.valueOf(1.0), BigDecimal.valueOf(95))));
+            List.of(new OpenOrderInfo("999", null, "BTCUSDT", "SELL", "NEW", BigDecimal.valueOf(1.0), BigDecimal.valueOf(95), "tv-r-x")));
         when(adapter.cancelOrder(any(), any(), any(), eq("BTCUSDT"), eq("999")))
             .thenReturn(new OrderResult(true, "999", "c999", "CANCELED", null, null, "{}", null));
         when(adapter.getBalance(any(), any(), any())).thenReturn(
@@ -1059,7 +1059,7 @@ class PositionSafetyServiceTest {
     void cancellingStrayOrderFails_stillProceedsWithFlatten() {
         Position position = openPosition(1.0, 100, 10.0);
         when(adapter.getOpenOrders(any(), any(), any(), any())).thenReturn(
-            List.of(new OpenOrderInfo("999", null, "BTCUSDT", "SELL", "NEW", BigDecimal.valueOf(1.0), BigDecimal.valueOf(95))));
+            List.of(new OpenOrderInfo("999", null, "BTCUSDT", "SELL", "NEW", BigDecimal.valueOf(1.0), BigDecimal.valueOf(95), "tv-r-x")));
         when(adapter.cancelOrder(any(), any(), any(), eq("BTCUSDT"), eq("999")))
             .thenThrow(new RuntimeException("simulated cancel failure"));
         when(adapter.getBalance(any(), any(), any())).thenReturn(
@@ -1088,7 +1088,7 @@ class PositionSafetyServiceTest {
         Position position = openPosition(1.0, 100, 10.0);
         position.setId("pos1");
         when(adapter.getOpenOrders(any(), any(), any(), any())).thenReturn(
-            List.of(new OpenOrderInfo("888", null, "BTCUSDT", "SELL", "NEW", BigDecimal.valueOf(0.5), BigDecimal.valueOf(90))));
+            List.of(new OpenOrderInfo("888", null, "BTCUSDT", "SELL", "NEW", BigDecimal.valueOf(0.5), BigDecimal.valueOf(90), "tv-r-x")));
         com.tradevision.model.Order trackedToOtherPosition = new com.tradevision.model.Order();
         trackedToOtherPosition.setPositionId("some-other-position");
         when(orderRepository.findByCredentialIdAndSymbolAndBrokerOrderId(eq("cred1"), eq("BTCUSDT"), eq("888")))
@@ -1112,7 +1112,7 @@ class PositionSafetyServiceTest {
         Position position = openPosition(1.0, 100, 10.0);
         position.setId("pos1");
         when(adapter.getOpenOrders(any(), any(), any(), any())).thenReturn(
-            List.of(new OpenOrderInfo("999", null, "BTCUSDT", "SELL", "NEW", BigDecimal.valueOf(1.0), BigDecimal.valueOf(95))));
+            List.of(new OpenOrderInfo("999", null, "BTCUSDT", "SELL", "NEW", BigDecimal.valueOf(1.0), BigDecimal.valueOf(95), "tv-r-x")));
         com.tradevision.model.Order trackedToThisPosition = new com.tradevision.model.Order();
         trackedToThisPosition.setPositionId("pos1");
         when(orderRepository.findByCredentialIdAndSymbolAndBrokerOrderId(eq("cred1"), eq("BTCUSDT"), eq("999")))
@@ -1182,7 +1182,7 @@ class PositionSafetyServiceTest {
         when(positionRepo.findByCredentialIdAndStatus(eq("cred1"), eq("OPEN")))
             .thenReturn(List.of(position));
         when(adapter.getOpenOrders(any(), any(), any(), any())).thenReturn(
-            List.of(new OpenOrderInfo("666", "list-99", "BTCUSDT", "SELL", "NEW", BigDecimal.valueOf(1.0), BigDecimal.valueOf(95))));
+            List.of(new OpenOrderInfo("666", "list-99", "BTCUSDT", "SELL", "NEW", BigDecimal.valueOf(1.0), BigDecimal.valueOf(95), "tv-r-old-b")));
         when(adapter.cancelOrder(any(), any(), any(), eq("BTCUSDT"), eq("666")))
             .thenReturn(new OrderResult(true, "666", "c666", "CANCELED", null, null, "{}", null));
         when(adapter.getBalance(any(), any(), any())).thenReturn(
@@ -1357,5 +1357,22 @@ class PositionSafetyServiceTest {
 
         verify(adapter).placeOrder(any(), any(), any(), any());
         assertThat(position.getStatus()).isEqualTo("NAKED_FLATTENED");
+    }
+
+    @Test
+    @DisplayName("emergencyFlatten: an order the user placed by hand on the same symbol is never cancelled")
+    void manualOrderOnSameSymbol_isLeftAlone() {
+        Position position = openPosition(1.0, 100, 10.0);
+        when(adapter.getOpenOrders(any(), any(), any(), any())).thenReturn(List.of(new OpenOrderInfo(
+            "123", null, "BTCUSDT", "SELL", "NEW", BigDecimal.valueOf(0.5), BigDecimal.valueOf(500), "web_abc123")));
+        when(adapter.getBalance(any(), any(), any())).thenReturn(
+            List.of(new AssetBalance("BTC", BigDecimal.valueOf(1.0), BigDecimal.valueOf(0.5))));
+        when(adapter.placeOrder(any(), any(), any(), any())).thenReturn(fullSuccess(1.0, 105, List.of()));
+
+        service.emergencyFlatten(credential, adapter, "key", "secret", position, "test reason");
+
+        verify(adapter, never()).cancelOrder(any(), any(), any(), any(), eq("123"));
+        verify(credentialService).audit(any(), any(), any(), eq("FLATTEN_FOREIGN_ORDER_LEFT"), any());
+        verify(adapter).placeOrder(any(), any(), any(), any());
     }
 }

@@ -174,7 +174,7 @@ public class PositionDashboardService {
             throw new IllegalStateException("This position is not open — nothing to flatten.");
         }
 
-        BrokerCredential credential = credentialService.ownedCredential(userId, position.getCredentialId());
+        BrokerCredential credential = credentialService.ownedCredentialForExit(userId, position.getCredentialId());
         BrokerAdapter adapter = credentialService.adapterForCredential(credential);
         String apiKey = credentialService.decrypt(credential, true);
         String apiSecret = credentialService.decrypt(credential, false);

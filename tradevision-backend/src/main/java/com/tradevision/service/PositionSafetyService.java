@@ -337,9 +337,8 @@ public class PositionSafetyService {
      * still-open position is left completely untouched, since cancelling it would leave that
      * other position naked until the next reconciliation pass -- not this flatten's business.
      * Only an order that belongs to THIS position, or that this application has no record of at
-     * all (a genuinely untracked/stray order, including one placed manually -- this emergency
-     * safety path has always treated those as fair game to clear before a real-money sell), is
-     * cancelled.
+     * all, is cancelled only if this application placed it (a "tv-" client order id). Orders
+     * the user placed by hand are left alone.
      */
     private void cancelOtherOpenOrdersForSymbol(BrokerCredential credential, BrokerAdapter adapter,
                                                  String apiKey, String apiSecret, Position position) {
@@ -390,13 +389,25 @@ public class PositionSafetyService {
                     order.orderId(), position.getSymbol(), position.getId(), tracked.getPositionId());
                 continue;
             }
+            // Cancel only what is provably ours. Anything else on the symbol may be the user's own
+            // order; if it locks coins, the sell below is capped and the shortfall is escalated.
+            boolean ownedByThisPosition = (order.orderListId() != null && order.orderListId().equals(position.getOcoOrderListId()))
+                || (tracked != null && position.getId().equals(tracked.getPositionId()));
+            boolean placedByThisApp = order.clientOrderId() != null && order.clientOrderId().startsWith("tv-");
+            if (!ownedByThisPosition && !placedByThisApp) {
+                credentialService.audit(position.getUserId(), credential.getId(), credential.getBroker(), "FLATTEN_FOREIGN_ORDER_LEFT",
+                    "Emergency flatten on " + position.getSymbol() + " (position " + position.getId() + "): left open order "
+                        + order.orderId() + " (" + order.side() + " " + order.quantity() + " @ " + order.price() + ") in place because "
+                        + "this application did not place it. If it locks coins needed for the sell, cancel it on the exchange.");
+                continue;
+            }
             try {
                 OrderResult cancel = adapter.cancelOrder(apiKey, apiSecret, credential.getMode(), position.getSymbol(), order.orderId());
                 if (cancel != null && cancel.success()) {
                     credentialService.audit(position.getUserId(), credential.getId(), credential.getBroker(), "FLATTEN_STRAY_ORDER_CANCELLED",
                         "Emergency flatten on " + position.getSymbol() + " (position " + position.getId() + "): cancelled an open order ("
-                            + order.orderId() + ", " + order.side() + " " + order.quantity() + " @ " + order.price() + ") belonging to this "
-                            + "position or untracked by this application's own records, before attempting the sell -- prevents it from "
+                            + order.orderId() + ", " + order.side() + " " + order.quantity() + " @ " + order.price() + ") placed by this "
+                            + "application, before attempting the sell -- prevents it from "
                             + "locking coins the sell needs.");
                 } else {
                     log.warn("Cancelling open order {} on {} before emergency-flattening position {} did not report success ({}) -- "

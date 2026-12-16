@@ -2,6 +2,7 @@
 .th{display:flex;justify-content:space-between;align-items:center;padding:13px 18px;background:#0F1525;border-bottom:1px solid #1E2D4A;
   .th-brand{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:700;color:#E8EDF5;.th-src{font-size:10px;color:#4A5568;background:#141B2D;border:1px solid #1E2D4A;padding:2px 7px;border-radius:5px;}}
   .th-right{display:flex;align-items:center;gap:10px;}
+  .live-badge.polling{color:#FFB800;.ld{background:#FFB800;animation:none;}}
   .live-badge{display:flex;align-items:center;gap:5px;font-size:10px;font-weight:700;color:#00FF88;letter-spacing:1px;.ld{width:6px;height:6px;border-radius:50%;background:#00FF88;animation:pulse 1.5s infinite;}}
   .upd{font-size:10px;color:#4A5568;font-family:'JetBrains Mono',monospace;}
   .cur-ind{font-size:10px;font-weight:700;padding:3px 9px;border-radius:10px;background:rgba(0,212,255,0.1);color:#00D4FF;border:1px solid rgba(0,212,255,0.2);&.inr{background:rgba(0,255,136,0.1);color:#00FF88;border-color:rgba(0,255,136,0.2);}}

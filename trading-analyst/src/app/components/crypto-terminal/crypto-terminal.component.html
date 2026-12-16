@@ -4,7 +4,7 @@
     <div class="th-brand"><span>Live Terminal</span><span class="th-src">Binance OHLCV</span></div>
     <div class="th-right">
       <span class="cur-ind" [class.inr]="currency.currency()==='INR'">{{currency.currency()==='INR'?'₹ INR':'$ USD'}}</span>
-      <span class="live-badge" [title]="'Binance REST polling, not a WebSocket stream. Chart refreshes every ' + pollSeconds + 's; the price can be up to that old.'"><span class="ld"></span>POLLING · {{pollSeconds}}s</span>
+      <span class="live-badge" [class.polling]="feedMode !== 'LIVE'" [title]="feedMode === 'LIVE' ? 'Binance WebSocket stream: candles update in real time.' : 'Binance REST polling (WebSocket not connected). The price can be up to this old.'"><span class="ld"></span>{{feedLabel}}</span>
       <span class="upd" *ngIf="lastUpdated">{{lastUpdated}}</span>
     </div>
   </div>

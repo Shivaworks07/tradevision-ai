@@ -114,6 +114,7 @@ export class BrokerSettingsComponent implements OnInit {
   maxSymbolExposureQuote = 0; // 0 = disabled, matching the backend model's own default
   maxPriceDeviationPercent = 1.5;
   circuitBreakerThreshold = 3;
+  trailingStopEnabled = false;
   // No dedicated editor UI for group membership yet, but these are loaded here and sent
   // back unmodified on save, so a save from this form never wipes out correlation
   // groups/caps configured through some other path (a future editor, or the API directly).
@@ -204,6 +205,7 @@ export class BrokerSettingsComponent implements OnInit {
         // every save that doesn't itself change them.
         if (p.maxSymbolExposureQuote) this.maxSymbolExposureQuote = p.maxSymbolExposureQuote;
         if (p.maxPriceDeviationPercent) this.maxPriceDeviationPercent = p.maxPriceDeviationPercent;
+        this.trailingStopEnabled = !!p.trailingStopEnabled;
         if (p.circuitBreakerThreshold) this.circuitBreakerThreshold = p.circuitBreakerThreshold;
         this.correlationGroups = p.correlationGroups || {};
         this.correlationGroupCaps = p.correlationGroupCaps || {};
@@ -246,9 +248,23 @@ export class BrokerSettingsComponent implements OnInit {
   saveRiskProfile() {
     const c = this.selected();
     if (!c) return;
+    if (c.mode !== 'LIVE') { this.submitRiskProfile(c.id); return; }
+    // The backend requires a fresh verification code to change a LIVE profile.
+    this.broker.requestRiskProfileOtp(c.id).subscribe({
+      next: (r: any) => {
+        const code = prompt(r.message || 'Enter the verification code we sent you.')?.trim();
+        if (code) this.submitRiskProfile(c.id, code);
+      },
+      error: (e) => this.show('error', e?.error?.message || 'Could not send a verification code.')
+    });
+  }
+
+  private submitRiskProfile(credentialId: string, stepUpOtp?: string) {
     const symbols = this.enabledSymbolsCsv.split(',').map(s => s.trim().toUpperCase()).filter(Boolean);
     this.broker.saveRiskProfile({
-      credentialId: c.id,
+      credentialId,
+      stepUpOtp,
+      trailingStopEnabled: this.trailingStopEnabled,
       autoTradeEnabled: this.autoTradeEnabled,
       enabledSymbols: symbols,
       minConfidence: this.minConfidence,

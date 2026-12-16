@@ -205,6 +205,10 @@
           Max total exposure, max drawdown, and max orders/hour must all be set above zero before this credential
           can be authorized for autonomous LIVE trading.
         </div>
+        <label style="display:flex;gap:8px;align-items:center;margin:8px 0">
+          <input type="checkbox" [(ngModel)]="trailingStopEnabled" />
+          Trailing stop: the stop follows the price up, keeping the trade's starting stop distance
+        </label>
         <button class="btn-primary" (click)="saveRiskProfile()">Save risk profile</button>
         @if (riskProfile(); as rp) {
           <div class="bs-halt-row">

@@ -642,7 +642,7 @@ public class AutoTradeService {
             return;
         }
 
-        BigDecimal quantity = sizePosition(profile, signal, serverSignal, adapter, apiKey, apiSecret, credential.getMode(), livePrice);
+        BigDecimal quantity = sizePosition(profile, signal, serverSignal, gate.serverRegime(), adapter, apiKey, apiSecret, credential.getMode(), livePrice);
         if (quantity == null || quantity.signum() <= 0) {
             credentialService.audit(profile.getUserId(), credential.getId(), credential.getBroker(),
                 "SIGNAL_NO_TRADE", "Signal on " + signal.getSymbol() + ": could not size a valid position (balance/quote-asset/sizing check failed).");
@@ -1587,12 +1587,21 @@ public class AutoTradeService {
         }
     }
 
+    private static double regimeMultiplier(String regime) {
+        if (regime == null) return 1.0;
+        return switch (regime.toUpperCase()) {
+            case "HIGH_VOLATILITY", "PANIC" -> 0.5;
+            case "ILLIQUID", "LOW_LIQUIDITY" -> 0.25;
+            default -> 1.0;
+        };
+    }
+
     /**
      * Sizes a position: quantity = (available quote balance × riskPerTradePercent) / stop-loss distance,
      * capped by maxPositionQuoteAmount. Returns null if a quote-asset balance can't be established —
      * that's treated as "can't size safely", not "assume zero risk and trade anyway".
      */
-    private BigDecimal sizePosition(RiskProfile profile, TradeCallRecord signal, ServerSignalEngine.Signal serverSignal,
+    private BigDecimal sizePosition(RiskProfile profile, TradeCallRecord signal, ServerSignalEngine.Signal serverSignal, String serverRegime,
                                      BrokerAdapter adapter, String apiKey, String apiSecret, BrokerMode mode, BigDecimal livePrice) {
         // Quote asset comes from real exchange metadata (SymbolRules, sourced from
         // exchangeInfo), not a hardcoded suffix-matching list.
@@ -1646,17 +1655,13 @@ public class AutoTradeService {
         // High-volatility regimes get less capital per trade; anything the signal
         // itself can't identify a regime for is treated as normal risk, not reduced — an unknown
         // regime is not evidence of danger on its own.
-        String regime = signal.getFeatures() != null ? signal.getFeatures().getRegime() : null;
-        if (regime != null) {
-            double regimeMultiplier = switch (regime.toUpperCase()) {
-                case "HIGH_VOLATILITY", "PANIC" -> 0.5;
-                case "ILLIQUID", "LOW_LIQUIDITY" -> 0.25;
-                default -> 1.0;
-            };
-            if (regimeMultiplier < 1.0) {
-                riskAmount = riskAmount.multiply(BigDecimal.valueOf(regimeMultiplier));
-                log.info("Regime {} on {} — reducing risk amount to {}x", regime, signal.getSymbol(), regimeMultiplier);
-            }
+        // The server's own reading decides; the client's can only reduce the size further.
+        String clientRegime = signal.getFeatures() != null ? signal.getFeatures().getRegime() : null;
+        double regimeMultiplier = Math.min(regimeMultiplier(serverRegime), regimeMultiplier(clientRegime));
+        if (regimeMultiplier < 1.0) {
+            riskAmount = riskAmount.multiply(BigDecimal.valueOf(regimeMultiplier));
+            log.info("Regime (server {}, client {}) on {} — reducing risk amount to {}x",
+                serverRegime, clientRegime, signal.getSymbol(), regimeMultiplier);
         }
 
         BigDecimal quantity = riskAmount.divide(stopDistance, 8, RoundingMode.DOWN);
@@ -1678,9 +1683,15 @@ public class AutoTradeService {
             }
         }
 
+        // Caps are checked against what the order is likely to cost: the higher of the signal and
+        // live prices, plus the same buffer for fees and slippage as the balance cap above.
+        BigDecimal capPrice = BigDecimal.valueOf(serverSignal.entry());
+        if (livePrice != null) capPrice = capPrice.max(livePrice);
+        capPrice = capPrice.multiply(BigDecimal.ONE.add(BALANCE_SAFETY_BUFFER));
+
         if (profile.getMaxPositionQuoteAmount() != null && profile.getMaxPositionQuoteAmount().signum() > 0) {
             BigDecimal capQuantity = profile.getMaxPositionQuoteAmount()
-                .divide(BigDecimal.valueOf(serverSignal.entry()), 8, RoundingMode.DOWN);
+                .divide(capPrice, 8, RoundingMode.DOWN);
             if (quantity.compareTo(capQuantity) > 0) quantity = capQuantity;
         }
         // Same approach as effectiveRiskPercent above: a plan's own optional maxCapital is a
@@ -1688,7 +1699,7 @@ public class AutoTradeService {
         // for it -- both caps apply, whichever is smaller wins.
         if (plan != null && plan.getMaxCapital() != null && plan.getMaxCapital() > 0) {
             BigDecimal planCapQuantity = BigDecimal.valueOf(plan.getMaxCapital())
-                .divide(BigDecimal.valueOf(serverSignal.entry()), 8, RoundingMode.DOWN);
+                .divide(capPrice, 8, RoundingMode.DOWN);
             if (quantity.compareTo(planCapQuantity) > 0) quantity = planCapQuantity;
         }
         return quantity;

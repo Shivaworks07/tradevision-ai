@@ -218,6 +218,18 @@ public class RiskEngineService {
         return value == null ? null : new org.bson.types.Decimal128(value);
     }
 
+    /** Halts trading when today's realised losses plus what open positions are currently losing reach the daily limit. */
+    public void enforceDailyLoss(RiskProfile profile, BigDecimal openLossQuote) {
+        BigDecimal limit = profile.getDailyLossLimitQuote();
+        if (profile.isTradingHalted() || limit == null || limit.signum() <= 0) return;
+        resetDailyCounterIfNewDay(profile);
+        BigDecimal realized = profile.getDailyRealizedLossQuote() != null ? profile.getDailyRealizedLossQuote() : BigDecimal.ZERO;
+        if (realized.add(openLossQuote).compareTo(limit) >= 0) {
+            haltForDailyLoss(profile, "Daily loss limit reached on " + today() + " (realised " + realized.toPlainString()
+                + " + open positions " + openLossQuote.toPlainString() + ", limit " + limit.toPlainString() + ")");
+        }
+    }
+
     public void recordRealizedLoss(RiskProfile profile, BigDecimal lossQuoteAmount) {
         if (lossQuoteAmount.signum() <= 0) return;
 
@@ -318,8 +330,12 @@ public class RiskEngineService {
     }
 
     private void haltForDailyLoss(RiskProfile profile) {
+        haltForDailyLoss(profile, "Daily loss limit reached on " + today());
+    }
+
+    private void haltForDailyLoss(RiskProfile profile, String reason) {
         profile.setTradingHalted(true);
-        profile.setHaltReason("Daily loss limit reached on " + today());
+        profile.setHaltReason(reason);
         profile.setUpdatedAt(LocalDateTime.now());
         // Targeted $set on just these three fields, not a full-document save — avoids stomping
         // any other field a concurrent operation (e.g. the circuit breaker) might have changed

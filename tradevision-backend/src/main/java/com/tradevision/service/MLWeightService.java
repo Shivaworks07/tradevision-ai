@@ -1,5 +1,6 @@
 package com.tradevision.service;
 
+import com.tradevision.model.BrokerMode;
 import com.tradevision.model.MLWeights;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -46,17 +47,18 @@ public class MLWeightService {
 
     private final MongoTemplate mongoTemplate;
 
-    private String keyFor(String market, String symbol) {
-        return market + ":" + symbol;
+    private String keyFor(String userId, BrokerMode mode, String market, String symbol) {
+        // Scoped so that paper or testnet results, or another user's, never change live signals.
+        return userId + ":" + mode + ":" + market + ":" + symbol;
     }
 
     /** Returns the current learned weights for this symbol, or defaults (1.0 for all four)
      *  if none have been recorded yet, matching the frontend's own fallback behavior. */
-    public MLWeights getWeights(String market, String symbol) {
-        MLWeights existing = mongoTemplate.findById(keyFor(market, symbol), MLWeights.class);
+    public MLWeights getWeights(String userId, BrokerMode mode, String market, String symbol) {
+        MLWeights existing = mongoTemplate.findById(keyFor(userId, mode, market, symbol), MLWeights.class);
         if (existing != null) return existing;
         MLWeights fresh = new MLWeights();
-        fresh.setId(keyFor(market, symbol));
+        fresh.setId(keyFor(userId, mode, market, symbol));
         fresh.setSymbol(symbol);
         return fresh;
     }
@@ -74,9 +76,9 @@ public class MLWeightService {
      * @param patterns the pattern list recorded on the original Signal at generation time.
      * @param volumeRatio the volume-ratio value recorded on the original Signal at generation time.
      */
-    public void recordOutcome(String market, String symbol, String result, boolean wasLong,
+    public void recordOutcome(String userId, BrokerMode mode, String market, String symbol, String result, boolean wasLong,
                                double rsi14, boolean macdBull, List<String> patterns, double volumeRatio) {
-        MLWeights mem = getWeights(market, symbol);
+        MLWeights mem = getWeights(userId, mode, market, symbol);
 
         boolean isWin = result != null && result.startsWith("HIT_T");
         int totalCalls = mem.getTotalCalls() + 1;
@@ -124,7 +126,7 @@ public class MLWeightService {
         }
 
         mongoTemplate.upsert(
-            new Query(Criteria.where("_id").is(keyFor(market, symbol))),
+            new Query(Criteria.where("_id").is(keyFor(userId, mode, market, symbol))),
             new Update()
                 .set("symbol", symbol)
                 .set("totalCalls", totalCalls).set("wins", wins).set("losses", losses).set("winRate", winRate)

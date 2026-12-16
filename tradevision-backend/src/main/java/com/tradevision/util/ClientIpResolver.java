@@ -23,9 +23,7 @@ import java.net.UnknownHostException;
  * its own real remote address as the rate-limit key, regardless of any X-Forwarded-For header it
  * sends.
  *
- * If trusted-proxy-cidrs is left blank while trust-forwarded-for is true, X-Forwarded-For is
- * trusted from any source — narrowing that further requires configuring the real proxy/LB's
- * source CIDR(s), which only the deployment's operator can correctly supply. CIDR matching is
+ * If trusted-proxy-cidrs is blank, X-Forwarded-For is never trusted. CIDR matching is
  * IPv4 only ("a.b.c.d/n", or a bare address treated as /32); an unparseable or IPv6 remote
  * address is never treated as trusted, so a mismatch fails closed, not open.
  */
@@ -36,29 +34,33 @@ public final class ClientIpResolver {
     private ClientIpResolver() {}
 
     /**
-     * Resolves the client IP to use as a rate-limit key. header is only trusted (and its FIRST,
-     * left-most entry used -- the original client as seen by the nearest trusted hop) when both
-     * trustForwardedFor is true and the request's real remote address is a trusted proxy per
-     * trustedProxyCidrsCsv (comma-separated CIDRs, or blank to trust any remote address the same
-     * way this codebase's own pre-fix behavior always did once the boolean alone was set).
+     * Resolves the client IP to use as a rate-limit key: the rightmost X-Forwarded-For address
+     * that is not a trusted proxy, or the real remote address when the header cannot be trusted.
      */
     public static String resolve(HttpServletRequest req, boolean trustForwardedFor, String trustedProxyCidrsCsv) {
         String remoteAddr = req.getRemoteAddr();
         if (trustForwardedFor && isTrustedProxy(remoteAddr, trustedProxyCidrsCsv)) {
-            String header = req.getHeader("X-Forwarded-For");
-            if (header != null && !header.isBlank()) {
-                String candidate = header.split(",")[0].trim();
-                if (!candidate.isBlank()) return candidate;
+            // A proxy may extend the client's header or add its own line, so read every line.
+            var lines = req.getHeaders("X-Forwarded-For");
+            if (lines == null) return remoteAddr;
+            String[] hops = String.join(",", java.util.Collections.list(lines)).split(",");
+            // Only the entries added by trusted proxies are reliable; anything to the left of the
+            // first untrusted address was written by the client.
+            String client = remoteAddr;
+            for (int i = hops.length - 1; i >= 0; i--) {
+                String hop = hops[i].trim();
+                if (hop.isEmpty()) continue;
+                client = hop;
+                if (!isTrustedProxy(hop, trustedProxyCidrsCsv)) break;
             }
+            return client;
         }
         return remoteAddr;
     }
 
     private static boolean isTrustedProxy(String remoteAddr, String trustedProxyCidrsCsv) {
         if (trustedProxyCidrsCsv == null || trustedProxyCidrsCsv.isBlank()) {
-            // No CIDR restriction configured: trust any remote address, still gated by
-            // trustForwardedFor itself requiring an explicit opt-in.
-            return true;
+            return false;
         }
         for (String cidr : trustedProxyCidrsCsv.split(",")) {
             cidr = cidr.trim();

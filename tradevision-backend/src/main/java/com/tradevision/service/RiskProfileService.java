@@ -295,6 +295,28 @@ public class RiskProfileService {
     public static final String RISK_PROFILE_STEPUP_PURPOSE = "RISK_PROFILE_STEPUP";
 
     /** Request a fresh step-up verification code before calling upsert() on a LIVE credential's risk profile. */
+    public static final String RESUME_STEPUP_PURPOSE = "RESUME_STEPUP";
+
+    public void requestResumeStepUpOtp(String userId) {
+        var resp = authService.sendStepUpOtp(userId, RESUME_STEPUP_PURPOSE);
+        if (!resp.isSuccess()) {
+            throw new IllegalArgumentException(String.valueOf(resp.getMessage()));
+        }
+    }
+
+    /** Resuming restarts real-money trading, so for LIVE it needs the same fresh proof of identity as enabling it. */
+    private void requireResumeStepUp(String userId, String credentialId, String stepUpOtp) {
+        if (credentialService.ownedCredential(userId, credentialId).getMode() != com.tradevision.model.BrokerMode.LIVE) return;
+        if (stepUpOtp == null || stepUpOtp.isBlank()) {
+            throw new IllegalStateException("Cannot resume: a fresh verification code is required for LIVE trading. Request one first.");
+        }
+        try {
+            authService.verifyStepUpOtp(userId, RESUME_STEPUP_PURPOSE, stepUpOtp);
+        } catch (IllegalArgumentException e) {
+            throw new IllegalStateException("Cannot resume: " + e.getMessage());
+        }
+    }
+
     public void requestRiskProfileStepUpOtp(String userId) {
         var resp = authService.sendStepUpOtp(userId, RISK_PROFILE_STEPUP_PURPOSE);
         if (!resp.isSuccess()) {
@@ -513,7 +535,7 @@ public class RiskProfileService {
      * same principle as PositionMonitorService's own checkDrawdown design, where inability to
      * verify equity is treated as a risk event, not a free pass.
      */
-    public RiskProfile resume(String userId, String credentialId) {
+    public RiskProfile resume(String userId, String credentialId, String stepUpOtp) {
         RiskProfile profile = get(userId, credentialId);
         // Captured before any of this method's own safety checks run, so the final write below
         // can require this exact version to still be current -- a concurrent halt landing
@@ -599,6 +621,9 @@ public class RiskProfileService {
                 }
             }
         }
+
+        // Last check before the write, so a code is not used up on a resume that would be refused anyway.
+        requireResumeStepUp(userId, credentialId, stepUpOtp);
 
         profile.setTradingHalted(false);
         profile.setHaltReason(null);

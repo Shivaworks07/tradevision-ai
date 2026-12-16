@@ -188,4 +188,15 @@ class ProxyControllerTest {
         var bodyFuture = subscriber.getBody().toCompletableFuture();
         assertThat(bodyFuture.isCompletedExceptionally()).isTrue();
     }
+
+    @Test
+    @DisplayName("fngApi: a query outside the two shapes the app uses is refused, so anonymous callers cannot grow the cache")
+    void fngApi_unknownQuery_refused() {
+        when(request.getRemoteAddr()).thenReturn("203.0.113.5");
+        when(distributedRateLimitService.allow(any(), any(), anyInt(), anyLong())).thenReturn(true);
+        when(request.getRequestURI()).thenReturn("/fng-api/fng/");
+        when(request.getQueryString()).thenReturn("limit=30&format=json&x=1");
+
+        assertThat(controller.fngApi(request).getStatusCode().value()).isEqualTo(400);
+    }
 }

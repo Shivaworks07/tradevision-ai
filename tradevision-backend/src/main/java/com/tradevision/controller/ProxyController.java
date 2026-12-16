@@ -140,6 +140,8 @@ public class ProxyController {
     // optional "limit"/"format" param) so different query shapes don't collide; a 60-second TTL
     // keeps the widget feeling live while collapsing bursts of anonymous traffic.
     private static final long FNG_CACHE_TTL_MS = 60_000;
+    private static final java.util.Set<String> FNG_ALLOWED =
+        java.util.Set.of("/fng/", "/fng/1", "/fng/?limit=30&format=json");
     private final java.util.concurrent.ConcurrentHashMap<String, FngCacheEntry> fngCache = new java.util.concurrent.ConcurrentHashMap<>();
 
     private record FngCacheEntry(ResponseEntity<String> response, long cachedAtMs) {
@@ -153,6 +155,10 @@ public class ProxyController {
         if (rateLimited(req)) return rateLimitResponse();
         String path = req.getRequestURI().replace("/fng-api", "");
         String qs   = req.getQueryString() != null ? "?" + req.getQueryString() : "";
+        // Only the two requests the frontend makes. Anything else would become a new cache entry.
+        if (!FNG_ALLOWED.contains(path + qs)) {
+            return ResponseEntity.badRequest().body("{\"error\":\"Unsupported Fear & Greed query\"}");
+        }
         String url = "https://api.alternative.me" + path + qs;
 
         long now = System.currentTimeMillis();

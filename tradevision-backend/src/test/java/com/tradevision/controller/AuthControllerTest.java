@@ -273,7 +273,7 @@ class AuthControllerTest {
         // Both requests arrive from the same trusted load balancer (10.0.0.5), but carry
         // different real-client X-Forwarded-For values.
         when(httpRequest.getRemoteAddr()).thenReturn("10.0.0.5");
-        when(httpRequest.getHeader("X-Forwarded-For")).thenReturn("203.0.113.10");
+        when(httpRequest.getHeaders("X-Forwarded-For")).thenReturn(java.util.Collections.enumeration(java.util.List.of("203.0.113.10")));
         when(distributedRateLimitService.allow(eq("otp_initiate_by_ip"), eq("203.0.113.10"), anyInt(), anyLong())).thenReturn(true);
         doReturn(ApiResponse.ok("OTP sent.")).when(authService).sendOtp("user@example.com", "LOGIN");
         var result1 = controller.initLogin(Map.of("email", "user@example.com"), httpRequest);
@@ -281,7 +281,7 @@ class AuthControllerTest {
 
         // Second client, same LB, but this one has already exhausted ITS OWN limit -- it must be
         // rejected independently of the first client's own fresh bucket.
-        when(httpRequest.getHeader("X-Forwarded-For")).thenReturn("203.0.113.20");
+        when(httpRequest.getHeaders("X-Forwarded-For")).thenReturn(java.util.Collections.enumeration(java.util.List.of("203.0.113.20")));
         when(distributedRateLimitService.allow(eq("otp_initiate_by_ip"), eq("203.0.113.20"), anyInt(), anyLong())).thenReturn(false);
         var result2 = controller.initLogin(Map.of("email", "user2@example.com"), httpRequest);
         assertThat(result2.getStatusCode().value()).isEqualTo(429);
@@ -303,7 +303,7 @@ class AuthControllerTest {
         // This request reaches the app directly (or via some untrusted hop) -- 203.0.113.99 is
         // NOT inside 10.0.0.0/8 -- so its own forged X-Forwarded-For must be ignored entirely.
         when(httpRequest.getRemoteAddr()).thenReturn("203.0.113.99");
-        when(httpRequest.getHeader("X-Forwarded-For")).thenReturn("1.2.3.4");
+        when(httpRequest.getHeaders("X-Forwarded-For")).thenReturn(java.util.Collections.enumeration(java.util.List.of("1.2.3.4")));
         when(distributedRateLimitService.allow(eq("otp_initiate_by_ip"), eq("203.0.113.99"), anyInt(), anyLong())).thenReturn(true);
         doReturn(ApiResponse.ok("OTP sent.")).when(authService).sendOtp("user@example.com", "LOGIN");
 

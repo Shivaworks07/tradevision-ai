@@ -18,7 +18,8 @@ class ClientIpResolverTest {
     private HttpServletRequest requestFrom(String remoteAddr, String forwardedFor) {
         HttpServletRequest req = mock(HttpServletRequest.class);
         when(req.getRemoteAddr()).thenReturn(remoteAddr);
-        when(req.getHeader("X-Forwarded-For")).thenReturn(forwardedFor);
+        when(req.getHeaders("X-Forwarded-For")).thenAnswer(i -> java.util.Collections.enumeration(
+            forwardedFor == null ? java.util.List.of() : java.util.List.of(forwardedFor)));
         return req;
     }
 
@@ -33,13 +34,29 @@ class ClientIpResolverTest {
     }
 
     @Test
-    @DisplayName("trustForwardedFor=true, no CIDR restriction configured: legacy all-or-nothing behavior -- header honored from any remote address")
-    void trustEnabled_blankCidrs_honorsHeaderFromAnywhere() {
+    @DisplayName("trustForwardedFor=true with no CIDRs configured: the header is not trusted")
+    void trustEnabled_blankCidrs_ignoresHeader() {
         HttpServletRequest req = requestFrom("203.0.113.5", "1.2.3.4");
 
-        String ip = ClientIpResolver.resolve(req, true, "");
+        assertThat(ClientIpResolver.resolve(req, true, "")).isEqualTo("203.0.113.5");
+    }
 
-        assertThat(ip).isEqualTo("1.2.3.4");
+    @Test
+    @DisplayName("A client-supplied entry at the left of the chain is ignored: the rightmost untrusted address wins")
+    void spoofedLeftmostEntry_ignored() {
+        HttpServletRequest req = requestFrom("10.0.0.5", "1.2.3.4, 203.0.113.10, 10.0.0.1");
+
+        assertThat(ClientIpResolver.resolve(req, true, "10.0.0.0/8")).isEqualTo("203.0.113.10");
+    }
+
+    @Test
+    @DisplayName("A proxy that adds a second X-Forwarded-For line cannot be overridden by the client's own line")
+    void spoofedSeparateHeaderLine_ignored() {
+        HttpServletRequest req = requestFrom("10.0.0.5", null);
+        when(req.getHeaders("X-Forwarded-For"))
+            .thenReturn(java.util.Collections.enumeration(java.util.List.of("1.2.3.4", "203.0.113.10")));
+
+        assertThat(ClientIpResolver.resolve(req, true, "10.0.0.0/8")).isEqualTo("203.0.113.10");
     }
 
     @Test

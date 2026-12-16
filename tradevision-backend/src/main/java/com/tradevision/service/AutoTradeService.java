@@ -1683,9 +1683,15 @@ public class AutoTradeService {
             }
         }
 
+        // Caps are checked against what the order is likely to cost: the higher of the signal and
+        // live prices, plus the same buffer for fees and slippage as the balance cap above.
+        BigDecimal capPrice = BigDecimal.valueOf(serverSignal.entry());
+        if (livePrice != null) capPrice = capPrice.max(livePrice);
+        capPrice = capPrice.multiply(BigDecimal.ONE.add(BALANCE_SAFETY_BUFFER));
+
         if (profile.getMaxPositionQuoteAmount() != null && profile.getMaxPositionQuoteAmount().signum() > 0) {
             BigDecimal capQuantity = profile.getMaxPositionQuoteAmount()
-                .divide(BigDecimal.valueOf(serverSignal.entry()), 8, RoundingMode.DOWN);
+                .divide(capPrice, 8, RoundingMode.DOWN);
             if (quantity.compareTo(capQuantity) > 0) quantity = capQuantity;
         }
         // Same approach as effectiveRiskPercent above: a plan's own optional maxCapital is a
@@ -1693,7 +1699,7 @@ public class AutoTradeService {
         // for it -- both caps apply, whichever is smaller wins.
         if (plan != null && plan.getMaxCapital() != null && plan.getMaxCapital() > 0) {
             BigDecimal planCapQuantity = BigDecimal.valueOf(plan.getMaxCapital())
-                .divide(BigDecimal.valueOf(serverSignal.entry()), 8, RoundingMode.DOWN);
+                .divide(capPrice, 8, RoundingMode.DOWN);
             if (quantity.compareTo(planCapQuantity) > 0) quantity = planCapQuantity;
         }
         return quantity;

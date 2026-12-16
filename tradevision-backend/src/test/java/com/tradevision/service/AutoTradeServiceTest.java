@@ -1793,4 +1793,15 @@ class AutoTradeServiceTest {
         // 1% of 10,000 over a stop distance of 5 is 20; halved is 10.
         assertThat(orderedQuantity()).isEqualByComparingTo("10");
     }
+
+    @Test
+    @DisplayName("sizing: the max position cap holds at the live price including a buffer for fees and slippage")
+    void maxPositionCap_usesLivePriceWithBuffer() {
+        profile.setMaxPositionQuoteAmount(BigDecimal.valueOf(500));
+        when(adapter.getCurrentPrice("BTCUSDT", BrokerMode.TESTNET)).thenReturn(BigDecimal.valueOf(100.4));
+
+        BigDecimal cost = orderedQuantity().multiply(BigDecimal.valueOf(100.4));
+
+        assertThat(cost.multiply(new BigDecimal("1.02"))).isLessThanOrEqualTo(BigDecimal.valueOf(500));
+    }
 }

@@ -1775,4 +1775,22 @@ class AutoTradeServiceTest {
         verify(incidentService).raiseCritical(any(), eq("cred1"), isNull(), any(), any(),
             eq("ENTRY_ORDER_UNCONFIRMED_NON_TERMINAL"), any());
     }
+
+    private BigDecimal orderedQuantity() {
+        when(adapter.placeOrder(any(), any(), any(), any())).thenReturn(successfulFill(1.0, 100.0, List.of()));
+        ArgumentCaptor<OrderRequest> captor = ArgumentCaptor.forClass(OrderRequest.class);
+        service.evaluateSignal("user1", signal);
+        verify(adapter).placeOrder(any(), any(), any(), captor.capture());
+        return captor.getValue().quantity();
+    }
+
+    @Test
+    @DisplayName("sizing: the server's HIGH_VOLATILITY regime halves the risk even when the client sent no regime")
+    void serverRegime_reducesSizeWithoutClientRegime() {
+        when(noTradeFilter.check(any(), any(), any(), any(), any(), any()))
+            .thenReturn(new NoTradeFilterService.FilterResult(true, null, serverSignal, "HIGH_VOLATILITY"));
+
+        // 1% of 10,000 over a stop distance of 5 is 20; halved is 10.
+        assertThat(orderedQuantity()).isEqualByComparingTo("10");
+    }
 }

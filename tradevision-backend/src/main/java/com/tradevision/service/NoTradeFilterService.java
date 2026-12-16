@@ -110,7 +110,10 @@ public class NoTradeFilterService {
         "1m", "15m", "5m", "1h", "15m", "4h", "30m", "4h", "1h", "4h", "4h", "1d", "1d", "1w"
     );
 
-    public record FilterResult(boolean tradeable, String reason, ServerSignalEngine.Signal serverSignal) {
+    public record FilterResult(boolean tradeable, String reason, ServerSignalEngine.Signal serverSignal, String serverRegime) {
+        public FilterResult(boolean tradeable, String reason, ServerSignalEngine.Signal serverSignal) {
+            this(tradeable, reason, serverSignal, null);
+        }
         public static FilterResult ok(ServerSignalEngine.Signal serverSignal) { return new FilterResult(true, null, serverSignal); }
         public static FilterResult noTrade(String reason) { return new FilterResult(false, reason, null); }
     }
@@ -247,6 +250,7 @@ public class NoTradeFilterService {
         // server's own full computation contradicts (server says WAIT or the opposite direction)
         // is refused, since the server's complete independent analysis disagrees, not just one
         // indicator.
+        String serverRegime = null;
         ServerSignalEngine.Signal serverSignal;
         // The ML weight lookup is purely additive to scoring, not essential to whether this
         // gate can run: a transient MongoDB hiccup falls back to fixed-weight scoring rather
@@ -280,6 +284,7 @@ public class NoTradeFilterService {
         try {
             var smc = smcEngineService.analyze(closedCandles, signal.getSymbol());
             var regimeState = marketRegimeService.detect(closedCandles, signal.getSymbol());
+            serverRegime = regimeState.regime();
             var vp = volumeProfileService.analyze(closedCandles, 50);
             String higherTf = NEXT_HIGHER_TF.getOrDefault(interval, "4h");
             // This higher-timeframe fetch is a separate call to adapter.getRecentCandles with
@@ -344,6 +349,6 @@ public class NoTradeFilterService {
             }
         }
 
-        return FilterResult.ok(serverSignal);
+        return new FilterResult(true, null, serverSignal, serverRegime);
     }
 }

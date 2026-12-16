@@ -3062,4 +3062,24 @@ class PositionMonitorServiceTest {
 
         verify(adapter, never()).getOrderStatus(any(), any(), any(), any(), eq(o.getBrokerOrderId()));
     }
+
+    @Test
+    @DisplayName("checkDailyLoss: passes the losing positions' loss, including entry fee, to the risk engine; winners do not offset it")
+    void checkDailyLoss_sumsOpenLosses() {
+        profile.setDailyLossLimitQuote(BigDecimal.valueOf(100));
+        var losing = new Position();
+        losing.setSymbol("BTCUSDT"); losing.setQuantity(BigDecimal.ONE);
+        losing.setAvgEntryPrice(BigDecimal.valueOf(100)); losing.setEntryFeeQuote(BigDecimal.ONE);
+        var winning = new Position();
+        winning.setSymbol("ETHUSDT"); winning.setQuantity(BigDecimal.ONE); winning.setAvgEntryPrice(BigDecimal.valueOf(10));
+        when(positionRepo.findByUserIdAndCredentialIdAndStatus("user1", "cred1", "OPEN")).thenReturn(List.of(losing, winning));
+        when(adapter.getCurrentPrice("BTCUSDT", BrokerMode.TESTNET)).thenReturn(BigDecimal.valueOf(70));
+        when(adapter.getCurrentPrice("ETHUSDT", BrokerMode.TESTNET)).thenReturn(BigDecimal.valueOf(50));
+
+        service.checkDailyLoss(credential, adapter);
+
+        var captor = org.mockito.ArgumentCaptor.forClass(BigDecimal.class);
+        verify(riskEngine).enforceDailyLoss(eq(profile), captor.capture());
+        assertThat(captor.getValue()).isEqualByComparingTo("31");
+    }
 }

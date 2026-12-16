@@ -494,4 +494,19 @@ class RiskEngineServiceTest {
 
         org.junit.jupiter.api.Assertions.assertThrows(java.time.DateTimeException.class, riskEngine::today);
     }
+
+    @Test
+    @DisplayName("enforceDailyLoss: realised plus open losses reaching the limit halts trading")
+    void openLossesCountTowardsDailyLimit() {
+        RiskProfile p = profile();
+        p.setDailyLossLimitQuote(BigDecimal.valueOf(100));
+        p.setDailyRealizedLossQuote(BigDecimal.valueOf(60));
+
+        riskEngine.enforceDailyLoss(p, BigDecimal.valueOf(39));
+        assertThat(p.isTradingHalted()).isFalse();
+
+        riskEngine.enforceDailyLoss(p, BigDecimal.valueOf(40));
+        assertThat(p.isTradingHalted()).isTrue();
+        assertThat(p.getHaltReason()).contains("open positions");
+    }
 }

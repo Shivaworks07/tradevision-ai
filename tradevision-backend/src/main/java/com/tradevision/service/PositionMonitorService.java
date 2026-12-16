@@ -788,6 +788,7 @@ public class PositionMonitorService {
                     + "pass for the same reason as the earlier renewal check.", credential.getId());
                 return;
             }
+            checkDailyLoss(credential, adapter);
             checkDrawdown(credential, adapter);
             // Self-heals the distributed slot-reservation counter against the real Position
             // count, catching any missed release() from an exception elsewhere.
@@ -3361,6 +3362,32 @@ public class PositionMonitorService {
     // Package-private (not private) so PositionMonitorServiceTest can exercise this directly,
     // without standing up the whole reconcileCredential() call chain (order/OCO reconciliation,
     // symbol rules, etc.) just to test the drawdown math in isolation.
+    void checkDailyLoss(BrokerCredential credential, BrokerAdapter adapter) {
+        RiskProfile profile = riskProfileRepo.findByCredentialId(credential.getId()).orElse(null);
+        if (profile == null || profile.isTradingHalted() || profile.getDailyLossLimitQuote() == null
+                || profile.getDailyLossLimitQuote().signum() <= 0) return;
+
+        BigDecimal openLoss = BigDecimal.ZERO;
+        for (Position p : positionRepo.findByUserIdAndCredentialIdAndStatus(credential.getUserId(), credential.getId(), "OPEN")) {
+            if (p.isAvgEntryPriceUnverified() || p.getAvgEntryPrice() == null) continue; // already flagged for manual review
+            BigDecimal price;
+            try {
+                price = adapter.getCurrentPrice(p.getSymbol(), credential.getMode());
+            } catch (Exception e) {
+                // Same stance as the drawdown check: if the loss cannot be measured, stop new trades.
+                String reason = "Daily loss check could not price open position " + p.getSymbol() + " (" + e.getMessage() + ").";
+                atomicHaltProfile(profile, reason);
+                incidentService.raiseCritical(profile.getUserId(), credential.getId(), p.getId(), null,
+                    p.getSymbol(), "DAILY_LOSS_PRICING_UNAVAILABLE", reason);
+                return;
+            }
+            BigDecimal fee = p.getEntryFeeQuote() != null ? p.getEntryFeeQuote() : BigDecimal.ZERO;
+            BigDecimal pnl = price.subtract(p.getAvgEntryPrice()).multiply(p.getQuantity()).subtract(fee);
+            if (pnl.signum() < 0) openLoss = openLoss.add(pnl.negate());
+        }
+        riskEngine.enforceDailyLoss(profile, openLoss);
+    }
+
     void checkDrawdown(BrokerCredential credential, BrokerAdapter adapter) {
         Optional<RiskProfile> profileOpt = riskProfileRepo.findByCredentialId(credential.getId());
         if (profileOpt.isEmpty()) return;

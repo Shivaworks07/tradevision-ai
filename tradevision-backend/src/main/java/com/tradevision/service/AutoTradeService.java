@@ -1596,6 +1596,12 @@ public class AutoTradeService {
         };
     }
 
+    private static int trailingDeltaBips(BigDecimal entry, BigDecimal stopTrigger) {
+        if (entry == null || entry.signum() <= 0 || stopTrigger == null || stopTrigger.compareTo(entry) >= 0) return 0;
+        return entry.subtract(stopTrigger).multiply(BigDecimal.valueOf(10_000))
+            .divide(entry, 0, java.math.RoundingMode.HALF_UP).intValue();
+    }
+
     /**
      * Sizes a position: quantity = (available quote balance × riskPerTradePercent) / stop-loss distance,
      * capped by maxPositionQuoteAmount. Returns null if a quote-asset balance can't be established —
@@ -1894,8 +1900,20 @@ public class AutoTradeService {
                 + "unresolved), but reconciliation may now race this evaluation if the lease has already lapsed.",
                 position.getId(), position.getSymbol(), profile.getCredentialId());
         }
-        OcoOrderResult oco = adapter.placeExitOco(apiKey, apiSecret, credential.getMode(), position.getSymbol(),
-            position.getQuantity(), takeProfit, stopTrigger, stopLimit, listClientOrderId);
+        // The trail distance is the trade's own initial stop distance, so the stop starts where a
+        // fixed one would be and only ever moves up.
+        int trailingBips = profile.isTrailingStopEnabled() ? trailingDeltaBips(position.getAvgEntryPrice(), stopTrigger) : 0;
+        OcoOrderResult oco;
+        boolean trailing = false;
+        if (trailingBips > 0) {
+            var placed = adapter.placeTrailingExitOco(apiKey, apiSecret, credential.getMode(), position.getSymbol(),
+                position.getQuantity(), takeProfit, stopTrigger, stopLimit, listClientOrderId, trailingBips);
+            oco = placed.result();
+            trailing = placed.trailing();
+        } else {
+            oco = adapter.placeExitOco(apiKey, apiSecret, credential.getMode(), position.getSymbol(),
+                position.getQuantity(), takeProfit, stopTrigger, stopLimit, listClientOrderId);
+        }
         positionMonitorService.resolveProtectionAttempt(protectionAttemptId, oco.success());
         // The very first thing that happens after the exchange call succeeds, before any other
         // processing that could throw and abandon this operation with zero durable trace. See
@@ -1959,7 +1977,8 @@ public class AutoTradeService {
             // See PositionMonitorService's own identical conversion comment.
             positionMonitorService.atomicSetOcoPlaced(position, oco.ocoOrderListId(), oco.actualProtectedQuantity(), ocoOrphanId);
             credentialService.audit(profile.getUserId(), credential.getId(), credential.getBroker(), "SLTP_OCO_PLACED",
-                "SL " + stopTrigger + " / TP " + takeProfit + " for entry order " + (omsOrder != null ? omsOrder.getBrokerOrderId() : "unknown (no local order record)"));
+                (trailing ? "Trailing SL (" + trailingBips / 100.0 + "% below the highest price) " : "SL ") + stopTrigger + " / TP " + takeProfit
+                    + (trailingBips > 0 && !trailing ? " (trailing stop refused, fixed stop placed)" : "") + " for entry order " + (omsOrder != null ? omsOrder.getBrokerOrderId() : "unknown (no local order record)"));
             // Marks the "Fill -> Protection" latency stage. A pure timestamp stamp, non-fatal by
             // design — same pattern as every other additive OMS/ledger call.
             if (omsOrder != null) {

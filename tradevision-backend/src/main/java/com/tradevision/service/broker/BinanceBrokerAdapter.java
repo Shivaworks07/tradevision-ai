@@ -508,12 +508,27 @@ public class BinanceBrokerAdapter implements BrokerAdapter {
                                         BigDecimal quantity, BigDecimal takeProfitPrice,
                                         BigDecimal stopLossTriggerPrice, BigDecimal stopLossLimitPrice,
                                         String listClientOrderId) {
+        return placeOco(apiKey, apiSecret, mode, symbol, quantity, takeProfitPrice, stopLossTriggerPrice,
+            stopLossLimitPrice, listClientOrderId, null).result();
+    }
+
+    @Override
+    public TrailingOco placeTrailingExitOco(String apiKey, String apiSecret, BrokerMode mode, String symbol,
+            BigDecimal quantity, BigDecimal takeProfitPrice, BigDecimal stopLossTriggerPrice,
+            BigDecimal stopLossLimitPrice, String listClientOrderId, int trailingDeltaBips) {
+        return placeOco(apiKey, apiSecret, mode, symbol, quantity, takeProfitPrice, stopLossTriggerPrice,
+            stopLossLimitPrice, listClientOrderId, trailingDeltaBips);
+    }
+
+    private TrailingOco placeOco(String apiKey, String apiSecret, BrokerMode mode, String symbol,
+            BigDecimal quantity, BigDecimal takeProfitPrice, BigDecimal stopLossTriggerPrice,
+            BigDecimal stopLossLimitPrice, String listClientOrderId, Integer trailingDeltaBips) {
         rejectIfPaper(mode, "placeExitOco");
         SymbolRules rules;
         try {
             rules = getSymbolRules(symbol, mode);
         } catch (Exception e) {
-            return OcoOrderResult.failure("Could not load symbol rules for " + symbol + ": " + e.getMessage(), null);
+            return fixedStop(OcoOrderResult.failure("Could not load symbol rules for " + symbol + ": " + e.getMessage(), null));
         }
         BigDecimal roundedQty = roundDownToStep(quantity, rules.stepSize());
         BigDecimal tp = roundToTick(takeProfitPrice, rules.tickSize());
@@ -537,15 +552,15 @@ public class BinanceBrokerAdapter implements BrokerAdapter {
         if (rules.minNotional().signum() > 0) {
             BigDecimal tpNotional = roundedQty.multiply(tp);
             if (tpNotional.compareTo(rules.minNotional()) < 0) {
-                return OcoOrderResult.failure("OCO take-profit leg notional " + tpNotional + " is below " + symbol
+                return fixedStop(OcoOrderResult.failure("OCO take-profit leg notional " + tpNotional + " is below " + symbol
                     + "'s minimum " + rules.minNotional() + " -- refusing to submit an OCO Binance would reject, "
-                    + "leaving this position temporarily unprotected instead of silently attempting it.", null);
+                    + "leaving this position temporarily unprotected instead of silently attempting it.", null));
             }
             BigDecimal slNotional = roundedQty.multiply(stopLimit);
             if (slNotional.compareTo(rules.minNotional()) < 0) {
-                return OcoOrderResult.failure("OCO stop-loss leg notional " + slNotional + " is below " + symbol
+                return fixedStop(OcoOrderResult.failure("OCO stop-loss leg notional " + slNotional + " is below " + symbol
                     + "'s minimum " + rules.minNotional() + " -- refusing to submit an OCO Binance would reject, "
-                    + "leaving this position temporarily unprotected instead of silently attempting it.", null);
+                    + "leaving this position temporarily unprotected instead of silently attempting it.", null));
             }
         }
         // Both OCO leg prices must fall within [currentPrice * multiplierDown, currentPrice *
@@ -569,14 +584,14 @@ public class BinanceBrokerAdapter implements BrokerAdapter {
                     BigDecimal upperBound = currentPrice.multiply(rules.multiplierUp());
                     BigDecimal lowerBound = currentPrice.multiply(rules.multiplierDown());
                     if (tp.compareTo(upperBound) > 0 || tp.compareTo(lowerBound) < 0) {
-                        return OcoOrderResult.failure("OCO take-profit price " + tp + " for " + symbol
+                        return fixedStop(OcoOrderResult.failure("OCO take-profit price " + tp + " for " + symbol
                             + " falls outside the exchange's allowed band [" + lowerBound + ", " + upperBound
-                            + "] around the current price " + currentPrice + " -- refusing to submit an OCO Binance would reject.", null);
+                            + "] around the current price " + currentPrice + " -- refusing to submit an OCO Binance would reject.", null));
                     }
                     if (stopLimit.compareTo(upperBound) > 0 || stopLimit.compareTo(lowerBound) < 0) {
-                        return OcoOrderResult.failure("OCO stop-loss limit price " + stopLimit + " for " + symbol
+                        return fixedStop(OcoOrderResult.failure("OCO stop-loss limit price " + stopLimit + " for " + symbol
                             + " falls outside the exchange's allowed band [" + lowerBound + ", " + upperBound
-                            + "] around the current price " + currentPrice + " -- refusing to submit an OCO Binance would reject.", null);
+                            + "] around the current price " + currentPrice + " -- refusing to submit an OCO Binance would reject.", null));
                     }
                 }
             } catch (Exception e) {
@@ -596,46 +611,72 @@ public class BinanceBrokerAdapter implements BrokerAdapter {
         // no network path to binance.com/testnet.binance.vision, so this exact request has never
         // actually been fired at a real Binance server. Test this against Spot Testnet before
         // trusting it with an order.
-        String query = "symbol=" + enc(symbol.toUpperCase())
+        String base = "symbol=" + enc(symbol.toUpperCase())
             + "&side=SELL"
             + "&quantity=" + enc(roundedQty.toPlainString())
             + "&aboveType=LIMIT_MAKER"
-            + "&abovePrice=" + enc(tp.toPlainString())
-            + "&belowType=STOP_LOSS_LIMIT"
-            + "&belowPrice=" + enc(stopLimit.toPlainString())
-            + "&belowStopPrice=" + enc(stopTrigger.toPlainString())
-            + "&belowTimeInForce=GTC";
+            + "&abovePrice=" + enc(tp.toPlainString());
         // listClientOrderId is a real, documented, optional param on this endpoint — "a new
         // order list with the same listClientOrderId is accepted only when the previous one is
         // filled or completely expired." Without this, a lost response after a successful OCO
         // placement would have no reliable way to be told apart from a genuine failure.
-        if (listClientOrderId != null && !listClientOrderId.isBlank()) {
-            query += "&listClientOrderId=" + enc(listClientOrderId);
+        String clientId = (listClientOrderId != null && !listClientOrderId.isBlank())
+            ? "&listClientOrderId=" + enc(listClientOrderId) : "";
+
+        if (trailingDeltaBips != null) {
+            // A market stop with no stopPrice: it starts trailing immediately. With a stopPrice,
+            // Binance would only start trailing after the price had fallen to it, and a fixed limit
+            // price would be left behind as the trigger moved up.
+            String trailing = base + "&belowType=STOP_LOSS&belowTrailingDelta=" + trailingDeltaBips + clientId;
+            try {
+                JsonNode resp = signedPost(apiKey, apiSecret, mode, "/api/v3/orderList/oco", trailing, false);
+                return new TrailingOco(buildOcoResultOrFailure(resp, symbol, roundedQty), true);
+            } catch (BinanceApiException e) {
+                if (!isRefusedRequest(e)) return new TrailingOco(recoverOco(apiKey, apiSecret, mode, symbol, listClientOrderId, e), true);
+                log.warn("Binance refused a trailing stop for {} ({} bips): {} -- placing a fixed stop instead.",
+                    symbol, trailingDeltaBips, e.getMessage());
+            }
         }
+
+        String query = base
+            + "&belowType=STOP_LOSS_LIMIT"
+            + "&belowPrice=" + enc(stopLimit.toPlainString())
+            + "&belowStopPrice=" + enc(stopTrigger.toPlainString())
+            + "&belowTimeInForce=GTC"
+            + clientId;
         try {
             JsonNode resp = signedPost(apiKey, apiSecret, mode, "/api/v3/orderList/oco", query, false); // non-idempotent: places a real OCO, never auto-retried
             // Same mandatory-broker-ID verification as doPlaceOrder's own identical check above.
-            return buildOcoResultOrFailure(resp, symbol, roundedQty);
+            return fixedStop(buildOcoResultOrFailure(resp, symbol, roundedQty));
         } catch (BinanceApiException e) {
-            evictSymbolRulesCacheOnFilterFailure(symbol, mode, e);
-            // Verify before declaring failure, same pattern as entry-order recovery — a lost
-            // response doesn't mean the OCO wasn't created. tryRecoverOcoByListClientOrderId
-            // never returns null -- it always returns a genuine result, including the
-            // "uncertain" state -- so this simply returns it directly, no null check needed.
-            if (listClientOrderId != null && !listClientOrderId.isBlank()) {
-                return tryRecoverOcoByListClientOrderId(apiKey, apiSecret, mode, listClientOrderId);
-            }
-            return OcoOrderResult.failure(e.getMessage(), e.rawBody);
+            return fixedStop(recoverOco(apiKey, apiSecret, mode, symbol, listClientOrderId, e));
         }
     }
 
-    /**
-     * Same gap, same check, same reason for extraction into its own directly-testable method as
-     * buildOrderResultOrUnknown above: never reports success=true unless Binance's own response
-     * actually included an orderListId. Position.ocoOrderListId is set directly from this value;
-     * a null here would mean AutoTradeService believes protection was successfully installed
-     * while having no actual way to ever look up, cancel, or verify that OCO again.
-     */
+    private static TrailingOco fixedStop(OcoOrderResult result) {
+        return new TrailingOco(result, false);
+    }
+
+    /** A 400 that means nothing was placed: not an unknown execution status, not a duplicate. */
+    private boolean isRefusedRequest(BinanceApiException e) {
+        int code = binanceErrorCode(e);
+        return e.statusCode == 400 && code != 0 && code != -1006 && code != -1007
+            && e.rawBody != null && !e.rawBody.contains("Duplicate");
+    }
+
+    private OcoOrderResult recoverOco(String apiKey, String apiSecret, BrokerMode mode, String symbol,
+            String listClientOrderId, BinanceApiException e) {
+        evictSymbolRulesCacheOnFilterFailure(symbol, mode, e);
+        // Verify before declaring failure, same pattern as entry-order recovery — a lost
+        // response doesn't mean the OCO wasn't created. tryRecoverOcoByListClientOrderId
+        // never returns null -- it always returns a genuine result, including the
+        // "uncertain" state -- so this simply returns it directly, no null check needed.
+        if (listClientOrderId != null && !listClientOrderId.isBlank()) {
+            return tryRecoverOcoByListClientOrderId(apiKey, apiSecret, mode, listClientOrderId);
+        }
+        return OcoOrderResult.failure(e.getMessage(), e.rawBody);
+    }
+
     private OcoOrderResult buildOcoResultOrFailure(JsonNode resp, String symbol, BigDecimal roundedQty) {
         String ocoOrderListId = resp.path("orderListId").asText(null);
         if (ocoOrderListId == null) {

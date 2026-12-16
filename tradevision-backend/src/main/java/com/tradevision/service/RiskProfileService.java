@@ -411,6 +411,7 @@ public class RiskProfileService {
         profile.setMaxOrdersPerHour(req.getMaxOrdersPerHour());
         profile.setMaxConsecutiveAutoTradeLosses(req.getMaxConsecutiveAutoTradeLosses());
         profile.setCircuitBreakerThreshold(req.getCircuitBreakerThreshold());
+        profile.setTrailingStopEnabled(req.isTrailingStopEnabled());
         profile.setCorrelationGroups(req.getCorrelationGroups() != null ? req.getCorrelationGroups() : new java.util.HashMap<>());
         profile.setCorrelationGroupCaps(req.getCorrelationGroupCaps() != null ? req.getCorrelationGroupCaps() : new java.util.HashMap<>());
         profile.setUpdatedAt(LocalDateTime.now());
@@ -448,6 +449,7 @@ public class RiskProfileService {
                 .set("maxOrdersPerHour", profile.getMaxOrdersPerHour())
                 .set("maxConsecutiveAutoTradeLosses", profile.getMaxConsecutiveAutoTradeLosses())
                 .set("circuitBreakerThreshold", profile.getCircuitBreakerThreshold())
+                .set("trailingStopEnabled", profile.isTrailingStopEnabled())
                 .set("correlationGroups", profile.getCorrelationGroups())
                 .set("correlationGroupCaps", profile.getCorrelationGroupCaps())
                 .set("updatedAt", profile.getUpdatedAt())

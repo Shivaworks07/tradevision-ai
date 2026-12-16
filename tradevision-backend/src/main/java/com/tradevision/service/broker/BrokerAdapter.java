@@ -68,6 +68,21 @@ public interface BrokerAdapter {
      * Place a SELL stop-loss/take-profit OCO pair to exit a long spot position.
      * Spot-only, long-only — matches the rest of this adapter's scope (no margin/short support).
      */
+    /** Result of placeTrailingExitOco: trailing is false when a fixed stop was placed instead. */
+    record TrailingOco(OcoOrderResult result, boolean trailing) {}
+
+    /**
+     * Like placeExitOco, but the stop follows the price up, staying trailingDeltaBips (1 bip =
+     * 0.01%) below the highest price seen since placement. It never moves down. If a trailing stop
+     * cannot be used, places the fixed stop given by the trigger and limit prices.
+     */
+    default TrailingOco placeTrailingExitOco(String apiKey, String apiSecret, BrokerMode mode, String symbol,
+            java.math.BigDecimal quantity, java.math.BigDecimal takeProfitPrice, java.math.BigDecimal stopLossTriggerPrice,
+            java.math.BigDecimal stopLimitPrice, String listClientOrderId, int trailingDeltaBips) {
+        return new TrailingOco(placeExitOco(apiKey, apiSecret, mode, symbol, quantity, takeProfitPrice,
+            stopLossTriggerPrice, stopLimitPrice, listClientOrderId), false);
+    }
+
     OcoOrderResult placeExitOco(String apiKey, String apiSecret, BrokerMode mode, String symbol,
                                  java.math.BigDecimal quantity,
                                  java.math.BigDecimal takeProfitPrice,

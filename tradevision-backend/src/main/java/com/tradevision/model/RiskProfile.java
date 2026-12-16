@@ -230,6 +230,7 @@ public class RiskProfile {
     // multi-strategy versioning system.
     private int consecutiveAutoTradeLosses = 0;
     private int maxConsecutiveAutoTradeLosses = 0; // 0 = disabled, same convention as every other optional limit
+    private boolean trailingStopEnabled = false;
     private boolean autoTradeHalted = false;
     private String autoTradeHaltReason;
 

@@ -390,6 +390,18 @@ public class PaperBrokerAdapter implements BrokerAdapter {
     }
 
     @Override
+    public TrailingOco placeTrailingExitOco(String apiKey, String apiSecret, BrokerMode mode, String symbol,
+            BigDecimal quantity, BigDecimal takeProfitPrice, BigDecimal stopLossTriggerPrice,
+            BigDecimal stopLimitPrice, String listClientOrderId, int trailingDeltaBips) {
+        OcoOrderResult result = placeExitOco(apiKey, apiSecret, mode, symbol, quantity, takeProfitPrice,
+            stopLossTriggerPrice, stopLimitPrice, listClientOrderId);
+        PaperOco oco = paperOcoRepo.findById(result.ocoOrderListId()).orElseThrow();
+        oco.setTrailingDeltaBips(trailingDeltaBips);
+        paperOcoRepo.save(oco);
+        return new TrailingOco(result, true);
+    }
+
+    @Override
     public OcoOrderResult placeExitOco(String apiKey, String apiSecret, BrokerMode mode, String symbol,
                                         BigDecimal quantity, BigDecimal takeProfitPrice, BigDecimal stopLossTriggerPrice,
                                         BigDecimal stopLimitPrice, String listClientOrderId) {
@@ -428,6 +440,16 @@ public class PaperBrokerAdapter implements BrokerAdapter {
         if (currentPrice == null) {
             return new OcoStatusInfo(oco.getId(), "EXECUTING", List.of(activeLeg(oco)), "{}"); // can't check right now -- stays active, never guessed
         }
+        // Raise a trailing stop before testing it. Simulated at polling times only, so a peak
+        // between two checks is missed, unlike on the real exchange.
+        if (oco.getTrailingDeltaBips() != null) {
+            BigDecimal trailed = currentPrice.multiply(BigDecimal.valueOf(10_000 - oco.getTrailingDeltaBips()))
+                .divide(BigDecimal.valueOf(10_000), 8, java.math.RoundingMode.DOWN);
+            if (trailed.compareTo(oco.getStopLossPrice()) > 0) {
+                oco.setStopLossPrice(trailed);
+                paperOcoRepo.save(oco);
+            }
+        }
         // A LONG position's protective OCO: TP is ABOVE entry, SL is BELOW -- triggered when
         // price reaches either side. This mirrors exactly what a real Binance OCO does.
         if (currentPrice.compareTo(oco.getTakeProfitPrice()) >= 0) {
@@ -444,7 +466,8 @@ public class PaperBrokerAdapter implements BrokerAdapter {
             // triggered-but-unfilled instead of auto-resolving, so PAPER mode exercises the same
             // emergency-flatten/watchdog path a real account would need.
             BigDecimal gapBuffer = oco.getStopLossPrice().multiply(STOP_LIMIT_NON_FILL_GAP_RATE);
-            if (currentPrice.compareTo(oco.getStopLossPrice().subtract(gapBuffer)) < 0) {
+            // A trailing stop is a market order, so it has no resting limit to gap past.
+            if (oco.getTrailingDeltaBips() == null && currentPrice.compareTo(oco.getStopLossPrice().subtract(gapBuffer)) < 0) {
                 oco.setStatus("SL_TRIGGERED_UNFILLED");
                 paperOcoRepo.save(oco);
                 log.warn("[PAPER] Simulated stop-limit leg for OCO {} TRIGGERED but did NOT fill -- price {} gapped past the stop-limit's "

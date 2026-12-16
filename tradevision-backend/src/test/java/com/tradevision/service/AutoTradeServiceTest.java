@@ -1776,6 +1776,21 @@ class AutoTradeServiceTest {
             eq("ENTRY_ORDER_UNCONFIRMED_NON_TERMINAL"), any());
     }
 
+    @Test
+    @DisplayName("trailing stop enabled: protection is placed trailing at the trade's own stop distance")
+    void trailingStopEnabled_placesTrailingOco() {
+        profile.setTrailingStopEnabled(true);
+        when(adapter.placeOrder(any(), any(), any(), any())).thenReturn(successfulFill(1.0, 100.0, List.of()));
+        when(adapter.placeTrailingExitOco(any(), any(), any(), any(), any(), any(), any(), any(), any(), anyInt()))
+            .thenReturn(new com.tradevision.service.broker.BrokerAdapter.TrailingOco(new OcoOrderResult(true, "oco-1", "{}", null), true));
+
+        service.evaluateSignal("user1", signal);
+
+        // entry 100, stop 95 -> 5% -> 500 bips
+        verify(adapter).placeTrailingExitOco(any(), any(), any(), any(), any(), any(), any(), any(), any(), eq(500));
+        verify(adapter, never()).placeExitOco(any(), any(), any(), any(), any(), any(), any(), any(), any());
+    }
+
     private BigDecimal orderedQuantity() {
         when(adapter.placeOrder(any(), any(), any(), any())).thenReturn(successfulFill(1.0, 100.0, List.of()));
         ArgumentCaptor<OrderRequest> captor = ArgumentCaptor.forClass(OrderRequest.class);

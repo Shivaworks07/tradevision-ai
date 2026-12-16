@@ -1133,4 +1133,57 @@ class BinanceBrokerAdapterTest {
             .doesNotContain("someInternalUpstreamDetail-xyz789")
             .doesNotContain("unexpectedField");
     }
+
+    private java.util.List<String> ocoPosts = new java.util.ArrayList<>();
+
+    private com.tradevision.service.broker.BrokerAdapter.TrailingOco placeTrailing(boolean refuseTrailing) throws Exception {
+        var exchangeHealth = new ExchangeHealthService(org.mockito.Mockito.mock(org.springframework.data.mongodb.core.MongoTemplate.class));
+        var adapter = new BinanceBrokerAdapter(exchangeHealth);
+        var mockHttp = org.mockito.Mockito.mock(org.springframework.web.client.RestTemplate.class);
+        injectMockRestTemplate(adapter, mockHttp);
+        org.mockito.Mockito.when(mockHttp.exchange(
+                org.mockito.Mockito.anyString(), org.mockito.Mockito.any(org.springframework.http.HttpMethod.class),
+                org.mockito.Mockito.any(), org.mockito.Mockito.eq(String.class)))
+            .thenAnswer(invocation -> {
+                String url = invocation.getArgument(0);
+                if (url.contains("/api/v3/exchangeInfo")) {
+                    return org.springframework.http.ResponseEntity.ok(
+                        "{\"symbols\":[{\"baseAsset\":\"BTC\",\"quoteAsset\":\"USDT\",\"filters\":["
+                            + "{\"filterType\":\"LOT_SIZE\",\"stepSize\":\"0.0001\",\"minQty\":\"0.0001\"}]}]}");
+                }
+                if (url.contains("/api/v3/orderList/oco")) {
+                    ocoPosts.add(url);
+                    if (refuseTrailing && url.contains("belowTrailingDelta")) {
+                        throw binanceError("{\"code\":-1013,\"msg\":\"Filter failure: TRAILING_DELTA\"}");
+                    }
+                    return org.springframework.http.ResponseEntity.ok("{\"orderListId\":7}");
+                }
+                return org.springframework.http.ResponseEntity.ok("{\"serverTime\":1}");
+            });
+        return adapter.placeTrailingExitOco("key", "secret", com.tradevision.model.BrokerMode.TESTNET, "BTCUSDT",
+            new BigDecimal("0.01"), new BigDecimal("110"), new BigDecimal("95"), new BigDecimal("94.5"), "tv-oco-1", 500);
+    }
+
+    @Test
+    @DisplayName("placeTrailingExitOco: sends a market stop with the trailing delta and no fixed stop or limit price")
+    void trailingOco_sendsTrailingDelta() throws Exception {
+        var placed = placeTrailing(false);
+
+        assertThat(placed.trailing()).isTrue();
+        assertThat(placed.result().success()).isTrue();
+        assertThat(ocoPosts).hasSize(1);
+        assertThat(ocoPosts.get(0)).contains("belowType=STOP_LOSS&", "belowTrailingDelta=500")
+            .doesNotContain("belowStopPrice", "belowPrice=");
+    }
+
+    @Test
+    @DisplayName("placeTrailingExitOco: a refused trailing stop is replaced by the fixed stop, so the position stays protected")
+    void trailingOco_refused_placesFixedStop() throws Exception {
+        var placed = placeTrailing(true);
+
+        assertThat(placed.trailing()).isFalse();
+        assertThat(placed.result().success()).isTrue();
+        assertThat(ocoPosts).hasSize(2);
+        assertThat(ocoPosts.get(1)).contains("belowType=STOP_LOSS_LIMIT", "belowStopPrice=95");
+    }
 }

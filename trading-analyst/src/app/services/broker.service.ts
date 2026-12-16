@@ -25,6 +25,7 @@ export interface ExecutedOrder {
 }
 
 export interface RiskProfile {
+  trailingStopEnabled?: boolean;
   id: string; credentialId: string; autoTradeEnabled: boolean;
   enabledSymbols: string[]; minConfidence: number;
   maxPositionQuoteAmount: number; maxConcurrentTrades: number;
@@ -125,6 +126,7 @@ export class BrokerService {
     credentialId: string; autoTradeEnabled: boolean; enabledSymbols: string[];
     minConfidence: number; maxPositionQuoteAmount: number; maxConcurrentTrades: number;
     dailyLossLimitQuote: number; riskPerTradePercent: number;
+    trailingStopEnabled?: boolean; stepUpOtp?: string;
     // Optional so a caller that doesn't pass them keeps the backend DTO's existing
     // "disabled" default; the settings form passes them so a user can configure
     // the LIVE-required limits.
@@ -153,6 +155,10 @@ export class BrokerService {
   // ── Stage 3: kill switch ────────────────────────────────
   halt(credentialId: string, reason?: string): Observable<any> {
     return this.http.post(`${this.API}/risk-profile/${credentialId}/halt`, { reason });
+  }
+
+  requestRiskProfileOtp(credentialId: string): Observable<any> {
+    return this.http.post(`${this.API}/risk-profile/${credentialId}/request-otp`, {});
   }
 
   requestResumeOtp(credentialId: string): Observable<any> {

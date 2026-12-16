@@ -56,6 +56,7 @@ public class RiskProfileRequest {
     @Min(0) @Max(100) private double maxDrawdownPercent = 0; // 0 = disabled, matching RiskProfile's own default
     @Min(0) @Max(1000) private int maxOrdersPerHour = 0; // 0 = disabled
     @Min(0) @Max(100) private int maxConsecutiveAutoTradeLosses = 0; // 0 = disabled
+    private boolean trailingStopEnabled = false;
     @Min(1) @Max(100) private int circuitBreakerThreshold = 3;
 
     /**

@@ -428,4 +428,24 @@ class PaperBrokerAdapterTest {
             new OrderRequest("BTCUSDT", "SELL", "MARKET", BigDecimal.valueOf(0.01), "sell-2"));
         assertThat(secondSell.success()).isFalse();
     }
+
+    @Test
+    @DisplayName("trailing stop (paper): rises with the price, never falls, and fills when the price drops back to it")
+    void trailingStop_ratchetsUpOnly() {
+        var oco = new com.tradevision.model.PaperOco();
+        oco.setId("o1"); oco.setSymbol("BTCUSDT"); oco.setQuantity(BigDecimal.ONE);
+        oco.setTakeProfitPrice(BigDecimal.valueOf(200)); oco.setStopLossPrice(BigDecimal.valueOf(95));
+        oco.setTrailingDeltaBips(500);
+        when(paperOcoRepo.findById("o1")).thenReturn(java.util.Optional.of(oco));
+        when(realAdapter.getCurrentPrice("BTCUSDT", BrokerMode.LIVE))
+            .thenReturn(BigDecimal.valueOf(120), BigDecimal.valueOf(115), BigDecimal.valueOf(113));
+
+        service.getOcoStatus("k", "s", BrokerMode.PAPER, "o1");
+        assertThat(oco.getStopLossPrice()).isEqualByComparingTo("114");
+        service.getOcoStatus("k", "s", BrokerMode.PAPER, "o1");
+        assertThat(oco.getStopLossPrice()).isEqualByComparingTo("114");
+        assertThat(oco.getStatus()).isEqualTo("NEW");
+        service.getOcoStatus("k", "s", BrokerMode.PAPER, "o1");
+        assertThat(oco.getStatus()).isEqualTo("SL_FILLED");
+    }
 }

@@ -27,6 +27,8 @@ public class PaperOco {
     private BigDecimal quantity;
     private BigDecimal takeProfitPrice;
     private BigDecimal stopLossPrice;
+    /** Set for a trailing stop: stopLossPrice is raised to stay this far below the highest price seen. */
+    private Integer trailingDeltaBips;
     /**
      * Kept purely for interface-contract consistency with BinanceBrokerAdapter's
      * getOcoStatusByClientOrderId -- PAPER mode has no real exchange divergence to recover from

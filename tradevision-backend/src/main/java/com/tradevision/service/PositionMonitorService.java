@@ -1679,6 +1679,8 @@ public class PositionMonitorService {
      * lock is renewed before every order in the loop rather than only once at the start, the
      * same discipline reconcileOpenPositions applies for the same reason.
      */
+    private static final java.time.Duration ENTRY_ADOPTION_WINDOW = java.time.Duration.ofDays(7);
+
     private void reconcileEntryOrders(BrokerCredential credential, BrokerAdapter adapter, long lockGeneration) {
         // Queries are scoped to this credential and status set at the database level via a
         // compound index, rather than loading the full order history and filtering in Java,
@@ -1699,7 +1701,7 @@ public class PositionMonitorService {
         // (recordOcoFillResult/recordOcoCancelResult, driven off Position's own ocoOrderListId
         // and the user-data-stream/reconcileOpenPositions paths) — they are never polled by this
         // method.
-        // Bounded the same way the FILLED query below already is -- an order that never gets a
+        // Bounded to 2 hours -- an order that never gets a
         // final broker-confirmed status (e.g. it lost a race against the user-data-stream path
         // and the broker later reports "Order does not exist" for it, typically a testnet order
         // aged out of Binance's own history) must stop being retried eventually rather than
@@ -1713,14 +1715,23 @@ public class PositionMonitorService {
             .collect(java.util.stream.Collectors.toCollection(java.util.ArrayList::new));
         // This query requires side == "BUY" at the database level, so a flatten/exit SELL order
         // is never rediscovered here as an unresolved "entry" — that would otherwise create a
-        // phantom-position loop. Bounded to the last 2 hours so this never turns into
-        // re-scanning this credential's entire order history on every reconciliation pass; an
-        // order still missing a Position after this window needs a human, not an indefinite
-        // hot-path retry.
-        pendingEntries.addAll(omsOrderRepo.findByCredentialIdAndSideAndStatusAndCreatedAtAfterOrderByCreatedAtAsc(
-                credential.getId(), "BUY", OrderStatus.FILLED, LocalDateTime.now().minusHours(2)).stream()
-            .filter(o -> o.getBrokerOrderId() != null)
-            .toList());
+        // phantom-position loop. EXPIRED is included because a partly filled order can end that
+        // way. Orders from the last 2 hours are always re-checked; older ones only while they
+        // have a fill and no Position (an outage, or an order recovered from UNKNOWN late).
+        // Past ENTRY_ADOPTION_WINDOW nothing is adopted automatically: the coins may since have
+        // been sold or moved by hand, and protecting them would sell other holdings.
+        LocalDateTime recentCutoff = LocalDateTime.now().minusHours(2);
+        for (OrderStatus filledStatus : List.of(OrderStatus.FILLED, OrderStatus.EXPIRED)) {
+            pendingEntries.addAll(omsOrderRepo.findByCredentialIdAndSideAndStatusAndCreatedAtAfterOrderByCreatedAtAsc(
+                    credential.getId(), "BUY", filledStatus, LocalDateTime.now().minus(ENTRY_ADOPTION_WINDOW)).stream()
+                .filter(o -> o.getBrokerOrderId() != null)
+                .filter(o -> filledStatus != OrderStatus.EXPIRED
+                    || (o.getFilledQuantity() != null && o.getFilledQuantity().signum() > 0))
+                .filter(o -> (filledStatus == OrderStatus.FILLED && o.getCreatedAt().isAfter(recentCutoff))
+                    || (!isManualTestOrder(o) && positionRepo.findByCredentialIdAndSymbolAndEntryOrderId(
+                        o.getCredentialId(), o.getSymbol(), o.getBrokerOrderId()).isEmpty()))
+                .toList());
+        }
         if (pendingEntries.isEmpty()) return;
 
         String apiKey = credentialService.decrypt(credential, true);

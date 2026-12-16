@@ -98,7 +98,9 @@ public class OrderService {
         Map.entry(OrderStatus.CANCELLED, EnumSet.noneOf(OrderStatus.class)),
         Map.entry(OrderStatus.EXPIRED, EnumSet.noneOf(OrderStatus.class)),
         Map.entry(OrderStatus.REJECTED, EnumSet.noneOf(OrderStatus.class)),
-        Map.entry(OrderStatus.RECONCILIATION_REQUIRED, EnumSet.noneOf(OrderStatus.class))
+        // Left only by recoverUnresolvedEntryOrders, once the exchange gives a definite answer.
+        Map.entry(OrderStatus.RECONCILIATION_REQUIRED, EnumSet.of(OrderStatus.ACKNOWLEDGED, OrderStatus.PARTIALLY_FILLED,
+            OrderStatus.FILLED, OrderStatus.REJECTED, OrderStatus.EXPIRED))
     );
 
     private void assertLegal(Order order, OrderStatus to) {
@@ -819,7 +821,7 @@ public class OrderService {
                 // with no Position yet" sweep picks it up on its next pass and creates + protects
                 // the position through its already-proven late-fill path, exactly the review's
                 // own requested outcome, without duplicating that position-creation logic here.
-                attemptBrokerVerification(order);
+                attemptBrokerVerification(order, true, true);
             } catch (Exception e) {
                 log.error("Recovery sweep itself failed for stuck order {} (non-fatal to the rest of the sweep, but this specific "
                     + "order remains unresolved): {}", order.getId(), e.getMessage());
@@ -828,12 +830,37 @@ public class OrderService {
     }
 
     /**
+     * Re-checks entry orders whose outcome is still open. Without this an UNKNOWN order from the
+     * placement call, or one left at RECONCILIATION_REQUIRED, is never looked up again, so a real
+     * fill would stay on the exchange with no Position and no protection. An order found to be
+     * filled is then picked up by PositionMonitorService.reconcileEntryOrders.
+     */
+    @Scheduled(fixedDelay = 60_000, initialDelay = 90_000, scheduler = "maintenanceScheduler")
+    public void recoverUnresolvedEntryOrders() {
+        if (shutdownState.isShuttingDown()) return;
+        LocalDateTime now = LocalDateTime.now();
+        for (OrderStatus status : java.util.List.of(OrderStatus.UNKNOWN, OrderStatus.RECONCILIATION_REQUIRED)) {
+            for (Order order : orderRepo.findByStatusAndCreatedAtBefore(status, now.minusSeconds(30))) {
+                if (!"BUY".equals(order.getSide()) || "OCO_EXIT".equals(order.getOrderRole())) continue;
+                // The exchange's lookup can lag behind a placement that timed out.
+                boolean trustAbsent = order.getCreatedAt().isBefore(now.minus(ABSENT_ORDER_GRACE));
+                attemptBrokerVerification(order, trustAbsent, false);
+            }
+        }
+    }
+
+    private static final java.time.Duration ABSENT_ORDER_GRACE = java.time.Duration.ofMinutes(5);
+
+    /**
      * The exchange-verification step for a just-marked-UNKNOWN stuck order. Best-effort and
      * entirely non-fatal to the caller's sweep loop — a failure anywhere in here (credential
      * gone, adapter lookup fails, network error) simply leaves the order at UNKNOWN rather than
      * throwing back into the loop and skipping the rest of the batch.
+     *
+     * @param trustAbsent whether "order does not exist" may be taken as final
+     * @param flagFailedLookup whether a failed lookup moves the order to RECONCILIATION_REQUIRED
      */
-    private void attemptBrokerVerification(Order order) {
+    private void attemptBrokerVerification(Order order, boolean trustAbsent, boolean flagFailedLookup) {
         try {
             var credentialOpt = credentialRepo.findById(order.getCredentialId());
             if (credentialOpt.isEmpty() || !credentialOpt.get().isActive()) {
@@ -887,6 +914,7 @@ public class OrderService {
                 // outcomes must never be treated the same way.
                 String msg = e.getMessage() != null ? e.getMessage() : "";
                 if (msg.contains("-2013") || msg.toLowerCase(java.util.Locale.ROOT).contains("does not exist")) {
+                    if (!trustAbsent) return;
                     verificationSucceeded = true;
                     recoveryResult = null; // recoverUnknown's own "confirmed absent" contract
                 } else {
@@ -896,6 +924,7 @@ public class OrderService {
                     recoveryResult = null;
                 }
             }
+            if (!verificationSucceeded && !flagFailedLookup) return;
             Order recovered = recoverUnknown(order, recoveryResult, verificationSucceeded);
             log.info("Stuck order {} (clientOrderId={}) resolved via broker verification: now {}.",
                 order.getId(), order.getClientOrderId(), recovered.getStatus());

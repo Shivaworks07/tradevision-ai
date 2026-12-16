@@ -51,6 +51,9 @@ public class NoTradeFilterService {
     private static final Logger log = LoggerFactory.getLogger(NoTradeFilterService.class);
 
     private static final double MIN_RR_RATIO = 1.5;
+    // ServerSignalEngine places target1 at exactly MIN_RR_RATIO, so double rounding alone can
+    // compute 1.4999999999999878 for a signal that is exactly on the limit.
+    private static final double RR_RATIO_TOLERANCE = 1e-9;
     private static final int MIN_DATA_QUALITY_SCORE = 70;
     private static final double MAX_SPREAD_PERCENT = 0.5;
     private static final double MAX_RSI_DEVIATION = 20.0;
@@ -158,7 +161,7 @@ public class NoTradeFilterService {
                 : serverSignal.entry() - serverSignal.target1();
             if (riskDistance > 0) {
                 double serverRrRatio = rewardDistance / riskDistance;
-                if (serverRrRatio < MIN_RR_RATIO) {
+                if (serverRrRatio < MIN_RR_RATIO - RR_RATIO_TOLERANCE) {
                     return FilterResult.noTrade("Server-computed risk:reward (T1-entry)/(entry-SL) is " + String.format("%.2f", serverRrRatio)
                         + ", below the minimum " + MIN_RR_RATIO + " -- refusing a trade whose own execution numbers don't clear the bar, "
                         + "regardless of what the client claimed (" + signal.getRrRatio() + ").");

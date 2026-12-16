@@ -277,4 +277,19 @@ class NoTradeFilterServiceTest {
 
         assertThat(result.tradeable()).isTrue();
     }
+
+    @Test
+    @DisplayName("check: a target exactly 1.5R away is accepted even when floating-point error computes it as 1.4999999999999878")
+    void check_acceptsExactMinimumRrRatio_despiteFloatingPointError() {
+        double entry = 50000.65;
+        double stopLoss = 49700.6465;
+        double target1 = entry + Math.abs(entry - stopLoss) * 1.5; // same formula as ServerSignalEngine
+        assertThat((target1 - entry) / (entry - stopLoss)).isLessThan(1.5); // precondition: the rounding case
+        stubEverythingUpToEnrichment(new ServerSignalEngine.Signal("LONG", "BUY", 80, entry, stopLoss, target1, 52000, 53000, 60, 20, 40));
+
+        var result = service.check("user1", "cred1", passingSignal(), adapter, "key", BrokerMode.TESTNET);
+
+        assertThat(result.reason()).isNull();
+        assertThat(result.tradeable()).isTrue();
+    }
 }

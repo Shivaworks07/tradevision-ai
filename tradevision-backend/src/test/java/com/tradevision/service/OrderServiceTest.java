@@ -320,6 +320,78 @@ class OrderServiceTest {
         assertThat(o.getFilledQuantity()).isEqualByComparingTo("1.0");
     }
 
+    // ── Unresolved entry orders are re-checked (TV-01) ──
+
+    private Order unresolvedEntry(OrderStatus status, int ageMinutes) {
+        Order o = newOrder();
+        o.setStatus(status);
+        o.setCreatedAt(java.time.LocalDateTime.now().minusMinutes(ageMinutes));
+        when(orderRepo.findByStatusAndCreatedAtBefore(org.mockito.ArgumentMatchers.eq(status), any())).thenReturn(List.of(o));
+        var credential = new com.tradevision.model.BrokerCredential();
+        credential.setId("cred1");
+        credential.setActive(true);
+        when(credentialRepo.findById("cred1")).thenReturn(java.util.Optional.of(credential));
+        when(credentialService.adapterForCredential(credential)).thenReturn(adapter);
+        return o;
+    }
+
+    private void brokerLookupReturns(String status, double executedQty) {
+        when(adapter.getOrderStatusByClientOrderId(any(), any(), any(), any(), any())).thenReturn(
+            new com.tradevision.service.broker.dto.OrderStatusInfo(status, BigDecimal.valueOf(executedQty),
+                BigDecimal.valueOf(100), "{\"orderId\":\"b1\"}"));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = OrderStatus.class, names = {"UNKNOWN", "RECONCILIATION_REQUIRED"})
+    @DisplayName("recoverUnresolvedEntryOrders: an order that did fill is moved to FILLED with its broker order id")
+    void recoverUnresolved_filled(OrderStatus status) {
+        Order o = unresolvedEntry(status, 2);
+        brokerLookupReturns("FILLED", 1.0);
+
+        service.recoverUnresolvedEntryOrders();
+
+        assertThat(o.getStatus()).isEqualTo(OrderStatus.FILLED);
+        assertThat(o.getBrokerOrderId()).isEqualTo("b1");
+    }
+
+    @Test
+    @DisplayName("recoverUnresolvedEntryOrders: a failed lookup leaves the order as it was, to be retried")
+    void recoverUnresolved_lookupFails_unchanged() {
+        Order o = unresolvedEntry(OrderStatus.UNKNOWN, 2);
+        when(adapter.getOrderStatusByClientOrderId(any(), any(), any(), any(), any())).thenThrow(new RuntimeException("timeout"));
+
+        service.recoverUnresolvedEntryOrders();
+
+        assertThat(o.getStatus()).isEqualTo(OrderStatus.UNKNOWN);
+    }
+
+    @Test
+    @DisplayName("recoverUnresolvedEntryOrders: \"does not exist\" is only believed once the order is over 5 minutes old")
+    void recoverUnresolved_absent_waitsForGracePeriod() {
+        when(adapter.getOrderStatusByClientOrderId(any(), any(), any(), any(), any()))
+            .thenThrow(new RuntimeException("Binance error -2013: Order does not exist."));
+
+        Order young = unresolvedEntry(OrderStatus.UNKNOWN, 2);
+        service.recoverUnresolvedEntryOrders();
+        assertThat(young.getStatus()).isEqualTo(OrderStatus.UNKNOWN);
+
+        Order old = unresolvedEntry(OrderStatus.RECONCILIATION_REQUIRED, 6);
+        service.recoverUnresolvedEntryOrders();
+        assertThat(old.getStatus()).isEqualTo(OrderStatus.REJECTED);
+    }
+
+    @Test
+    @DisplayName("recoverUnresolvedEntryOrders: exit orders are not touched")
+    void recoverUnresolved_skipsExitOrders() {
+        Order o = unresolvedEntry(OrderStatus.UNKNOWN, 2);
+        o.setOrderRole("OCO_EXIT");
+        o.setSide("SELL");
+
+        service.recoverUnresolvedEntryOrders();
+
+        org.mockito.Mockito.verifyNoInteractions(adapter);
+    }
+
     // ── Rejection ─────────────────────────────────────────────────
 
     @Test

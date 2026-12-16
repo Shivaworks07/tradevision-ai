@@ -320,6 +320,67 @@ class BinanceBrokerAdapterTest {
             org.mockito.Mockito.any(), org.mockito.Mockito.eq(String.class));
     }
 
+    private com.tradevision.service.broker.dto.OrderResult placeWithFailingPostAndOrderNotFound(RuntimeException postFailure) throws Exception {
+        var exchangeHealth = new ExchangeHealthService(org.mockito.Mockito.mock(org.springframework.data.mongodb.core.MongoTemplate.class));
+        var adapter = new BinanceBrokerAdapter(exchangeHealth);
+        var mockHttp = org.mockito.Mockito.mock(org.springframework.web.client.RestTemplate.class);
+        injectMockRestTemplate(adapter, mockHttp);
+        org.mockito.Mockito.when(mockHttp.exchange(
+                org.mockito.Mockito.anyString(), org.mockito.Mockito.any(org.springframework.http.HttpMethod.class),
+                org.mockito.Mockito.any(), org.mockito.Mockito.eq(String.class)))
+            .thenAnswer(invocation -> {
+                String url = invocation.getArgument(0);
+                if (url.contains("/api/v3/exchangeInfo")) {
+                    return org.springframework.http.ResponseEntity.ok(
+                        "{\"symbols\":[{\"baseAsset\":\"BTC\",\"quoteAsset\":\"USDT\",\"filters\":["
+                            + "{\"filterType\":\"LOT_SIZE\",\"stepSize\":\"0.0001\",\"minQty\":\"0.0001\"}]}]}");
+                }
+                if (url.contains("/api/v3/time")) return org.springframework.http.ResponseEntity.ok("{\"serverTime\":1}");
+                if (url.contains("/api/v3/order")) {
+                    if (invocation.getArgument(1) == org.springframework.http.HttpMethod.POST) throw postFailure;
+                    throw binanceError("{\"code\":-2013,\"msg\":\"Order does not exist.\"}");
+                }
+                return org.springframework.http.ResponseEntity.ok("{}");
+            });
+        return adapter.placeOrder("key", "secret", com.tradevision.model.BrokerMode.TESTNET,
+            new com.tradevision.service.broker.dto.OrderRequest("BTCUSDT", "BUY", "MARKET", new BigDecimal("0.001"), "tv-s-test1"));
+    }
+
+    private static org.springframework.web.client.HttpClientErrorException binanceError(String body) {
+        return org.springframework.web.client.HttpClientErrorException.create(
+            org.springframework.http.HttpStatus.BAD_REQUEST, "400", org.springframework.http.HttpHeaders.EMPTY,
+            body.getBytes(java.nio.charset.StandardCharsets.UTF_8), java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    @Test
+    @DisplayName("placeOrder: a definitive rejection followed by -2013 on lookup is a plain failure, not UNKNOWN")
+    void placeOrder_definitiveRejectionAndOrderAbsent_isNotUnknown() throws Exception {
+        var result = placeWithFailingPostAndOrderNotFound(
+            binanceError("{\"code\":-2010,\"msg\":\"Account has insufficient balance for requested action.\"}"));
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.status()).isNotEqualTo("UNKNOWN");
+        assertThat(result.errorMessage()).contains("-2010");
+    }
+
+    @Test
+    @DisplayName("placeOrder: a timeout followed by -2013 stays UNKNOWN, since the lookup can lag behind the order")
+    void placeOrder_timeoutAndOrderNotYetVisible_staysUnknown() throws Exception {
+        var result = placeWithFailingPostAndOrderNotFound(
+            new org.springframework.web.client.ResourceAccessException("simulated read timeout"));
+
+        assertThat(result.status()).isEqualTo("UNKNOWN");
+    }
+
+    @Test
+    @DisplayName("placeOrder: a duplicate-order rejection followed by -2013 stays UNKNOWN, since an order with this id was reported")
+    void placeOrder_duplicateRejectionAndOrderNotVisible_staysUnknown() throws Exception {
+        var result = placeWithFailingPostAndOrderNotFound(
+            binanceError("{\"code\":-2010,\"msg\":\"Duplicate order sent.\"}"));
+
+        assertThat(result.status()).isEqualTo("UNKNOWN");
+    }
+
     // ---------------------------------------------------------------------------------------
     // The raw API key/secret never reach a log, exception, or persisted record anywhere in
     // this class. What DOES leak on a network-level failure (RestClientException / Jackson

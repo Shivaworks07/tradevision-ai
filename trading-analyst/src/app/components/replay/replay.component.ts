@@ -287,7 +287,7 @@ export class ReplayComponent implements OnInit, OnDestroy, AfterViewInit {
     }
 
     try {
-      const call = this.ta.analyze(candles, this.displaySymbol, this.timeframe, this.activeMarket);
+      const call = this.ta.runWithDefaultWeights(() => this.ta.analyze(candles, this.displaySymbol, this.timeframe, this.activeMarket));
 
       // ── HIGH CONVICTION FILTER ─────────────────────────────
       // Professional criteria: confluence of 4 independent factors

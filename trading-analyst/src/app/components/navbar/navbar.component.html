@@ -22,7 +22,7 @@
         <span class="user-name">{{auth.currentUser()?.firstName}}</span>
       </div>
       <button class="logout-btn" (click)="logout()" title="Logout">⎋</button>
-      <div class="nav-live"><span class="live-dot"></span>LIVE</div>
+      <div class="nav-live" title="App is online. Market data is REST-polled, not streamed."><span class="live-dot"></span>ONLINE</div>
     </div>
   </div>
 </nav>

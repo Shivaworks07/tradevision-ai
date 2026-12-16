@@ -91,6 +91,9 @@ public class PositionMonitorService {
     private final ExposureReservationService exposureReservationService;
     private final com.tradevision.config.ShutdownState shutdownState;
     private final IncidentService incidentService;
+
+    /** Positions already alerted as "stuck-stop watchdog blind" (see handleStopTriggeredButUnfilled), so the 10s watchdog doesn't re-raise every tick. */
+    private final java.util.Set<String> stopWatchdogBlindPositions = java.util.concurrent.ConcurrentHashMap.newKeySet();
     /** Provides request/operation-scoped execution context, full context in ExecutionContext's own class javadoc. */
     private final ExecutionContextService executionContextService;
     private final com.tradevision.config.StartupState startupState;
@@ -2535,7 +2538,23 @@ public class PositionMonitorService {
         if (stopLeg == null || "FILLED".equalsIgnoreCase(stopLeg.status())) return; // can't identify it, or it already filled -- next pass's ALL_DONE branch (or ongoing EXECUTING) handles it correctly either way
 
         var entryOrderOpt = position.getEntryOrderId() != null ? omsOrderRepo.findByCredentialIdAndSymbolAndBrokerOrderId(position.getCredentialId(), position.getSymbol(), position.getEntryOrderId()) : Optional.<Order>empty();
-        if (entryOrderOpt.isEmpty() || entryOrderOpt.get().getStopLossTriggerPrice() == null) return; // nothing recorded to compare against -- can't safely conclude anything here
+        String blindKey = position.getId() != null ? position.getId() : String.valueOf(position.getOcoOrderListId()); // ConcurrentHashMap sets reject null keys
+        if (entryOrderOpt.isEmpty() || entryOrderOpt.get().getStopLossTriggerPrice() == null) {
+            // No recorded stop trigger means this watchdog is blind for this position: a stop-limit that
+            // triggers but never fills (gap/fast move) would sit here forever with no flatten. That must
+            // never be silent -- raise one CRITICAL incident per position (not one per 10s tick) so a
+            // human knows this position's stuck-stop protection is not being monitored.
+            if (stopWatchdogBlindPositions.add(blindKey)) {
+                incidentService.raiseCritical(position.getUserId(), credential.getId(), position.getId(), position.getEntryOrderId(),
+                    position.getSymbol(), "STOP_WATCHDOG_BLIND",
+                    "Cannot monitor " + position.getSymbol() + " for a triggered-but-unfilled stop-limit: no recorded stop trigger price "
+                        + (entryOrderOpt.isEmpty() ? "(entry order record not found)" : "(entry order has no stopLossTriggerPrice)")
+                        + ". If the stop triggers and does not fill, the automated emergency flatten will NOT fire for this position. "
+                        + "Verify its OCO on the exchange manually.");
+            }
+            return;
+        }
+        stopWatchdogBlindPositions.remove(blindKey); // trigger is known again -- allow a future blind spell to alert afresh
 
         BigDecimal currentPrice;
         try {

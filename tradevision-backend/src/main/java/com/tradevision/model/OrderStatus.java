@@ -24,6 +24,6 @@ public enum OrderStatus {
     CANCELLED,
     EXPIRED,
     REJECTED,
-    /** UNKNOWN resolved to "still can't tell" after a recovery attempt — needs a human, not another automated retry. */
+    /** UNKNOWN resolved to "still can't tell" after a recovery attempt. Entry orders keep being looked up until the exchange answers. */
     RECONCILIATION_REQUIRED
 }

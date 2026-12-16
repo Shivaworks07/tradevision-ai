@@ -3007,4 +3007,59 @@ class PositionMonitorServiceTest {
 
         verify(credentialRepo, never()).findAll();
     }
+
+    // ── Filled entries with no Position are picked up after the 2h window (TV-03) ──
+
+    private Order oldEntry(OrderStatus status, int ageHours) {
+        var o = new Order();
+        o.setId("old-" + status);
+        o.setUserId("user1");
+        o.setCredentialId("cred1");
+        o.setSymbol("BTCUSDT");
+        o.setSide("BUY");
+        o.setBrokerOrderId("old-broker-" + status);
+        o.setClientOrderId("tv-s-old");
+        o.setStatus(status);
+        o.setFilledQuantity(BigDecimal.valueOf(0.001));
+        o.setCreatedAt(java.time.LocalDateTime.now().minusHours(ageHours));
+        // Behave like the database: return the order only if it is newer than the cutoff asked for.
+        when(omsOrderRepo.findByCredentialIdAndSideAndStatusAndCreatedAtAfterOrderByCreatedAtAsc(eq("cred1"), eq("BUY"), eq(status), any()))
+            .thenAnswer(i -> o.getCreatedAt().isAfter(i.getArgument(3)) ? List.of(o) : List.of());
+        when(adapter.getOrderStatus(any(), any(), any(), any(), eq(o.getBrokerOrderId()))).thenReturn(
+            new com.tradevision.service.broker.dto.OrderStatusInfo(status.name(), BigDecimal.valueOf(0.001), BigDecimal.valueOf(81000), "{}"));
+        return o;
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.EnumSource(value = OrderStatus.class, names = {"FILLED", "EXPIRED"})
+    @DisplayName("reconcileEntryOrders: a 3-day-old entry with a fill and no Position is still looked up")
+    void reconcileEntryOrders_oldFillWithoutPosition_isPickedUp(OrderStatus status) {
+        Order o = oldEntry(status, 72);
+
+        service.reconcileCredential(credential);
+
+        verify(adapter).getOrderStatus(any(), any(), any(), any(), eq(o.getBrokerOrderId()));
+    }
+
+    @Test
+    @DisplayName("reconcileEntryOrders: a 3-day-old entry that already has a Position is not polled again")
+    void reconcileEntryOrders_oldFillWithPosition_isSkipped() {
+        Order o = oldEntry(OrderStatus.FILLED, 72);
+        when(positionRepo.findByCredentialIdAndSymbolAndEntryOrderId("cred1", "BTCUSDT", o.getBrokerOrderId()))
+            .thenReturn(Optional.of(new Position()));
+
+        service.reconcileCredential(credential);
+
+        verify(adapter, never()).getOrderStatus(any(), any(), any(), any(), eq(o.getBrokerOrderId()));
+    }
+
+    @Test
+    @DisplayName("reconcileEntryOrders: entries older than 7 days are left alone")
+    void reconcileEntryOrders_beyondAdoptionWindow_isLeftAlone() {
+        Order o = oldEntry(OrderStatus.FILLED, 24 * 8);
+
+        service.reconcileCredential(credential);
+
+        verify(adapter, never()).getOrderStatus(any(), any(), any(), any(), eq(o.getBrokerOrderId()));
+    }
 }

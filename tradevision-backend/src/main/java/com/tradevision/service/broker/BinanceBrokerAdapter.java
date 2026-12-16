@@ -23,6 +23,7 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Set;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
@@ -275,7 +276,8 @@ public class BinanceBrokerAdapter implements BrokerAdapter {
             // Relying solely on Binance rejecting a clientOrderId duplicate on a retry is
             // necessary but not sufficient on its own.
             if (request.clientOrderId() != null && !request.clientOrderId().isBlank()) {
-                OrderResult recovered = tryRecoverOrderByClientId(apiKey, apiSecret, mode, request.symbol(), request.clientOrderId());
+                OrderResult recovered = tryRecoverOrderByClientId(apiKey, apiSecret, mode, request.symbol(), request.clientOrderId(),
+                    isDefinitiveRejection(e));
                 if (recovered != null) return recovered;
             }
             return OrderResult.failure(e.getMessage(), e.rawBody);
@@ -309,11 +311,31 @@ public class BinanceBrokerAdapter implements BrokerAdapter {
             resolved.status(), resolved.executedQty(), fillPrice, rawJson, null, fills);
     }
 
+    // Error codes with which Binance refuses a new order before it reaches the book:
+    // filter failure, excess precision, unknown symbol, new order rejected.
+    private static final Set<Integer> ORDER_REFUSED_CODES = Set.of(-1013, -1111, -1121, -2010);
+
+    private boolean isDefinitiveRejection(BinanceApiException e) {
+        // -2010 "Duplicate order sent" means an order with this id already exists.
+        return e.statusCode == 400 && ORDER_REFUSED_CODES.contains(binanceErrorCode(e))
+            && !e.rawBody.contains("Duplicate");
+    }
+
+    private int binanceErrorCode(BinanceApiException e) {
+        if (e.rawBody == null) return 0;
+        try {
+            return mapper.readTree(e.rawBody).path("code").asInt();
+        } catch (com.fasterxml.jackson.core.JsonProcessingException ignored) {
+            return 0;
+        }
+    }
+
     /** Returns a real OrderResult if the order actually exists on Binance despite the placement
      *  call throwing, a status="UNKNOWN" OrderResult if we genuinely can't tell either way (the
      *  verification query itself failed), or null only when Binance positively confirms the
      *  order never existed. */
-    private OrderResult tryRecoverOrderByClientId(String apiKey, String apiSecret, BrokerMode mode, String symbol, String clientOrderId) {
+    private OrderResult tryRecoverOrderByClientId(String apiKey, String apiSecret, BrokerMode mode, String symbol, String clientOrderId,
+                                                  boolean placementRejected) {
         try {
             String query = "symbol=" + enc(symbol.toUpperCase()) + "&origClientOrderId=" + enc(clientOrderId);
             JsonNode resp = signedGet(apiKey, apiSecret, mode, "/api/v3/order", query);
@@ -336,6 +358,12 @@ public class BinanceBrokerAdapter implements BrokerAdapter {
             log.info("Recovered order state for clientOrderId {} after a placement-call error: status={}", clientOrderId, resolved.status());
             return new OrderResult(true, resp.path("orderId").asText(null), clientOrderId, resolved.status(), resolved.executedQty(), fillPrice, resp.toString(), null);
         } catch (Exception e) {
+            // Binance reports a missing order as an error (-2013), not as a response without an
+            // orderId. It only proves absence when the placement itself was definitively refused:
+            // after a timeout or 5xx the lookup can simply be ahead of the order.
+            if (placementRejected && e instanceof BinanceApiException lookup && binanceErrorCode(lookup) == -2013) {
+                return null;
+            }
             // This branch means the verification query itself failed — the order's real state on
             // the exchange is genuinely unknown, not confirmed absent, which is NOT the same
             // thing as "Binance confirms this order never existed" (line above), so the two must

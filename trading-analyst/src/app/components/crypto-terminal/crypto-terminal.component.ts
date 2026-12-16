@@ -4,10 +4,11 @@ import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
-import { Subscription, debounceTime, Subject, distinctUntilChanged, switchMap, of, catchError, forkJoin, interval } from 'rxjs';
+import { Subscription, debounceTime, Subject, distinctUntilChanged, switchMap, of, catchError, forkJoin, interval, filter } from 'rxjs';
 import { createChart, IChartApi, ISeriesApi, CandlestickSeries, LineSeries, HistogramSeries, ColorType, Time, IPriceLine } from 'lightweight-charts';
 import { FeaturedTradesComponent } from '../featured-trades/featured-trades.component';
 import { LiveDataService } from '../../services/live-data.service';
+import { BinanceStreamService, StreamEvent } from '../../services/binance-stream.service';
 import { SmcEngineService } from '../../services/smc-engine.service';
 import { MarketRegimeService, RegimeState } from '../../services/market-regime.service';
 import { RiskEngineService, TradeRisk } from '../../services/risk-engine.service';
@@ -160,6 +161,17 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
   private userHasZoomed    = false;   // don't reset view if user zoomed/panned
   private isLoadingHistory = false;   // prevent multiple simultaneous history loads
   private liveSub?: Subscription;
+  private wsSub?: Subscription;
+  private stream = inject(BinanceStreamService);
+  /** 'LIVE' only while the WebSocket is connected and receiving frames; otherwise the chart is REST-polled. */
+  feedMode: 'LIVE' | 'POLLING' = 'POLLING';
+  private lastRestAt = 0;
+  private lastFullRefresh = 0;
+  private static readonly REST_HEAL_MS = 5 * 60_000;
+  private static readonly FULL_REFRESH_MS = 5_000;
+  get feedLabel(): string {
+    return this.feedMode === 'LIVE' ? 'LIVE' : 'POLLING · ' + Math.round(this.liveData.tfRefresh(this.selectedInterval) / 1000) + 's';
+  }
 
   private chart:      IChartApi | null = null;
   private candleSer:  ISeriesApi<'Candlestick',Time> | null = null;
@@ -263,27 +275,69 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
       });
   }
 
+  /** Chart feed: Binance WebSocket for sub-second candle updates, with the original REST polling kept as the fallback (and as a slow gap-healer while the socket is live). */
   startLiveStream() {
     this.liveSub?.unsubscribe();
+    this.wsSub?.unsubscribe();
+    this.feedMode = 'POLLING';
+    const apiTf = this.liveData.TF_MAP[this.selectedInterval] || this.selectedInterval;
+    if (this.stream.supports(apiTf)) {
+      this.wsSub = this.stream.klines(this.selectedBinance, apiTf).subscribe({
+        next: ev => this.onStreamEvent(ev),
+        error: () => { this.feedMode = 'POLLING'; this.cdr.markForCheck(); },
+      });
+    }
     const refreshMs = this.liveData.tfRefresh(this.selectedInterval);
     this.liveSub = interval(refreshMs).pipe(
+      // While the socket is healthy REST only runs every few minutes, to heal any missed frame.
+      filter(() => this.feedMode !== 'LIVE' || Date.now() - this.lastRestAt > CryptoTerminalComponent.REST_HEAL_MS),
       switchMap(() => this.liveData.getCryptoKlinesOnce(this.selectedBinance, this.selectedInterval, 500))
     ).subscribe({
       next: candles => {
         if (this.destroyed || !candles.length) return;
-        this.candles = candles;
-        this.rebuildChart();
-        this.updateRSIChart();
-        this.updateMACDChart();
-        // Rerun analysis with fresh candles
-        const regimeForTA = this.regimeState ? { regime:this.regimeState.regime, label:this.regimeState.label, emoji:this.regimeState.emoji, color:this.regimeState.color, confidence:this.regimeState.confidence, riskMultiplier:this.regimeState.strategy.riskMultiplier, slMultiplier:this.regimeState.strategy.slMultiplier, weightAdjustments:this.regimeState.weightAdjustments, strategy:this.regimeState.strategy, warnings:this.regimeState.warnings } : undefined;
-        const smcForTA  = this.smcAnalysis  ? { bias:this.smcAnalysis.bias, biasStrength:this.smcAnalysis.biasStrength, entrySetup:this.smcAnalysis.entrySetup, structureBreaks:this.smcAnalysis.structureBreaks, orderBlocks:this.smcAnalysis.orderBlocks } : undefined;
-        const vpForTA   = this.vpAnalysis   ? { priceLocation:this.vpAnalysis.priceLocation, poc:this.vpAnalysis.poc, vah:this.vpAnalysis.vah, val:this.vpAnalysis.val, bias:this.vpAnalysis.bias, nearestHVN:this.vpAnalysis.nearestHVN } : undefined;
-        this.tradeCall  = this.ta.analyzeWithMTF(candles, this.selectedSymbol, this.selectedInterval, undefined, undefined, 'CRYPTO', smcForTA, undefined, vpForTA, regimeForTA);
-        this.lastUpdated = new Date().toLocaleTimeString('en-IN',{hour12:false,timeZone:'Asia/Kolkata'}) + ' IST';
-        this.cdr.markForCheck();
+        this.lastRestAt = Date.now();
+        this.applyCandles(candles);
       }
     });
+  }
+
+  private onStreamEvent(ev: StreamEvent) {
+    if (this.destroyed) return;
+    if (ev.type === 'status') {
+      const mode = ev.status === 'live' ? 'LIVE' : 'POLLING';
+      if (mode !== this.feedMode) { this.feedMode = mode; this.cdr.markForCheck(); }
+      return;
+    }
+    const c = ev.candle;
+    const last = this.candles[this.candles.length - 1];
+    if (!last || c.time < last.time) return; // history not loaded yet, or an old frame
+    const bar = { time: c.time, open: c.open, high: c.high, low: c.low, close: c.close, volume: c.volume };
+    this.candles = c.time === last.time ? [...this.candles.slice(0, -1), bar] : [...this.candles, bar].slice(-500);
+    // Cheap: move the forming bar on the chart immediately.
+    const rate = this.currency.currency() === 'INR' ? this.currency.usdToInr() : 1;
+    this.candleSer?.update({ time: c.time as Time, open: c.open * rate, high: c.high * rate, low: c.low * rate, close: c.close * rate });
+    // Expensive (indicator panes + full analysis): on candle close, otherwise at most every few seconds.
+    const now = Date.now();
+    if (c.closed || now - this.lastFullRefresh > CryptoTerminalComponent.FULL_REFRESH_MS) {
+      this.lastFullRefresh = now;
+      this.applyCandles(this.candles);
+    }
+  }
+
+  /** Redraws charts and re-runs the analysis for the given candles; shared by the REST poll and the WebSocket path. */
+  private applyCandles(candles: any[]) {
+    this.candles = candles;
+    this.rebuildChart();
+    this.updateRSIChart();
+    this.updateMACDChart();
+    // Rerun analysis with fresh candles
+    const regimeForTA = this.regimeState ? { regime:this.regimeState.regime, label:this.regimeState.label, emoji:this.regimeState.emoji, color:this.regimeState.color, confidence:this.regimeState.confidence, riskMultiplier:this.regimeState.strategy.riskMultiplier, slMultiplier:this.regimeState.strategy.slMultiplier, weightAdjustments:this.regimeState.weightAdjustments, strategy:this.regimeState.strategy, warnings:this.regimeState.warnings } : undefined;
+    const smcForTA  = this.smcAnalysis  ? { bias:this.smcAnalysis.bias, biasStrength:this.smcAnalysis.biasStrength, entrySetup:this.smcAnalysis.entrySetup, structureBreaks:this.smcAnalysis.structureBreaks, orderBlocks:this.smcAnalysis.orderBlocks } : undefined;
+    const vpForTA   = this.vpAnalysis   ? { priceLocation:this.vpAnalysis.priceLocation, poc:this.vpAnalysis.poc, vah:this.vpAnalysis.vah, val:this.vpAnalysis.val, bias:this.vpAnalysis.bias, nearestHVN:this.vpAnalysis.nearestHVN } : undefined;
+    this.tradeCall  = this.ta.analyzeWithMTF(candles, this.selectedSymbol, this.selectedInterval, undefined, undefined, 'CRYPTO', smcForTA, undefined, vpForTA, regimeForTA);
+    this.lastUpdated = new Date().toLocaleTimeString('en-IN',{hour12:false,timeZone:'Asia/Kolkata'}) + ' IST';
+    this.cdr.markForCheck();
+
   }
 
   toggleFullscreen() {
@@ -309,6 +363,7 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
     this.subs.forEach(s => s.unsubscribe());
     this.klineSub?.unsubscribe();
     this.liveSub?.unsubscribe();
+    this.wsSub?.unsubscribe();
     this.countdownSub?.unsubscribe();
     // Null references before removing (prevents any lingering callbacks)
     const c = this.chart; const r = this.rsiChart; const m = this.macdChart;
@@ -474,6 +529,7 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
     this.userHasZoomed = false;  // reset zoom on new symbol/timeframe
     this.klineSub?.unsubscribe();
     this.liveSub?.unsubscribe();
+    this.wsSub?.unsubscribe();
     this.countdownSub?.unsubscribe();
     this.loading=true; this.error='';
 

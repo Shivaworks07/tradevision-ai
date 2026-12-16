@@ -6,9 +6,11 @@ import java.util.List;
 
 /**
  * Technical indicator math used to independently recompute signal inputs server-side from real
- * fetched candles, ported to match the frontend's ta-engine.service.ts formulas (e.g. Wilder's
- * smoothed RSI/ATR, not naive variants) so this serves as a meaningful cross-check against what
- * a signal claims rather than a comparison against a different formula.
+ * fetched candles, ported to match the frontend's ta-engine.service.ts formulas so this serves as
+ * a meaningful cross-check against what a signal claims rather than a comparison against a
+ * different formula. RSI is Wilder-smoothed; ATR is deliberately a SIMPLE average of the last 14
+ * true ranges (NOT Wilder-smoothed), because that is what ta-engine.service.ts does -- changing
+ * one side without the other would silently desynchronize live decisions from the UI.
  */
 public final class IndicatorMath {
 

@@ -26,12 +26,13 @@ import java.util.List;
  *    own real behavior for exactly those 4 — not an invented superset. The other 7 stay fixed at
  *    their existing defaults (matching the frontend's own defaultMLMemory). See analyze()'s own
  *    javadoc below for the full detail.
- *  - Multi-timeframe context (analyzeWithMTF) is NOT ported — this is the single-timeframe core
- *    analyze() only.
- *  - Smart-money-concepts analysis, order-flow analysis, and volume-profile analysis — to
- *    whatever extent the frontend's own complete strategy represents any of these — are NOT
- *    ported here at all. This engine is the weighted-indicator core described above, not a
- *    full reproduction of every analytical component the frontend may draw on.
+ *  - This class is the single-timeframe weighted-indicator core only (frontend analyze()).
+ *    Multi-timeframe alignment, market regime, SMC, order flow and volume profile are applied on
+ *    top of it by SignalCombinerService (see NoTradeFilterService and AutonomousScannerService).
+ *  - Known remaining differences from the frontend: the combiner always uses the default MTF
+ *    weight (the frontend learns it per symbol), applies no ML win-rate confidence adjustment,
+ *    and learns only 4 of 11 weights. The UI backtest therefore deliberately runs with default
+ *    weights (TaEngineService.runWithDefaultWeights) and is labelled indicative.
  */
 @Service
 public class ServerSignalEngine {

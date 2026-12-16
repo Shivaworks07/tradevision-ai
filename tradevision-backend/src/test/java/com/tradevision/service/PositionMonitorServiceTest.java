@@ -898,6 +898,33 @@ class PositionMonitorServiceTest {
         verify(credentialService).audit(eq("user1"), any(), any(), eq("OCO_STOP_TRIGGERED_UNFILLED"), any());
     }
 
+    /**
+     * With no recorded stop trigger the stuck-stop watchdog cannot tell whether the stop fired, so a
+     * triggered-but-unfilled stop would never be flattened. That blind spot must raise a CRITICAL
+     * incident -- exactly once per position (the watchdog runs every 10s), and must not flatten blindly.
+     */
+    @Test
+    @DisplayName("reconcileOcoProtectedPosition: OCO-protected position with no recorded stop trigger -- raises ONE critical STOP_WATCHDOG_BLIND incident (not per tick) and does not flatten")
+    void stopTriggerNotRecorded_raisesBlindWatchdogIncidentOnlyOnce() {
+        Position position = ocoPosition(1.0, "oco1", "entry-1");
+        position.setUserId("user1");
+        position.setId("pos-blind-1");
+
+        Order entryOrder = new Order(); // stopLossTriggerPrice deliberately left null
+        when(omsOrderRepo.findByCredentialIdAndSymbolAndBrokerOrderId("cred1", "BTCUSDT", "entry-1")).thenReturn(Optional.of(entryOrder));
+        var stopLeg = new com.tradevision.service.broker.dto.OcoStatusInfo.Leg(
+            "sl1", "SELL", "STOP_LOSS_LIMIT", "NEW", BigDecimal.valueOf(89.55), BigDecimal.ZERO, BigDecimal.valueOf(1.0));
+        when(adapter.getOcoStatus(any(), any(), any(), eq("oco1"))).thenReturn(
+            new com.tradevision.service.broker.dto.OcoStatusInfo("test-oco-id", "EXECUTING", List.of(stopLeg), "{}"));
+
+        service.reconcileOcoProtectedPosition(credential, adapter, "key", "secret", position, java.util.Optional.empty(), 1L);
+        service.reconcileOcoProtectedPosition(credential, adapter, "key", "secret", position, java.util.Optional.empty(), 1L);
+        service.reconcileOcoProtectedPosition(credential, adapter, "key", "secret", position, java.util.Optional.empty(), 1L);
+
+        verify(incidentService, times(1)).raiseCritical(eq("user1"), any(), any(), any(), eq("BTCUSDT"), eq("STOP_WATCHDOG_BLIND"), any());
+        verify(positionSafetyService, never()).emergencyFlatten(any(), any(), any(), any(), any(), any());
+    }
+
     // ── Unverified closes still contribute to risk accounting ────────────────
 
     /**

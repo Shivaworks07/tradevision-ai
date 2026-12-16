@@ -215,7 +215,19 @@ export class TaEngineService {
     this.saveMLMemory();
   }
 
+  // Backtests/replays must not read the browser's learned ML memory: it was built from outcomes
+  // that happened AFTER the historical bars being replayed (look-ahead bias), differs per browser
+  // (non-reproducible), and differs from the weights the server actually trades with. Inside
+  // runWithDefaultWeights every analysis uses the fixed default weights and no win-rate adjustment.
+  private ignoreLearnedML = false;
+  runWithDefaultWeights<T>(fn: () => T): T {
+    const prev = this.ignoreLearnedML;
+    this.ignoreLearnedML = true;
+    try { return fn(); } finally { this.ignoreLearnedML = prev; }
+  }
+
   getMLMemory(symbol: string, market: string): MLMemory | null {
+    if (this.ignoreLearnedML) return null;
     return this.mlStore.get(`${market}:${symbol}`) || null;
   }
 

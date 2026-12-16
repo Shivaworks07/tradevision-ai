@@ -28,6 +28,18 @@ describe('TaEngineService - ML weight learning', () => {
     expect(service.getMLMemory('BTCUSDT', 'CRYPTO')).toBeNull();
   });
 
+  it('runWithDefaultWeights: learned ML memory is invisible inside the callback (backtests must not use it) and restored afterwards, even if the callback throws', () => {
+    for (let i = 0; i < 6; i++) service.updateMLFromOutcome('BTCUSDT', 'CRYPTO', 'HIT_T1', call({ direction: 'LONG', rsi: 20 }));
+    expect(service.getMLMemory('BTCUSDT', 'CRYPTO')).not.toBeNull();
+
+    const inside = service.runWithDefaultWeights(() => service.getMLMemory('BTCUSDT', 'CRYPTO'));
+    expect(inside).toBeNull();
+    expect(service.getMLMemory('BTCUSDT', 'CRYPTO')).not.toBeNull();
+
+    expect(() => service.runWithDefaultWeights(() => { throw new Error('boom'); })).toThrowError('boom');
+    expect(service.getMLMemory('BTCUSDT', 'CRYPTO')).not.toBeNull();
+  });
+
   it('updateMLFromOutcome: below the 5-call warm-up threshold, totalCalls/wins/winRate update but no weight is adjusted', () => {
     for (let i = 0; i < 4; i++) {
       service.updateMLFromOutcome('BTCUSDT', 'CRYPTO', 'HIT_T1', call({ direction: 'LONG', rsi: 30, macdBull: true, patterns: ['Bullish Hammer'], volumeRatio: 2.0 }));

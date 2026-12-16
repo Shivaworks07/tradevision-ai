@@ -148,6 +148,8 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
   loading     = true;
   error       = '';
   lastUpdated = '';
+  /** Chart refresh cadence for the selected interval (Binance REST polling, not a WebSocket stream). */
+  get pollSeconds(): number { return Math.round(this.liveData.tfRefresh(this.selectedInterval) / 1000); }
   modalVisible = false;
   historyRefresh = 0;
   mtfEnabled    = true;
@@ -535,7 +537,7 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
             if (w > 100) this.chart.applyOptions({ width: w });
           }
         }, 100);
-        // Start live streaming for current candle updates
+        // Start REST polling (Binance klines) for current-candle updates -- not a WebSocket stream
         this.startLiveStream();
         // Trigger resize to ensure chart fills container after content renders
         setTimeout(() => {

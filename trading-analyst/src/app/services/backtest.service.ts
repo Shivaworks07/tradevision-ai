@@ -307,7 +307,10 @@ export class BacktestService {
         regimeData = { regime: reg.regime, label: reg.label, emoji: reg.emoji, color: reg.color, confidence: reg.confidence, riskMultiplier: reg.strategy.riskMultiplier, slMultiplier: reg.strategy.slMultiplier, weightAdjustments: reg.weightAdjustments, strategy: reg.strategy, warnings: reg.warnings };
       }
 
-      const result = this.ta.analyzeWithMTF(candles, config.symbol, config.timeframe, undefined, undefined, config.market, smcData, undefined, vpData, regimeData);
+      // Default weights only: the browser's learned ML memory would leak future outcomes into past bars
+      // and make results differ per browser (see TaEngineService.runWithDefaultWeights).
+      const result = this.ta.runWithDefaultWeights(() =>
+        this.ta.analyzeWithMTF(candles, config.symbol, config.timeframe, undefined, undefined, config.market, smcData, undefined, vpData, regimeData));
       
       // Quality filter: require at least 2 bull/bear reasons for a valid signal
       if (result.direction !== 'WAIT') {

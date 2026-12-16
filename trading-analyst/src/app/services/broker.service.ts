@@ -25,6 +25,7 @@ export interface ExecutedOrder {
 }
 
 export interface RiskProfile {
+  trailingStopEnabled?: boolean;
   id: string; credentialId: string; autoTradeEnabled: boolean;
   enabledSymbols: string[]; minConfidence: number;
   maxPositionQuoteAmount: number; maxConcurrentTrades: number;

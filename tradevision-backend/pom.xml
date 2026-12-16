@@ -83,6 +83,13 @@
          itself, not assumed. -->
     <tomcat.version>11.0.30</tomcat.version>
     <mongodb.version>5.17.0</mongodb.version>
+    <!-- Jackson: CVE-2026-142546 (databind) / CVE-2026-142547 (core), CVSS 8.7, still reported
+         against the BOM-managed 2.21.8 / 3.1.8 on the 2026-12-16 OWASP run, so those are NOT the
+         fixed releases. Moved to the newest releases on Central (2.23.1 / 3.3.1); no advisory
+         naming the first fixed version was available (CVEs published 2026-12-14), so the OWASP
+         CI job is the check, not an assumption. -->
+    <jackson-2-bom.version>2.23.1</jackson-2-bom.version>
+    <jackson-bom.version>3.3.1</jackson-bom.version>
   </properties>
 
   <dependencyManagement>

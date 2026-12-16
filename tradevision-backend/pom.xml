@@ -62,7 +62,7 @@
   <parent>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-starter-parent</artifactId>
-    <version>4.1.1</version>
+    <version>4.1.3</version>
   </parent>
   <groupId>com.tradevision</groupId>
   <artifactId>tradevision-backend</artifactId>
@@ -72,46 +72,17 @@
   <properties>
     <java.version>21</java.version>
     <testcontainers.version>1.19.0</testcontainers.version>
-    <!-- OWASP follow-up (full context in SETUP.md's own dated follow-up section): the real CI
-         run's second pass surfaced new, genuine CVEs against Boot 4.1.1's own bundled Tomcat
-         and MongoDB driver versions - both confirmed real (not CPE-coincidence false positives
-         the way the suppressed findings were), and both confirmed fixed by a newer patch release
-         already available on Maven Central at the time of this fix, checked directly rather than
-         assumed. Overriding via these exact property names, both confirmed against Spring Boot
-         4.1-SNAPSHOT's own published dependency-versions properties appendix, is Spring Boot's
-         own documented, supported way to move a managed dependency without fighting the parent
-         BOM. -->
-    <!-- tomcat-embed-core 11.0.24 -> 11.0.26: CVE-2026-65183/65905/66422/68525/68569/65182/
-         65637/65927/68763/73180/66299 (CVSS up to 9.8) - mvnrepository's own vulnerability
-         listing confirms 11.0.25/11.0.26 show none of these. -->
-    <tomcat.version>11.0.26</tomcat.version>
-    <!-- mongodb-driver-core 5.8.1 -> 5.13.0 (latest on Central as of this fix): CVE-2026-18710/
-         88032/88033 - confirmed via a real-world fix PR (prestodb/presto#28537, "Upgrade
-         mongodb driver to 5.12.0 to address CVE-2026-88033, CVE-2026-18710") that 5.12.0+
-         resolves these; went one further to the latest 5.13.0 rather than stopping at the
-         minimum confirmed-fixed version. -->
-    <mongodb.version>5.13.0</mongodb.version>
-    <!-- OWASP follow-up (first real CVSS-gate run after the OSS Index 401 was fixed - full
-         context in SETUP.md's own dated follow-up section): jackson-core/jackson-databind
-         2.21.5 (the Jackson 2 compat shim's own version, via spring-boot-jackson2) AND
-         jackson-core/jackson-databind 3.1.5 (Boot 4's new Jackson 3 default, still on the
-         classpath even with spring.jackson.use-jackson2-defaults=true - that property only
-         changes which Jackson line Spring's OWN auto-configured beans use, it doesn't remove
-         the other line's jars) are BOTH individually confirmed real, unfixed findings, not a
-         CPE-coincidence false positive: CVE-2026-68498/68497 (ReaderBasedJsonParser /
-         Duration-and-XMLGregorianCalendar quadratic-parsing DoS, CVSS 8.7) and CVE-2026-83557
-         (DefaultBaseTypeLimitingValidator's denylist omitting java.lang.Comparable, CVSS 5.6)
-         all confirmed via their own advisories to affect exactly these shipped versions and be
-         fixed in 2.21.6/3.1.6 respectively (both already available on Maven Central, checked
-         directly) - no need to jump to the newer 2.22.x/3.2.x lines Spring Boot 4.1.1 doesn't
-         manage yet. Property names confirmed against docs.spring.io's own 4.1 dependency-
-         versions-properties appendix: Boot 4 splits what Boot 3 called jackson-bom.version
-         (Jackson 2's own BOM) into jackson-2-bom.version for the still-classic Jackson 2 line,
-         freeing jackson-bom.version to mean the NEW Jackson 3 BOM (tools.jackson group) instead
-         - the same kind of one-property-becomes-two split already hit once this session with
-         MongoDB's connection/data property prefixes, so checked directly rather than assumed. -->
-    <jackson-2-bom.version>2.21.6</jackson-2-bom.version>
-    <jackson-bom.version>3.1.6</jackson-bom.version>
+    <!-- OWASP follow-up (CI run of 2026-12-16 failed the CVSS>=8 gate on Boot 4.1.1's own
+         bundled jars: jackson-databind 2.21.6/3.1.6, spring-framework 7.0.9, spring-security
+         7.1.1, spring-boot 4.1.1, spring-data-mongodb 5.1.1, tomcat-embed-core 11.0.26 and
+         mongodb-driver-sync 5.13.0). Parent moved 4.1.1 -> 4.1.3 (latest 4.1.x on Central);
+         its BOM manages jackson 2.21.8/3.1.8, spring-framework 7.0.11, spring-security 7.1.3
+         and spring-data 2026.0.3, so the old Jackson/Tomcat pins (older than what 4.1.3 manages)
+         are removed. Only the two libraries below are pinned past the BOM, both to the latest
+         patch release on Central. Whether each CVE is fixed is verified by the OWASP CI job
+         itself, not assumed. -->
+    <tomcat.version>11.0.30</tomcat.version>
+    <mongodb.version>5.17.0</mongodb.version>
   </properties>
 
   <dependencyManagement>

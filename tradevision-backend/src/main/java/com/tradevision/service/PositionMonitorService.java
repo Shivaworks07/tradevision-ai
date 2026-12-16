@@ -3215,12 +3215,14 @@ public class PositionMonitorService {
             // own real, verified pnl sign rather than the close reason string (a clean
             // MAX_HOLD_TIME/END_OF_SESSION exit near breakeven counts as neither a win nor a
             // loss, consistent with the EXPIRED case), means only real, executed outcomes reach
-            // the learner feeding the global, per-symbol weights every user's live
-            // signal-scoring reads from.
-            if (call.getFeatures() != null) {
+            // the learner, whose weights are
+            // scoped to this user and broker mode.
+            var mode = call.getFeatures() == null ? null
+                : credentialRepo.findById(position.getCredentialId()).map(BrokerCredential::getMode).orElse(null);
+            if (mode != null) {
                 try {
                     String mlResult = pnl.signum() > 0 ? "HIT_T1" : (pnl.signum() < 0 ? "HIT_SL" : closeReason);
-                    mlWeightService.recordOutcome(call.getMarket(), call.getSymbol(), mlResult,
+                    mlWeightService.recordOutcome(position.getUserId(), mode, call.getMarket(), call.getSymbol(), mlResult,
                         "LONG".equals(call.getDirection()), call.getFeatures().getRsi(), call.getFeatures().isMacdBull(),
                         call.getFeatures().getPatterns(), call.getFeatures().getVolumeRatio());
                 } catch (Exception e) {

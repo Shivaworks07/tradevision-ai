@@ -556,7 +556,7 @@ public class AutonomousScannerService {
             // would (that outer catch exists for failures in the actual analysis itself).
             com.tradevision.model.MLWeights mlWeights = null;
             try {
-                mlWeights = mlWeightService.getWeights("CRYPTO", symbol);
+                mlWeights = mlWeightService.getWeights(profile.getUserId(), credential.getMode(), "CRYPTO", symbol);
             } catch (Exception e) {
                 log.debug("Autonomous scan: could not fetch ML weights for {} (non-fatal, falling back to fixed defaults): {}", symbol, e.getMessage());
             }

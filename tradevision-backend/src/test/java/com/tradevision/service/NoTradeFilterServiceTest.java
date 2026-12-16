@@ -119,12 +119,12 @@ class NoTradeFilterServiceTest {
         stubEverythingUpToEnrichment(baseSignal);
         var weights = new com.tradevision.model.MLWeights();
         TradeCallRecord signal = passingSignal();
-        when(mlWeightService.getWeights(signal.getMarket(), "BTCUSDT")).thenReturn(weights);
+        when(mlWeightService.getWeights("user1", BrokerMode.TESTNET, signal.getMarket(), "BTCUSDT")).thenReturn(weights);
         when(serverSignalEngine.analyze(any(), eq(weights))).thenReturn(baseSignal);
 
         service.check("user1", "cred1", signal, adapter, "key", BrokerMode.TESTNET);
 
-        verify(mlWeightService).getWeights(signal.getMarket(), "BTCUSDT");
+        verify(mlWeightService).getWeights("user1", BrokerMode.TESTNET, signal.getMarket(), "BTCUSDT");
         verify(serverSignalEngine).analyze(any(), eq(weights));
     }
 
@@ -133,7 +133,7 @@ class NoTradeFilterServiceTest {
     void check_mlWeightsFetchFails_fallsBackGracefullyRatherThanBlockingGate() {
         ServerSignalEngine.Signal baseSignal = longSignal(80);
         stubEverythingUpToEnrichment(baseSignal);
-        when(mlWeightService.getWeights(any(), any())).thenThrow(new RuntimeException("simulated Mongo failure"));
+        when(mlWeightService.getWeights(any(), any(), any(), any())).thenThrow(new RuntimeException("simulated Mongo failure"));
 
         var result = service.check("user1", "cred1", passingSignal(), adapter, "key", BrokerMode.TESTNET);
 

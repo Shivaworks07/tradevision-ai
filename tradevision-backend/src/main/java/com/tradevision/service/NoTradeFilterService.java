@@ -144,7 +144,7 @@ public class NoTradeFilterService {
             return FilterResult.noTrade("Signal is missing a valid entry price or stop-loss — refusing to size a trade without one.");
         }
 
-        FilterResult indicatorResult = checkIndicatorDivergence(signal, adapter, mode);
+        FilterResult indicatorResult = checkIndicatorDivergence(userId, signal, adapter, mode);
         if (!indicatorResult.tradeable()) return indicatorResult;
 
         // The R:R check runs after checkIndicatorDivergence and is computed from serverSignal's
@@ -197,7 +197,7 @@ public class NoTradeFilterService {
         }
     }
 
-    private FilterResult checkIndicatorDivergence(TradeCallRecord signal, BrokerAdapter adapter, BrokerMode mode) {
+    private FilterResult checkIndicatorDivergence(String userId, TradeCallRecord signal, BrokerAdapter adapter, BrokerMode mode) {
         String interval = resolveInterval(signal.getTimeframe());
         if (interval == null) {
             // Without a server-computed signal, there's nothing to size the trade off other
@@ -252,7 +252,7 @@ public class NoTradeFilterService {
         // gate can run: a transient MongoDB hiccup falls back to fixed-weight scoring rather
         // than blocking every signal evaluation.
         try {
-            var mlWeights = mlWeightService.getWeights(signal.getMarket(), signal.getSymbol());
+            var mlWeights = mlWeightService.getWeights(userId, mode, signal.getMarket(), signal.getSymbol());
             serverSignal = serverSignalEngine.analyze(closedCandles, mlWeights);
         } catch (Exception e) {
             log.debug("Could not fetch ML weights for {} (non-fatal, falling back to fixed defaults): {}", signal.getSymbol(), e.getMessage());

@@ -209,12 +209,12 @@ class AutonomousScannerServiceTest {
         when(adapter.getRecentCandles(argThat(s -> !"BTCUSDT".equals(s)), anyString(), anyInt(), any())).thenReturn(List.of());
         ServerSignalEngine.Signal signal = new ServerSignalEngine.Signal("LONG", "BUY", 75.0, 100.0, 95.0, 110.0, 120.0, 130.0, 60, 20, 40);
         var weights = new com.tradevision.model.MLWeights();
-        when(mlWeightService.getWeights("CRYPTO", "BTCUSDT")).thenReturn(weights);
+        when(mlWeightService.getWeights(any(), any(), eq("CRYPTO"), eq("BTCUSDT"))).thenReturn(weights);
         when(serverSignalEngine.analyze(any(), eq(weights))).thenReturn(signal);
 
         service.scan();
 
-        verify(mlWeightService).getWeights("CRYPTO", "BTCUSDT");
+        verify(mlWeightService).getWeights(any(), any(), eq("CRYPTO"), eq("BTCUSDT"));
         verify(serverSignalEngine).analyze(any(), eq(weights));
     }
 
@@ -224,7 +224,7 @@ class AutonomousScannerServiceTest {
         when(adapter.getRecentCandles(eq("BTCUSDT"), anyString(), anyInt(), eq(BrokerMode.TESTNET))).thenReturn(fakeCandles());
         when(adapter.getRecentCandles(argThat(s -> !"BTCUSDT".equals(s)), anyString(), anyInt(), any())).thenReturn(List.of());
         ServerSignalEngine.Signal signal = new ServerSignalEngine.Signal("LONG", "BUY", 75.0, 100.0, 95.0, 110.0, 120.0, 130.0, 60, 20, 40);
-        when(mlWeightService.getWeights(any(), any())).thenThrow(new RuntimeException("simulated Mongo failure"));
+        when(mlWeightService.getWeights(any(), any(), any(), any())).thenThrow(new RuntimeException("simulated Mongo failure"));
         when(serverSignalEngine.analyze(any(), isNull())).thenReturn(signal);
 
         service.scan();

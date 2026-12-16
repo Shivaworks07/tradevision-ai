@@ -727,6 +727,9 @@ class PositionMonitorServiceTest {
     void writeRealOutcomeBackToSignal_positivePnl_recordsMlWin() {
         Position position = new Position();
         position.setSignalId("sig1");
+        position.setUserId("user1");
+        position.setCredentialId("cred1");
+        when(credentialRepo.findById("cred1")).thenReturn(Optional.of(credential));
         position.setQuantity(BigDecimal.ZERO);
 
         TradeCallRecord call = new TradeCallRecord();
@@ -744,7 +747,7 @@ class PositionMonitorServiceTest {
         service.writeRealOutcomeBackToSignal(position, BigDecimal.valueOf(110), "TAKE_PROFIT",
             BigDecimal.valueOf(10), BigDecimal.valueOf(1.0));
 
-        verify(mlWeightService).recordOutcome(eq("CRYPTO"), eq("BTCUSDT"), eq("HIT_T1"), eq(true),
+        verify(mlWeightService).recordOutcome(eq("user1"), eq(BrokerMode.TESTNET), eq("CRYPTO"), eq("BTCUSDT"), eq("HIT_T1"), eq(true),
             eq(35.0), eq(true), any(), eq(2.0));
     }
 
@@ -753,6 +756,9 @@ class PositionMonitorServiceTest {
     void writeRealOutcomeBackToSignal_negativePnl_recordsMlLoss() {
         Position position = new Position();
         position.setSignalId("sig1");
+        position.setUserId("user1");
+        position.setCredentialId("cred1");
+        when(credentialRepo.findById("cred1")).thenReturn(Optional.of(credential));
         position.setQuantity(BigDecimal.ZERO);
 
         TradeCallRecord call = new TradeCallRecord();
@@ -772,7 +778,7 @@ class PositionMonitorServiceTest {
         service.writeRealOutcomeBackToSignal(position, BigDecimal.valueOf(105), "MAX_HOLD_TIME",
             BigDecimal.valueOf(-5), BigDecimal.valueOf(1.0));
 
-        verify(mlWeightService).recordOutcome(eq("CRYPTO"), eq("ETHUSDT"), eq("HIT_SL"), eq(false),
+        verify(mlWeightService).recordOutcome(eq("user1"), eq(BrokerMode.TESTNET), eq("CRYPTO"), eq("ETHUSDT"), eq("HIT_SL"), eq(false),
             eq(65.0), eq(false), any(), eq(1.2));
     }
 
@@ -781,6 +787,9 @@ class PositionMonitorServiceTest {
     void writeRealOutcomeBackToSignal_mlRecordingThrows_doesNotPropagate() {
         Position position = new Position();
         position.setSignalId("sig1");
+        position.setUserId("user1");
+        position.setCredentialId("cred1");
+        when(credentialRepo.findById("cred1")).thenReturn(Optional.of(credential));
         position.setQuantity(BigDecimal.ZERO);
 
         TradeCallRecord call = new TradeCallRecord();
@@ -792,7 +801,7 @@ class PositionMonitorServiceTest {
         when(callRepo.findById("sig1")).thenReturn(Optional.of(call));
         when(callRepo.save(any())).thenAnswer(i -> i.getArguments()[0]);
         org.mockito.Mockito.doThrow(new RuntimeException("simulated ML weight write failure"))
-            .when(mlWeightService).recordOutcome(any(), any(), any(), anyBoolean(), any(Double.class), anyBoolean(), any(), any(Double.class));
+            .when(mlWeightService).recordOutcome(any(), any(), any(), any(), any(), anyBoolean(), any(Double.class), anyBoolean(), any(), any(Double.class));
 
         // Must not throw, even though recordOutcome does.
         service.writeRealOutcomeBackToSignal(position, BigDecimal.valueOf(110), "TAKE_PROFIT",
@@ -3061,5 +3070,25 @@ class PositionMonitorServiceTest {
         service.reconcileCredential(credential);
 
         verify(adapter, never()).getOrderStatus(any(), any(), any(), any(), eq(o.getBrokerOrderId()));
+    }
+
+    @Test
+    @DisplayName("checkDailyLoss: passes the losing positions' loss, including entry fee, to the risk engine; winners do not offset it")
+    void checkDailyLoss_sumsOpenLosses() {
+        profile.setDailyLossLimitQuote(BigDecimal.valueOf(100));
+        var losing = new Position();
+        losing.setSymbol("BTCUSDT"); losing.setQuantity(BigDecimal.ONE);
+        losing.setAvgEntryPrice(BigDecimal.valueOf(100)); losing.setEntryFeeQuote(BigDecimal.ONE);
+        var winning = new Position();
+        winning.setSymbol("ETHUSDT"); winning.setQuantity(BigDecimal.ONE); winning.setAvgEntryPrice(BigDecimal.valueOf(10));
+        when(positionRepo.findByUserIdAndCredentialIdAndStatus("user1", "cred1", "OPEN")).thenReturn(List.of(losing, winning));
+        when(adapter.getCurrentPrice("BTCUSDT", BrokerMode.TESTNET)).thenReturn(BigDecimal.valueOf(70));
+        when(adapter.getCurrentPrice("ETHUSDT", BrokerMode.TESTNET)).thenReturn(BigDecimal.valueOf(50));
+
+        service.checkDailyLoss(credential, adapter);
+
+        var captor = org.mockito.ArgumentCaptor.forClass(BigDecimal.class);
+        verify(riskEngine).enforceDailyLoss(eq(profile), captor.capture());
+        assertThat(captor.getValue()).isEqualByComparingTo("31");
     }
 }

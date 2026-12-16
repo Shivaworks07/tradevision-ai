@@ -1790,4 +1790,33 @@ class AutoTradeServiceTest {
         verify(adapter).placeTrailingExitOco(any(), any(), any(), any(), any(), any(), any(), any(), any(), eq(500));
         verify(adapter, never()).placeExitOco(any(), any(), any(), any(), any(), any(), any(), any(), any());
     }
+
+    private BigDecimal orderedQuantity() {
+        when(adapter.placeOrder(any(), any(), any(), any())).thenReturn(successfulFill(1.0, 100.0, List.of()));
+        ArgumentCaptor<OrderRequest> captor = ArgumentCaptor.forClass(OrderRequest.class);
+        service.evaluateSignal("user1", signal);
+        verify(adapter).placeOrder(any(), any(), any(), captor.capture());
+        return captor.getValue().quantity();
+    }
+
+    @Test
+    @DisplayName("sizing: the server's HIGH_VOLATILITY regime halves the risk even when the client sent no regime")
+    void serverRegime_reducesSizeWithoutClientRegime() {
+        when(noTradeFilter.check(any(), any(), any(), any(), any(), any()))
+            .thenReturn(new NoTradeFilterService.FilterResult(true, null, serverSignal, "HIGH_VOLATILITY"));
+
+        // 1% of 10,000 over a stop distance of 5 is 20; halved is 10.
+        assertThat(orderedQuantity()).isEqualByComparingTo("10");
+    }
+
+    @Test
+    @DisplayName("sizing: the max position cap holds at the live price including a buffer for fees and slippage")
+    void maxPositionCap_usesLivePriceWithBuffer() {
+        profile.setMaxPositionQuoteAmount(BigDecimal.valueOf(500));
+        when(adapter.getCurrentPrice("BTCUSDT", BrokerMode.TESTNET)).thenReturn(BigDecimal.valueOf(100.4));
+
+        BigDecimal cost = orderedQuantity().multiply(BigDecimal.valueOf(100.4));
+
+        assertThat(cost.multiply(new BigDecimal("1.02"))).isLessThanOrEqualTo(BigDecimal.valueOf(500));
+    }
 }

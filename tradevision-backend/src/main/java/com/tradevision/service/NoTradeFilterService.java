@@ -110,7 +110,10 @@ public class NoTradeFilterService {
         "1m", "15m", "5m", "1h", "15m", "4h", "30m", "4h", "1h", "4h", "4h", "1d", "1d", "1w"
     );
 
-    public record FilterResult(boolean tradeable, String reason, ServerSignalEngine.Signal serverSignal) {
+    public record FilterResult(boolean tradeable, String reason, ServerSignalEngine.Signal serverSignal, String serverRegime) {
+        public FilterResult(boolean tradeable, String reason, ServerSignalEngine.Signal serverSignal) {
+            this(tradeable, reason, serverSignal, null);
+        }
         public static FilterResult ok(ServerSignalEngine.Signal serverSignal) { return new FilterResult(true, null, serverSignal); }
         public static FilterResult noTrade(String reason) { return new FilterResult(false, reason, null); }
     }
@@ -144,7 +147,7 @@ public class NoTradeFilterService {
             return FilterResult.noTrade("Signal is missing a valid entry price or stop-loss — refusing to size a trade without one.");
         }
 
-        FilterResult indicatorResult = checkIndicatorDivergence(signal, adapter, mode);
+        FilterResult indicatorResult = checkIndicatorDivergence(userId, signal, adapter, mode);
         if (!indicatorResult.tradeable()) return indicatorResult;
 
         // The R:R check runs after checkIndicatorDivergence and is computed from serverSignal's
@@ -197,7 +200,7 @@ public class NoTradeFilterService {
         }
     }
 
-    private FilterResult checkIndicatorDivergence(TradeCallRecord signal, BrokerAdapter adapter, BrokerMode mode) {
+    private FilterResult checkIndicatorDivergence(String userId, TradeCallRecord signal, BrokerAdapter adapter, BrokerMode mode) {
         String interval = resolveInterval(signal.getTimeframe());
         if (interval == null) {
             // Without a server-computed signal, there's nothing to size the trade off other
@@ -247,12 +250,13 @@ public class NoTradeFilterService {
         // server's own full computation contradicts (server says WAIT or the opposite direction)
         // is refused, since the server's complete independent analysis disagrees, not just one
         // indicator.
+        String serverRegime = null;
         ServerSignalEngine.Signal serverSignal;
         // The ML weight lookup is purely additive to scoring, not essential to whether this
         // gate can run: a transient MongoDB hiccup falls back to fixed-weight scoring rather
         // than blocking every signal evaluation.
         try {
-            var mlWeights = mlWeightService.getWeights(signal.getMarket(), signal.getSymbol());
+            var mlWeights = mlWeightService.getWeights(userId, mode, signal.getMarket(), signal.getSymbol());
             serverSignal = serverSignalEngine.analyze(closedCandles, mlWeights);
         } catch (Exception e) {
             log.debug("Could not fetch ML weights for {} (non-fatal, falling back to fixed defaults): {}", signal.getSymbol(), e.getMessage());
@@ -280,6 +284,7 @@ public class NoTradeFilterService {
         try {
             var smc = smcEngineService.analyze(closedCandles, signal.getSymbol());
             var regimeState = marketRegimeService.detect(closedCandles, signal.getSymbol());
+            serverRegime = regimeState.regime();
             var vp = volumeProfileService.analyze(closedCandles, 50);
             String higherTf = NEXT_HIGHER_TF.getOrDefault(interval, "4h");
             // This higher-timeframe fetch is a separate call to adapter.getRecentCandles with
@@ -344,6 +349,6 @@ public class NoTradeFilterService {
             }
         }
 
-        return FilterResult.ok(serverSignal);
+        return new FilterResult(true, null, serverSignal, serverRegime);
     }
 }

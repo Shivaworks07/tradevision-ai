@@ -217,11 +217,22 @@ public class BrokerController {
         }
     }
 
+    @PostMapping("/risk-profile/{credentialId}/resume/request-otp")
+    public ResponseEntity<?> requestResumeStepUpOtp(@AuthenticationPrincipal String userId, @PathVariable String credentialId) {
+        try {
+            riskProfileService.requestResumeStepUpOtp(userId);
+            return ResponseEntity.ok(ApiResponse.ok("A verification code has been sent. Submit it as \"stepUpOtp\" when resuming.", null));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.error(e.getMessage()));
+        }
+    }
+
     @PostMapping("/risk-profile/{credentialId}/resume")
-    public ResponseEntity<?> resume(@AuthenticationPrincipal String userId, @PathVariable String credentialId) {
+    public ResponseEntity<?> resume(@AuthenticationPrincipal String userId, @PathVariable String credentialId,
+                                    @RequestBody(required = false) java.util.Map<String, String> body) {
         try {
             return ResponseEntity.ok(ApiResponse.ok("Auto-trading resumed.",
-                riskProfileService.resume(userId, credentialId)));
+                riskProfileService.resume(userId, credentialId, body == null ? null : body.get("stepUpOtp"))));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponse.error(e.getMessage()));
         } catch (IllegalStateException e) {

@@ -287,7 +287,18 @@ export class BrokerSettingsComponent implements OnInit {
   resumeThis() {
     const c = this.selected();
     if (!c) return;
-    this.broker.resume(c.id).subscribe({
+    if (c.mode !== 'LIVE') { this.submitResume(c.id); return; }
+    this.broker.requestResumeOtp(c.id).subscribe({
+      next: (r: any) => {
+        const code = prompt(r.message || 'Enter the verification code we sent you.')?.trim();
+        if (code) this.submitResume(c.id, code);
+      },
+      error: (e) => this.show('error', e?.error?.message || 'Could not send a verification code.')
+    });
+  }
+
+  private submitResume(credentialId: string, stepUpOtp?: string) {
+    this.broker.resume(credentialId, stepUpOtp).subscribe({
       next: (r: any) => { this.show('ok', 'Resumed.'); this.riskProfile.set(r.data); },
       error: (e) => this.show('error', e?.error?.message || 'Could not resume.')
     });

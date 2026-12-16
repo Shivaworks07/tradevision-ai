@@ -385,7 +385,7 @@ class RiskProfileServiceTest {
     void resume_targetsOnlyTheFieldsItActuallyChanges() {
         when(positionRepo.findByUserIdAndCredentialIdAndStatus("user1", "cred1", "OPEN")).thenReturn(List.of());
 
-        service.resume("user1", "cred1");
+        service.resume("user1", "cred1", "123456");
 
         ArgumentCaptor<org.springframework.data.mongodb.core.query.Update> updateCaptor =
             ArgumentCaptor.forClass(org.springframework.data.mongodb.core.query.Update.class);
@@ -409,7 +409,7 @@ class RiskProfileServiceTest {
     void resume_resetsConsecutiveOrderFailures_evenWhenWellAboveThreshold() {
         when(positionRepo.findByUserIdAndCredentialIdAndStatus("user1", "cred1", "OPEN")).thenReturn(List.of());
 
-        service.resume("user1", "cred1");
+        service.resume("user1", "cred1", "123456");
 
         ArgumentCaptor<org.springframework.data.mongodb.core.query.Update> updateCaptor =
             ArgumentCaptor.forClass(org.springframework.data.mongodb.core.query.Update.class);
@@ -426,7 +426,7 @@ class RiskProfileServiceTest {
         unresolved.setAvgEntryPriceUnverified(true);
         when(positionRepo.findByUserIdAndCredentialIdAndStatus("user1", "cred1", "OPEN")).thenReturn(List.of(unresolved));
 
-        assertThatThrownBy(() -> service.resume("user1", "cred1")).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> service.resume("user1", "cred1", "123456")).isInstanceOf(IllegalStateException.class);
 
         verify(mongoTemplate, never()).updateFirst(any(), any(org.springframework.data.mongodb.core.query.Update.class), eq(RiskProfile.class));
     }
@@ -439,7 +439,7 @@ class RiskProfileServiceTest {
         incomplete.setLedgerRecordingIncomplete(true);
         when(positionRepo.findByUserIdAndCredentialIdAndStatus("user1", "cred1", "OPEN")).thenReturn(List.of(incomplete));
 
-        assertThatThrownBy(() -> service.resume("user1", "cred1"))
+        assertThatThrownBy(() -> service.resume("user1", "cred1", "123456"))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("incomplete fill-ledger record");
 
@@ -454,7 +454,7 @@ class RiskProfileServiceTest {
         unknownOrder.setStatus(com.tradevision.model.OrderStatus.UNKNOWN);
         when(orderRepo.findByCredentialIdAndStatusIn(eq("cred1"), any())).thenReturn(List.of(unknownOrder));
 
-        assertThatThrownBy(() -> service.resume("user1", "cred1"))
+        assertThatThrownBy(() -> service.resume("user1", "cred1", "123456"))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("UNKNOWN/RECONCILIATION_REQUIRED");
 
@@ -471,7 +471,7 @@ class RiskProfileServiceTest {
         critical.setSeverity("CRITICAL");
         when(tradingIncidentRepo.findByCredentialIdAndResolvedAtIsNullOrderByCreatedAtDesc("cred1")).thenReturn(List.of(warning, critical));
 
-        assertThatThrownBy(() -> service.resume("user1", "cred1"))
+        assertThatThrownBy(() -> service.resume("user1", "cred1", "123456"))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("CRITICAL incident");
     }
@@ -484,7 +484,7 @@ class RiskProfileServiceTest {
         warning.setSeverity("WARNING");
         when(tradingIncidentRepo.findByCredentialIdAndResolvedAtIsNullOrderByCreatedAtDesc("cred1")).thenReturn(List.of(warning));
 
-        service.resume("user1", "cred1");
+        service.resume("user1", "cred1", "123456");
 
         verify(mongoTemplate).updateFirst(any(), any(org.springframework.data.mongodb.core.query.Update.class), eq(RiskProfile.class));
     }
@@ -505,7 +505,7 @@ class RiskProfileServiceTest {
         when(adapter.getBalance(any(), any(), any())).thenReturn(List.of(
             new com.tradevision.service.broker.dto.AssetBalance("BTC", java.math.BigDecimal.valueOf(0.3), java.math.BigDecimal.valueOf(0.2))));
 
-        assertThatThrownBy(() -> service.resume("user1", "cred1"))
+        assertThatThrownBy(() -> service.resume("user1", "cred1", "123456"))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("diverged");
 
@@ -526,7 +526,7 @@ class RiskProfileServiceTest {
         when(adapter.getBalance(any(), any(), any())).thenReturn(List.of(
             new com.tradevision.service.broker.dto.AssetBalance("BTC", java.math.BigDecimal.valueOf(0.7), java.math.BigDecimal.valueOf(0.3))));
 
-        service.resume("user1", "cred1");
+        service.resume("user1", "cred1", "123456");
 
         verify(mongoTemplate).updateFirst(any(), any(org.springframework.data.mongodb.core.query.Update.class), eq(RiskProfile.class));
     }
@@ -541,7 +541,7 @@ class RiskProfileServiceTest {
         when(mongoTemplate.updateFirst(any(), any(org.springframework.data.mongodb.core.query.Update.class), eq(RiskProfile.class)))
             .thenReturn(com.mongodb.client.result.UpdateResult.acknowledged(1, 0L, null));
 
-        assertThatThrownBy(() -> service.resume("user1", "cred1"))
+        assertThatThrownBy(() -> service.resume("user1", "cred1", "123456"))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("safety state changed");
     }
@@ -555,7 +555,7 @@ class RiskProfileServiceTest {
         when(positionRepo.findByUserIdAndCredentialIdAndStatus("user1", "cred1", "OPEN")).thenReturn(List.of(open));
         when(adapter.getBalance(any(), any(), any())).thenThrow(new RuntimeException("simulated network failure"));
 
-        assertThatThrownBy(() -> service.resume("user1", "cred1"))
+        assertThatThrownBy(() -> service.resume("user1", "cred1", "123456"))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("could not verify real exchange balances");
 
@@ -959,5 +959,26 @@ class RiskProfileServiceTest {
 
         assertThat(result).isFalse();
         verify(strategyPlanService).releasePlanExecution("plan1");
+    }
+
+    @Test
+    @DisplayName("resume: a LIVE credential cannot be resumed without a step-up code, and nothing is written")
+    void resume_liveWithoutOtp_refused() {
+        assertThatThrownBy(() -> service.resume("user1", "cred1", null))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("verification code");
+
+        verify(mongoTemplate, never()).updateFirst(any(), any(org.springframework.data.mongodb.core.query.Update.class), eq(RiskProfile.class));
+    }
+
+    @Test
+    @DisplayName("resume: a LIVE credential with a wrong code is refused, and nothing is written")
+    void resume_liveWithWrongOtp_refused() {
+        org.mockito.Mockito.doThrow(new IllegalArgumentException("Invalid OTP."))
+            .when(authService).verifyStepUpOtp("user1", RiskProfileService.RESUME_STEPUP_PURPOSE, "000000");
+
+        assertThatThrownBy(() -> service.resume("user1", "cred1", "000000"))
+            .isInstanceOf(IllegalStateException.class).hasMessageContaining("Invalid OTP.");
+
+        verify(mongoTemplate, never()).updateFirst(any(), any(org.springframework.data.mongodb.core.query.Update.class), eq(RiskProfile.class));
     }
 }

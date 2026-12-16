@@ -155,8 +155,12 @@ export class BrokerService {
     return this.http.post(`${this.API}/risk-profile/${credentialId}/halt`, { reason });
   }
 
-  resume(credentialId: string): Observable<any> {
-    return this.http.post(`${this.API}/risk-profile/${credentialId}/resume`, {});
+  requestResumeOtp(credentialId: string): Observable<any> {
+    return this.http.post(`${this.API}/risk-profile/${credentialId}/resume/request-otp`, {});
+  }
+
+  resume(credentialId: string, stepUpOtp?: string): Observable<any> {
+    return this.http.post(`${this.API}/risk-profile/${credentialId}/resume`, stepUpOtp ? { stepUpOtp } : {});
   }
 
   killSwitchAll(reason?: string): Observable<any> {

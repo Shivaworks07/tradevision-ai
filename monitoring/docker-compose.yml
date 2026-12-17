@@ -17,6 +17,7 @@ services:
     volumes:
       - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
     secrets: [alert_webhook_url]
+    extra_hosts: ["host.docker.internal:host-gateway"]
     ports: ["127.0.0.1:9093:9093"]
     restart: unless-stopped
 

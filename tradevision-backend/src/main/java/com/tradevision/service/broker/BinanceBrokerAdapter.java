@@ -69,6 +69,12 @@ public class BinanceBrokerAdapter implements BrokerAdapter {
     private final AtomicReference<Instant> bannedUntil = new AtomicReference<>(Instant.EPOCH);
     private final AtomicReference<Instant> rateLimitedUntil = new AtomicReference<>(Instant.EPOCH);
 
+    /** True while a ban or rate limit is stopping all REST calls. */
+    public boolean isBlocked() {
+        Instant now = Instant.now();
+        return now.isBefore(bannedUntil.get()) || now.isBefore(rateLimitedUntil.get());
+    }
+
     private static final String TESTNET_BASE = "https://testnet.binance.vision";
     private static final String LIVE_BASE = "https://api.binance.com";
 

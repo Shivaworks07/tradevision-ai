@@ -143,6 +143,7 @@
          Maven Central access to compile this project, and this is the cost of that limitation
          made concrete, not a hypothetical one. -->
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-actuator</artifactId></dependency>
+    <dependency><groupId>io.micrometer</groupId><artifactId>micrometer-registry-prometheus</artifactId><scope>runtime</scope></dependency>
     <!-- Review finding ("richer distributed tracing" - external review, P3, confirmed real by
          direct inspection before this fix: no tracing dependency existed anywhere in this
          project): Micrometer Tracing bridged to OpenTelemetry, exporting via OTLP - the

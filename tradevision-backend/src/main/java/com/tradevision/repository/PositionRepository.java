@@ -12,6 +12,7 @@ public interface PositionRepository extends MongoRepository<Position, String> {
      * like emergency credential revocation can tell the user concretely how many positions
      * it's about to stop monitoring.
      */
+    long countByStatus(String status);
     long countByUserIdAndStatusIn(String userId, java.util.Collection<String> statuses);
     List<Position> findByCredentialIdAndStatus(String credentialId, String status);
     // Returns every position for a credential still in any status that means "this

@@ -119,4 +119,12 @@ class SecurityConfigTest {
             SecurityContextHolder.clearContext();
         }
     }
+
+    @Test
+    void metricsToken_requiresExactBearerToken_andNothingWhenUnset() {
+        assertThat(SecurityConfig.metricsTokenMatches("s3cret", "Bearer s3cret")).isTrue();
+        assertThat(SecurityConfig.metricsTokenMatches("s3cret", "Bearer wrong")).isFalse();
+        assertThat(SecurityConfig.metricsTokenMatches("s3cret", null)).isFalse();
+        assertThat(SecurityConfig.metricsTokenMatches("", "Bearer ")).isFalse();
+    }
 }

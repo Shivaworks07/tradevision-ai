@@ -250,3 +250,34 @@ jobs:
       - name: Production build
         working-directory: trading-analyst
         run: npx ng build --configuration production
+
+  monitoring-stack:
+    name: Monitoring — config check & start-up
+    runs-on: ubuntu-latest
+    env:
+      METRICS_TOKEN: ci-token
+      ALERT_WEBHOOK_URL: https://hooks.slack.invalid/services/ci
+      GRAFANA_PASSWORD: ci-password
+    defaults:
+      run:
+        working-directory: monitoring
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Prometheus config and alert rules
+        run: docker compose run --rm --no-deps --entrypoint promtool prometheus check config /etc/prometheus/prometheus.yml
+      - name: Check Alertmanager config
+        run: docker compose run --rm --no-deps --entrypoint amtool alertmanager check-config /etc/alertmanager/alertmanager.yml
+      - name: Start the stack
+        run: docker compose up -d
+      - name: Rules, Alertmanager and dashboard are loaded
+        run: |
+          for i in $(seq 1 30); do
+            curl -sf localhost:9090/api/v1/rules | grep -q TradingWorkerUnhealthy \
+              && curl -sf localhost:9093/-/ready > /dev/null \
+              && curl -sf -u admin:$GRAFANA_PASSWORD localhost:3000/api/dashboards/uid/tradevision > /dev/null \
+              && exit 0
+            sleep 3
+          done
+          docker compose logs
+          exit 1
+

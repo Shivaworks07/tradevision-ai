@@ -474,6 +474,19 @@ class OrderServiceTest {
         assertThat(o.getCancelledAt()).isNotNull();
     }
 
+    @Test
+    @DisplayName("markCancelled: an order the exchange cancels on its own can be marked CANCELLED")
+    void exchangeInitiatedCancel_isLegal() {
+        Order o = newOrder();
+        service.markRiskAccepted(o);
+        service.markSubmitting(o);
+        service.recordBrokerResult(o, new OrderResult(true, "b1", o.getClientOrderId(), "NEW", null, null, "{}", null, List.of()));
+
+        service.markCancelled(o);
+
+        assertThat(o.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+    }
+
     // ── Illegal transitions — the state machine's own invariant enforcement ────
 
     @Test

@@ -235,9 +235,9 @@ public class ExchangeHealthService {
     // current, true, shared state, since Binance reports the same cumulative IP-wide number
     // regardless of which key made the call.
     //
-    // The real, current REQUEST_WEIGHT limit for a standard spot account is 1200 per minute (not
+    // The real, current REQUEST_WEIGHT limit per IP on spot is 6000 per minute since August 2023 (not
     // to be confused with the separate "raw requests per 5 minutes" rate-limit category).
-    private static final int DEFAULT_SPOT_WEIGHT_LIMIT_PER_MINUTE = 1200;
+    private static final int DEFAULT_SPOT_WEIGHT_LIMIT_PER_MINUTE = 6000;
     // Stored as a single Mongo document, last-write-wins -- the correct semantic here regardless
     // of storage (see the comment above on why this is tracked globally, not per-credential), so
     // this is the simplest possible representation: one document, one field, upsert-set on write.

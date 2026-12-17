@@ -2058,8 +2058,8 @@ public class PositionMonitorService {
                 log.warn("Could not stamp exchangeCallStartedAt for OCO resize order {} (non-fatal, additive record only): {}", resizeOmsOrder.getId(), e.getMessage());
             }
         }
-        OcoOrderResult newOco = adapter.placeExitOco(apiKey, apiSecret, credential.getMode(), position.getSymbol(),
-            position.getQuantity(), order.getTakeProfitPrice(), order.getStopLossTriggerPrice(), stopLimit, newListClientOrderId);
+        OcoOrderResult newOco = ProtectionOrders.place(adapter, apiKey, apiSecret, credential.getMode(), position,
+            order.getTakeProfitPrice(), order.getStopLossTriggerPrice(), stopLimit, newListClientOrderId);
         resolveProtectionAttempt(protectionAttemptId1, newOco.success());
         // This is the first thing that happens after the exchange call succeeds, before OMS
         // recording or any other processing that could throw and abandon this operation with no
@@ -2463,8 +2463,8 @@ public class PositionMonitorService {
                 log.warn("Could not stamp exchangeCallStartedAt for late-fill OCO order {} (non-fatal, additive record only): {}", lateFillOmsOrder.getId(), e.getMessage());
             }
         }
-        OcoOrderResult oco = adapter.placeExitOco(apiKey, apiSecret, credential.getMode(), position.getSymbol(),
-            position.getQuantity(), order.getTakeProfitPrice(), order.getStopLossTriggerPrice(), stopLimit, listClientOrderId);
+        OcoOrderResult oco = ProtectionOrders.place(adapter, apiKey, apiSecret, credential.getMode(), position,
+            order.getTakeProfitPrice(), order.getStopLossTriggerPrice(), stopLimit, listClientOrderId);
         resolveProtectionAttempt(protectionAttemptId2, oco.success());
         // The very first thing after the exchange call succeeds, before any other processing —
         // same as the resize-OCO call site above. See createOrphanForOco's own javadoc.
@@ -3164,8 +3164,8 @@ public class PositionMonitorService {
                 log.warn("Could not stamp exchangeCallStartedAt for remainder OCO order {} (non-fatal, additive record only): {}", remainderOmsOrder.getId(), e.getMessage());
             }
         }
-        OcoOrderResult oco = adapter.placeExitOco(apiKey, apiSecret, credential.getMode(), position.getSymbol(),
-            position.getQuantity(), entryOrder.getTakeProfitPrice(), entryOrder.getStopLossTriggerPrice(), stopLimit, listClientOrderId);
+        OcoOrderResult oco = ProtectionOrders.place(adapter, apiKey, apiSecret, credential.getMode(), position,
+            entryOrder.getTakeProfitPrice(), entryOrder.getStopLossTriggerPrice(), stopLimit, listClientOrderId);
         resolveProtectionAttempt(protectionAttemptId3, oco.success());
         // The very first thing after the exchange call succeeds, before any other processing —
         // same as every other OCO placement site above. See createOrphanForOco's own javadoc.

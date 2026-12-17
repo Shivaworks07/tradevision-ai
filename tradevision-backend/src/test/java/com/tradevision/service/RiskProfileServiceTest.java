@@ -381,6 +381,21 @@ class RiskProfileServiceTest {
     }
 
     @Test
+    @DisplayName("resume: the equity peak is kept unless a drawdown restart is asked for")
+    void resume_restartDrawdown_forgetsThePeak() {
+        when(positionRepo.findByUserIdAndCredentialIdAndStatus("user1", "cred1", "OPEN")).thenReturn(List.of());
+        ArgumentCaptor<org.springframework.data.mongodb.core.query.Update> update =
+            ArgumentCaptor.forClass(org.springframework.data.mongodb.core.query.Update.class);
+
+        service.resume("user1", "cred1", "123456");
+        service.resume("user1", "cred1", "123456", true);
+
+        verify(mongoTemplate, times(2)).updateFirst(any(), update.capture(), eq(RiskProfile.class));
+        assertThat(update.getAllValues().get(0).getUpdateObject().containsKey("$unset")).isFalse();
+        assertThat(update.getAllValues().get(1).getUpdateObject().get("$unset", org.bson.Document.class)).containsKey("peakEquityQuote");
+    }
+
+    @Test
     @DisplayName("resume: targets exactly the fields it actually changes (tradingHalted/haltReason/autoTradeHalted/autoTradeHaltReason/consecutiveOrderFailures) via a real conditional update, never a full-document save")
     void resume_targetsOnlyTheFieldsItActuallyChanges() {
         when(positionRepo.findByUserIdAndCredentialIdAndStatus("user1", "cred1", "OPEN")).thenReturn(List.of());

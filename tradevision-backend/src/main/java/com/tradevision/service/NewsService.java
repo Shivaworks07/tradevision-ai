@@ -109,8 +109,7 @@ public class NewsService {
 
         // GLOBAL - working feeds
         new FeedSource("https://feeds.content.dowjones.io/public/rss/mw_realtimeheadlines",                  "MarketWatch",   "GLOBAL"),
-        new FeedSource("https://www.investing.com/rss/news_25.rss",                                          "Investing.com", "GLOBAL"),
-        new FeedSource("https://rss.app/feeds/your-business-rss.xml",                                        "Business News", "GLOBAL")
+        new FeedSource("https://www.investing.com/rss/news_25.rss",                                          "Investing.com", "GLOBAL")
     );
 
     record FeedSource(String url, String sourceName, String category) {}

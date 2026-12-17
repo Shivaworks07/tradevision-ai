@@ -1907,6 +1907,13 @@ public class AutoTradeService {
         OcoOrderResult oco;
         boolean trailing = false;
         if (trailingBips > 0) {
+            // Saved so that any later re-placement of these orders keeps the trail.
+            position.setTrailingDeltaBips(trailingBips);
+            mongoTemplate.updateFirst(
+                new org.springframework.data.mongodb.core.query.Query(
+                    org.springframework.data.mongodb.core.query.Criteria.where("id").is(position.getId())),
+                new org.springframework.data.mongodb.core.query.Update().set("trailingDeltaBips", trailingBips),
+                Position.class);
             var placed = adapter.placeTrailingExitOco(apiKey, apiSecret, credential.getMode(), position.getSymbol(),
                 position.getQuantity(), takeProfit, stopTrigger, stopLimit, listClientOrderId, trailingBips);
             oco = placed.result();

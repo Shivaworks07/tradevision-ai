@@ -320,6 +320,9 @@ export class BrokerSettingsComponent implements OnInit {
     });
   }
 
+  /** Ticked after a withdrawal, so drawdown is measured from the current balance again. */
+  restartDrawdown = false;
+
   resumeThis() {
     const c = this.selected();
     if (!c) return;
@@ -334,8 +337,8 @@ export class BrokerSettingsComponent implements OnInit {
   }
 
   private submitResume(credentialId: string, stepUpOtp?: string) {
-    this.broker.resume(credentialId, stepUpOtp).subscribe({
-      next: (r: any) => { this.show('ok', 'Resumed.'); this.riskProfile.set(r.data); },
+    this.broker.resume(credentialId, stepUpOtp, this.restartDrawdown).subscribe({
+      next: (r: any) => { this.restartDrawdown = false; this.show('ok', 'Resumed.'); this.riskProfile.set(r.data); },
       error: (e) => this.show('error', e?.error?.message || 'Could not resume.')
     });
   }

@@ -232,7 +232,8 @@ public class BrokerController {
                                     @RequestBody(required = false) java.util.Map<String, String> body) {
         try {
             return ResponseEntity.ok(ApiResponse.ok("Auto-trading resumed.",
-                riskProfileService.resume(userId, credentialId, body == null ? null : body.get("stepUpOtp"))));
+                riskProfileService.resume(userId, credentialId, body == null ? null : body.get("stepUpOtp"),
+                    body != null && "true".equals(body.get("restartDrawdown")))));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponse.error(e.getMessage()));
         } catch (IllegalStateException e) {

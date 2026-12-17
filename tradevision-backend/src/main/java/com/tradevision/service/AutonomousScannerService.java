@@ -445,7 +445,9 @@ public class AutonomousScannerService {
                 .orElse(null);
             if (last != null) lastSignalAt.put(dedupKey, last);
         }
-        if (last != null && last.isAfter(Instant.now().minus(cooldown))) return;
+        // A cooldown stops new entries only. A plan that exits on reversal still has to see the reversal.
+        boolean coolingDown = last != null && last.isAfter(Instant.now().minus(cooldown));
+        if (coolingDown && !plan.isExitOnSignalReversal()) return;
 
         // User's own explicit design: "A plan explicitly owns its timeframe." Falls back to
         // DEFAULT_SCAN_INTERVAL only if the plan's own timeframe is somehow blank -- matches
@@ -582,6 +584,7 @@ public class AutonomousScannerService {
             checkSignalReversalExit(profile, credential, symbol, plan, signal);
             return;
         }
+        if (coolingDown) return;
         // A plan explicitly owns its direction. A plan configured SHORT-only must not silently
         // substitute a LONG signal it never asked for -- even though this codebase can only ever
         // execute long-only anyway (the check above), a plan that only wants SHORT setups

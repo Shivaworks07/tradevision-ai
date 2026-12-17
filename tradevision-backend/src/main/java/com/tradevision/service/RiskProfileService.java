@@ -538,6 +538,14 @@ public class RiskProfileService {
      * verify equity is treated as a risk event, not a free pass.
      */
     public RiskProfile resume(String userId, String credentialId, String stepUpOtp) {
+        return resume(userId, credentialId, stepUpOtp, false);
+    }
+
+    /**
+     * restartDrawdown forgets the recorded equity peak, so drawdown is measured again from the current
+     * balance. For use after withdrawing funds, which otherwise counts as a loss forever.
+     */
+    public RiskProfile resume(String userId, String credentialId, String stepUpOtp, boolean restartDrawdown) {
         RiskProfile profile = get(userId, credentialId);
         // Captured before any of this method's own safety checks run, so the final write below
         // can require this exact version to still be current -- a concurrent halt landing
@@ -634,10 +642,12 @@ public class RiskProfileService {
         // method's safety checks ran. If it doesn't match, something (a drawdown check, a
         // circuit breaker, another halt) changed the safety state during this method's own
         // execution, and this resume must not proceed to silently clear it.
-        var raceResult = mongoTemplate.updateFirst(
-            new org.springframework.data.mongodb.core.query.Query(org.springframework.data.mongodb.core.query.Criteria.where("id").is(profile.getId())
-                .and("safetyStateVersion").is(capturedVersion)),
-            new org.springframework.data.mongodb.core.query.Update()
+        var clearHalt = new org.springframework.data.mongodb.core.query.Update();
+        if (restartDrawdown) {
+            clearHalt.unset("peakEquityQuote");
+            profile.setPeakEquityQuote(null);
+        }
+        clearHalt
                 .set("tradingHalted", false)
                 .set("haltReason", (Object) null)
                 // RiskEngineService's own circuit breaker sets autoTradeHalted true on
@@ -655,7 +665,11 @@ public class RiskProfileService {
                 // since the counter would still sit at or above the threshold.
                 .set("consecutiveOrderFailures", 0)
                 .set("updatedAt", profile.getUpdatedAt())
-                .inc("safetyStateVersion", 1),
+                .inc("safetyStateVersion", 1);
+        var raceResult = mongoTemplate.updateFirst(
+            new org.springframework.data.mongodb.core.query.Query(org.springframework.data.mongodb.core.query.Criteria.where("id").is(profile.getId())
+                .and("safetyStateVersion").is(capturedVersion)),
+            clearHalt,
             RiskProfile.class);
         if (raceResult.getModifiedCount() == 0) {
             throw new IllegalStateException("Cannot resume: the credential's safety state changed during this resume attempt "

@@ -599,6 +599,27 @@ class AutonomousScannerServiceTest {
     }
 
     @Test
+    @DisplayName("scan: a plan that exits on reversal still sees the reversal while its entry cooldown is running")
+    void withinCooldown_reversalStillExits() {
+        defaultPlan.setExitOnSignalReversal(true);
+        when(adapter.getRecentCandles(eq("BTCUSDT"), anyString(), anyInt(), eq(BrokerMode.TESTNET)))
+            .thenReturn(fakeCandles(), fakeCandles().subList(0, fakeCandles().size() - 1));
+        when(adapter.getRecentCandles(argThat(s -> !"BTCUSDT".equals(s)), anyString(), anyInt(), any())).thenReturn(List.of());
+        when(serverSignalEngine.analyze(any(), any())).thenReturn(
+            new ServerSignalEngine.Signal("LONG", "BUY", 75.0, 100.0, 95.0, 110.0, 120.0, 130.0, 60, 20, 40),
+            new ServerSignalEngine.Signal("SHORT", "SELL", 80.0, 100.0, 105.0, 90.0, 80.0, 70.0, 20, 60, -40));
+        Position openPosition = new Position();
+        openPosition.setId("pos1"); openPosition.setStatus("OPEN");
+        when(positionRepo.findByPlanIdAndSymbolAndStatus(eq("plan1"), any(), eq("OPEN"))).thenReturn(List.of(openPosition));
+
+        service.scan();
+        service.scan();
+
+        verify(positionSafetyService).exitPosition(eq(credential), eq(adapter), any(), any(), eq(openPosition), contains("SIGNAL_REVERSAL"));
+        verify(tradeCallService, times(1)).saveCall(any(), any(), eq(true));
+    }
+
+    @Test
     @DisplayName("scan: a symbol already signaled within the cooldown window is skipped on the next scan cycle")
     void withinCooldown_skipsResignal() {
         when(adapter.getRecentCandles(eq("BTCUSDT"), anyString(), anyInt(), eq(BrokerMode.TESTNET))).thenReturn(fakeCandles());

@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { of } from 'rxjs';
 import { WatchlistComponent } from './watchlist.component';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { RouterTestingModule } from '@angular/router/testing';
@@ -19,6 +20,21 @@ describe('WatchlistComponent', () => {
   });
 
   it('should create', () => expect(component).toBeTruthy());
+
+  it('alerts when a watched signal changes, but not for the first reading', () => {
+    const notify = spyOn(component.notif, 'notifySignalChange');
+    const candles = [{ close: 100 }, { close: 101 }] as any;
+    spyOn(component.liveData, 'getCryptoKlinesOnce').and.returnValue(of(candles));
+    spyOn(component.ta, 'analyze').and.returnValues(
+      { signal: 'BUY', direction: 'LONG', confidence: 70 } as any,
+      { signal: 'SELL', direction: 'SHORT', confidence: 80 } as any);
+    component.items = [{ symbol: 'BTC', type: 'CRYPTO', changed: false, loading: true }];
+
+    component.refreshSignals();
+    expect(notify).not.toHaveBeenCalled();
+    component.refreshSignals();
+    expect(notify).toHaveBeenCalledWith('BTC', 'BUY', 'SELL', 80, 101, 'CRYPTO');
+  });
 
   it('should show empty state when not logged in', () => {
     spyOnProperty(component.auth, 'isLoggedIn', 'get').and.returnValue(false);

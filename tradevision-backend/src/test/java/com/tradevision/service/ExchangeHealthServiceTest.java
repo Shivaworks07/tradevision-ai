@@ -311,8 +311,8 @@ class ExchangeHealthServiceTest {
     @Test
     @DisplayName("checkRequestBudget: usage below 90% of the limit is healthy")
     void checkRequestBudget_belowThreshold_healthy() {
-        // 600 is 50% of the real 1200 request-weight limit.
-        service.recordUsedWeight(600); // 50% of 1200
+        // 3000 is 50% of the real 6000 request-weight limit.
+        service.recordUsedWeight(3000);
 
         var status = service.checkRequestBudget();
 
@@ -323,8 +323,8 @@ class ExchangeHealthServiceTest {
     @Test
     @DisplayName("checkRequestBudget: usage at or above 90% of the limit is unhealthy")
     void checkRequestBudget_aboveThreshold_unhealthy() {
-        // 1100 is ~91.7% of the real 1200 request-weight limit.
-        service.recordUsedWeight(1100); // ~91.7% of 1200
+        // 5500 is ~91.7% of the real 6000 request-weight limit.
+        service.recordUsedWeight(5500);
 
         var status = service.checkRequestBudget();
 

@@ -13,9 +13,14 @@
 
   <div class="bt-disclaimer">
     <strong>Indicative only, not a prediction of live results.</strong>
-    This backtest runs the browser's strategy code with default (un-learned) weights, and models 0.10% fees and 0.05% slippage per side.
-    Live trading is decided by the server's own engine, which uses learned per-symbol weights and applies live risk gates,
-    so its decisions can differ from what is shown here. Stop-limit orders can also fail to fill in fast markets (gaps), which a candle backtest cannot show.
+    @if (config.market === 'CRYPTO') {
+      Signals come from the same server engine that trades live, using default (un-learned) weights. Entries fill at the next candle's open,
+      exits are at the stop or first target, with 0.10% fees and 0.05% slippage per side. Not replayed: daily loss and position limits, spread and
+      exchange checks, trailing stops, maximum hold time and exit on signal reversal.
+    } @else {
+      Stocks and forex are not traded live. This backtest runs the browser's strategy code, with 0.10% fees and 0.05% slippage per side.
+    }
+    Stop-limit orders can also fail to fill in fast markets (gaps), which a candle backtest cannot show.
   </div>
 
   <div class="bt-body">
@@ -112,7 +117,8 @@
         </div>
       </div>
 
-      <!-- Phase toggles -->
+      <!-- Phase toggles: browser-engine options, which the live (server) engine does not have -->
+      @if (config.market !== 'CRYPTO') {
       <div class="cfg-toggles">
         <div class="cfg-toggle" [class.on]="config.useSMC" (click)="config.useSMC=!config.useSMC">
           <span class="tog-dot"></span>⚡ SMC Engine
@@ -126,7 +132,9 @@
       </div>
 
       <!-- Regime filter -->
-      @if (config.useRegime) {
+      }
+
+      @if (config.market !== 'CRYPTO' && config.useRegime) {
         <div class="cfg-regimes">
           <div class="cr-label">Trade only in (empty = all regimes):</div>
           <div class="cr-chips">
@@ -176,7 +184,9 @@
           <button [class.active]="activeTab==='overview'" (click)="activeTab='overview'">📊 Overview</button>
           <button [class.active]="activeTab==='equity'"   (click)="activeTab='equity'">📈 Equity Curve</button>
           <button [class.active]="activeTab==='monthly'"  (click)="activeTab='monthly'">📅 Monthly</button>
-          <button [class.active]="activeTab==='regime'"   (click)="activeTab='regime'">🎯 By Regime</button>
+          @if (result.trades[0]?.regime) {
+            <button [class.active]="activeTab==='regime'" (click)="activeTab='regime'">🎯 By Regime</button>
+          }
           <button [class.active]="activeTab==='trades'"   (click)="activeTab='trades'">📋 Trades</button>
         </div>
         <!-- Overview Tab -->

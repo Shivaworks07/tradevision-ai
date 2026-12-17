@@ -29,7 +29,7 @@ export class BacktestComponent implements OnDestroy {
 
   // Presets for quick testing
   readonly PRESETS = [
-    { label:'BTC 4h Bull',   symbol:'BTC',      tf:'4h', conf:65, regimes:['STRONG_BULL_TREND','BULL_TREND','POST_BREAKOUT_BULL'] },
+    { label:'BTC 4h',        symbol:'BTC',      tf:'4h', conf:65, regimes:[] },
     { label:'BTC 1h All',    symbol:'BTC',      tf:'1h', conf:70, regimes:[] },
     { label:'ETH 4h',        symbol:'ETH',      tf:'4h', conf:65, regimes:[] },
     { label:'SOL 1h',        symbol:'SOL',      tf:'1h', conf:68, regimes:[] },

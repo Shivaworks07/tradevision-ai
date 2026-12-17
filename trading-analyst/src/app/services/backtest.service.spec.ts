@@ -8,9 +8,7 @@ import { OHLCV, TradeCall } from './ta-engine.service';
  * Covers BacktestService's execution-modeling behavior, exercised directly against
  * simulateTrade/runStrategyAsync (both private, reached via `as any`): SL-first on an
  * ambiguous bar, T1-only exit (never T2/T3), fee/slippage modeling on both legs, and the
- * fixed-fractional equity-curve math. This does not attempt golden-file parity against a
- * server-side backtest, since no such endpoint exists — see BacktestService's own
- * class-level comment for why engine parity is out of scope.
+ * fixed-fractional equity-curve math, plus how server-engine signals are turned into trades.
  */
 describe('BacktestService', () => {
   let service: BacktestService;
@@ -119,8 +117,48 @@ describe('BacktestService', () => {
 
   describe('result disclaimer', () => {
     it('emptyResult (via a run producing zero trades) always carries the engine-parity disclaimer in its summary', () => {
-      const result = (service as any).emptyResult(baseConfig(), []);
-      expect(result.summary).toContain('different signal engine than live trading');
+      expect((service as any).emptyResult(baseConfig({ market: 'STOCK' }), []).summary)
+        .toContain('different signal engine than live trading');
+      expect((service as any).emptyResult(baseConfig(), []).summary).toContain('live server engine');
+    });
+  });
+
+  describe('server-engine signals (crypto)', () => {
+    // 298 warm-up candles, then: signal candle, fill candle, 60 quiet candles, target candle.
+    const flat = (i: number) => candle(i, 100, 101, 99, 100);
+    const series = () => {
+      const all = Array.from({ length: 298 + 63 }, (_, i) => flat(i));
+      all[299] = candle(299, 102, 103, 101, 102); // the fill candle opens above the signal close
+      all[360] = candle(360, 100, 111, 99, 110);
+      return all;
+    };
+    const signal = { time: 298, signal: 'BUY', confidence: 70, stopLoss: 95, target1: 110, target2: 120, target3: 130 };
+
+    it('fills at the next open and holds past 50 candles until the target, as live does', () => {
+      const result = (service as any).simulateServerSignals(series(), [signal], baseConfig());
+      expect(result.totalTrades).toBe(1);
+      expect(result.trades[0].entryPrice).toBeCloseTo(102 * 1.0005, 6);
+      expect(result.trades[0].result).toBe('HIT_T1');
+      expect(result.trades[0].holdBars).toBe(62);
+      expect(result.totalCandles).toBe(63); // warm-up candles are not part of the tested range
+    });
+
+    it('takes no trade when the price already left the stop-to-target range at the fill', () => {
+      const candles = series();
+      candles[299] = candle(299, 111, 112, 110, 111);
+      expect((service as any).simulateServerSignals(candles, [signal], baseConfig()).totalTrades).toBe(0);
+    });
+
+    it('asks the server for signals, not the browser engine', () => {
+      const http = TestBed.inject(HttpTestingController);
+      let trades = -1;
+      (service as any).runServerStrategy(series(), baseConfig({ minConfidence: 65 }))
+        .subscribe((r: any) => trades = r.totalTrades);
+      const req = http.expectOne(r => r.url.endsWith('/backtest/signals'));
+      expect(req.request.body.minConfidence).toBe(65);
+      expect(req.request.body.candles.length).toBe(361);
+      req.flush({ data: [signal] });
+      expect(trades).toBe(1);
     });
   });
 

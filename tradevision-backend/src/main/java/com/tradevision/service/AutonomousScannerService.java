@@ -95,7 +95,7 @@ public class AutonomousScannerService {
     // ServerSignalEngine.analyze computes ema(candles, Math.min(200, n-1)), which with 100
     // candles is EMA99, not EMA200, even though the strategy's own logic and labeling assume a
     // real 200-period EMA. Raised to 300 so a genuine EMA200 has the warm-up history it needs.
-    private static final int CANDLE_LIMIT = 300;
+    static final int CANDLE_LIMIT = 300;
     private static final int MIN_CANDLES_FOR_SIGNAL = 50;
     private static final Duration SIGNAL_COOLDOWN = Duration.ofMinutes(15);
     // Matches SignalCombinerService's own private NEXT_HIGHER_TF exactly (duplicated here since

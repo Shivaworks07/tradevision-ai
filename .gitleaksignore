@@ -7,3 +7,11 @@ be1afd7483e4899888e8b0498ab7665382418fb2:tradevision-backend/src/test/java/com/t
 be1afd7483e4899888e8b0498ab7665382418fb2:tradevision-backend/src/test/java/com/tradevision/config/DevSecretStartupGuardTest.java:generic-api-key:30
 be1afd7483e4899888e8b0498ab7665382418fb2:tradevision-backend/src/test/java/com/tradevision/config/DevSecretStartupGuardTest.java:generic-api-key:87
 be1afd7483e4899888e8b0498ab7665382418fb2:tradevision-backend/src/test/java/com/tradevision/service/CredentialEncryptionServiceTest.java:generic-api-key:20
+aed20a2c11c9fb324bce5eec77cb001fe196e7ea:tradevision-backend/src/test/java/com/tradevision/config/DevSecretStartupGuardTest.java:generic-api-key:28
+aed20a2c11c9fb324bce5eec77cb001fe196e7ea:tradevision-backend/src/test/java/com/tradevision/config/DevSecretStartupGuardTest.java:generic-api-key:29
+aed20a2c11c9fb324bce5eec77cb001fe196e7ea:tradevision-backend/src/test/java/com/tradevision/config/DevSecretStartupGuardTest.java:generic-api-key:83
+aed20a2c11c9fb324bce5eec77cb001fe196e7ea:tradevision-backend/src/main/resources/application-local.properties:generic-api-key:22
+aed20a2c11c9fb324bce5eec77cb001fe196e7ea:tradevision-backend/src/main/resources/application-local.properties:generic-api-key:24
+aed20a2c11c9fb324bce5eec77cb001fe196e7ea:tradevision-backend/src/main/resources/application-local.properties:generic-api-key:36
+aed20a2c11c9fb324bce5eec77cb001fe196e7ea:tradevision-backend/src/main/resources/application-local.properties:generic-api-key:48
+aed20a2c11c9fb324bce5eec77cb001fe196e7ea:tradevision-backend/src/test/java/com/tradevision/service/CredentialEncryptionServiceTest.java:generic-api-key:22

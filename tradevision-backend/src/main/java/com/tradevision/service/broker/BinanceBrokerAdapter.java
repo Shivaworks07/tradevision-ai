@@ -51,6 +51,8 @@ public class BinanceBrokerAdapter implements BrokerAdapter {
 
     private static final Logger log = LoggerFactory.getLogger(BinanceBrokerAdapter.class);
     private static final int MAX_RETRIES = 3;
+    /** Longest rate-limit wait worth sitting out on the caller's thread; beyond it the call fails. */
+    private static final long MAX_INLINE_RATE_LIMIT_WAIT_SECONDS = 2;
     // 418 (IP auto-ban) and 429 (rate limit) are retried against Binance's own Retry-After
     // header, never with the same generic exponential backoff used for an ordinary 5xx --
     // retrying into an active IP ban is exactly what extends that ban, and retrying into an
@@ -1326,7 +1328,9 @@ public class BinanceBrokerAdapter implements BrokerAdapter {
                     rateLimitedUntil.set(newRateLimitUntil);
                     log.warn("Binance returned 429 (rate limited) for {} -- opening the shared circuit for {} second(s) (per "
                         + "Retry-After), until {}: {}", path, waitSeconds, newRateLimitUntil, e.getMessage());
-                    if (!idempotent || attempt > MAX_RETRIES) throw e;
+                    // The circuit above already holds every caller back. Sleeping out a long wait
+                    // would also stall whatever this thread does next, such as watching stops.
+                    if (!idempotent || attempt > MAX_RETRIES || waitSeconds > MAX_INLINE_RATE_LIMIT_WAIT_SECONDS) throw e;
                     try {
                         Thread.sleep(waitSeconds * 1000L);
                     } catch (InterruptedException ie) {

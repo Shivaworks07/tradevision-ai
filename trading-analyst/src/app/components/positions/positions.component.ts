@@ -138,6 +138,20 @@ export class PositionsComponent implements OnInit, OnDestroy {
   // protectionStatus field, since only the server knows the exchange's minQty and can
   // judge whether a residual quantity is actually protectable.
 
+  closeAll() {
+    if (!this.selectedCredentialId) return;
+    if (!confirm('Sell EVERY open position on this connection at the market price now, and halt auto-trading?')) return;
+    this.actionInFlight['__closeAll'] = true;
+    this.positionService.closeAll(this.selectedCredentialId).subscribe({
+      next: (r: any) => {
+        this.actionInFlight['__closeAll'] = false;
+        this.showToast(r?.message || 'Close all requested.', !r?.success || !!r?.data?.notClosed?.length);
+        this.refresh();
+      },
+      error: (e) => { this.actionInFlight['__closeAll'] = false; this.showToast(e?.error?.message || 'Close all failed.', true); }
+    });
+  }
+
   resolveIncident(incident: TradingIncident) {
     const note = (this.incidentNotes[incident.id] || '').trim();
     if (note.length < 5) { this.showToast('Write what you checked or fixed first.', true); return; }

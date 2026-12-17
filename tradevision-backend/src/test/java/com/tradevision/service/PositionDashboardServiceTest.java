@@ -39,6 +39,7 @@ class PositionDashboardServiceTest {
     @Mock PositionSafetyService positionSafetyService;
     @Mock PositionMonitorService positionMonitorService;
     @Mock TradingIncidentRepository incidentRepo;
+    @Mock com.tradevision.service.RiskProfileService riskProfileService;
     // listPositions fetches symbol rules via credentialService.adapterForCredential() and
     // adapter.getSymbolRules(), so both must be stubbed for the protection-classification
     // path to run against real values instead of hitting an unstubbed null.
@@ -255,5 +256,29 @@ class PositionDashboardServiceTest {
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.resolveIncident("intruder", "i1", "let me in please"))
             .isInstanceOf(IllegalArgumentException.class);
         org.mockito.Mockito.verify(incidentRepo, org.mockito.Mockito.never()).save(org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
+    void closeAll_haltsFirst_sellsEveryOpenPosition_andReportsWhatStayedOpen() {
+        BrokerCredential credential = new BrokerCredential();
+        credential.setId("cred1"); credential.setUserId("user1");
+        when(credentialService.ownedCredentialForExit("user1", "cred1")).thenReturn(credential);
+        when(credentialService.adapterForCredential(credential)).thenReturn(adapter);
+        Position btc = new Position(); btc.setId("p1"); btc.setSymbol("BTCUSDT"); btc.setStatus("OPEN");
+        Position eth = new Position(); eth.setId("p2"); eth.setSymbol("ETHUSDT"); eth.setStatus("OPEN");
+        when(positionRepo.findByUserIdAndCredentialIdAndStatus("user1", "cred1", "OPEN")).thenReturn(java.util.List.of(btc, eth));
+        Position closed = new Position(); closed.setStatus("CLOSED");
+        when(positionRepo.findById("p1")).thenReturn(java.util.Optional.of(closed));
+        when(positionRepo.findById("p2")).thenReturn(java.util.Optional.of(eth));
+
+        var result = service.closeAll("user1", "cred1");
+
+        var order = org.mockito.Mockito.inOrder(riskProfileService, positionSafetyService);
+        order.verify(riskProfileService).halt(org.mockito.ArgumentMatchers.eq("user1"), org.mockito.ArgumentMatchers.eq("cred1"), org.mockito.ArgumentMatchers.anyString());
+        order.verify(positionSafetyService, org.mockito.Mockito.times(2)).exitPosition(org.mockito.ArgumentMatchers.eq(credential),
+            org.mockito.ArgumentMatchers.eq(adapter), org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(),
+            org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString());
+        org.assertj.core.api.Assertions.assertThat(result.closed()).isEqualTo(1);
+        org.assertj.core.api.Assertions.assertThat(result.notClosed()).containsExactly("ETHUSDT");
     }
 }

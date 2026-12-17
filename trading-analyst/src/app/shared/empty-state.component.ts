@@ -1,4 +1,4 @@
-import { Component, Input, Output, EventEmitter } from '@angular/core';
+import { Component, Input, Output, EventEmitter, ChangeDetectionStrategy } from '@angular/core';
 
 
 @Component({
@@ -14,6 +14,7 @@ import { Component, Input, Output, EventEmitter } from '@angular/core';
       }
     </div>
     `,
+    changeDetection: ChangeDetectionStrategy.Eager,
     styles: [`
     .empty-state{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:48px 24px;text-align:center;gap:8px;}
     .es-icon{font-size:40px;margin-bottom:4px;opacity:0.6;}
@@ -43,6 +44,7 @@ export class EmptyStateComponent {
       }
     </div>
     `,
+    changeDetection: ChangeDetectionStrategy.Eager,
     styles: [`
     .error-state{display:flex;flex-direction:column;align-items:center;padding:32px 20px;text-align:center;gap:6px;background:rgba(255,59,92,0.04);border:1px solid rgba(255,59,92,0.15);border-radius:12px;}
     .err-icon{font-size:28px;}

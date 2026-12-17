@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, inject } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule, DecimalPipe } from '@angular/common';
 import { Router } from '@angular/router';
 import { environment } from '../../../environments/environment';
@@ -15,6 +15,7 @@ interface TickerItem { label: string; price: string; change: number; }
     selector: 'app-landing',
     imports: [CommonModule, DecimalPipe, AuthModalComponent],
     templateUrl: './landing.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./landing.component.scss']
 })
 export class LandingComponent implements OnInit, OnDestroy {

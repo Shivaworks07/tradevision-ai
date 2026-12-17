@@ -2,7 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ReplayComponent } from './replay.component';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { RouterTestingModule } from '@angular/router/testing';
-import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
+import { provideHttpClient, withInterceptorsFromDi, withXhr } from '@angular/common/http';
 
 describe('ReplayComponent', () => {
   let component: ReplayComponent;
@@ -11,7 +11,7 @@ describe('ReplayComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
     imports: [ReplayComponent, RouterTestingModule],
-    providers: [provideHttpClient(withInterceptorsFromDi()), provideHttpClientTesting()]
+    providers: [provideHttpClient(withXhr(), withInterceptorsFromDi()), provideHttpClientTesting()]
 }).compileComponents();
     fixture = TestBed.createComponent(ReplayComponent);
     component = fixture.componentInstance;

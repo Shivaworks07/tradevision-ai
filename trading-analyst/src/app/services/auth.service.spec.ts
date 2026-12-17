@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { AuthService } from './auth.service';
 import { RouterTestingModule } from '@angular/router/testing';
-import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
+import { provideHttpClient, withInterceptorsFromDi, withXhr } from '@angular/common/http';
 
 /**
  * Covers AuthService's session handling. currentUser is purely in-memory, with no
@@ -24,7 +24,7 @@ describe('AuthService', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
     imports: [RouterTestingModule],
-    providers: [AuthService, provideHttpClient(withInterceptorsFromDi()), provideHttpClientTesting()]
+    providers: [AuthService, provideHttpClient(withXhr(), withInterceptorsFromDi()), provideHttpClientTesting()]
 });
     service = TestBed.inject(AuthService);
     http    = TestBed.inject(HttpTestingController);

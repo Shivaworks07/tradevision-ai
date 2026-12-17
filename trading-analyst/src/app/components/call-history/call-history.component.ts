@@ -1,4 +1,4 @@
-import { Component, Input, OnChanges, SimpleChanges, inject } from '@angular/core';
+import { Component, Input, OnChanges, SimpleChanges, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TradeHistoryService, SavedCall } from '../../services/trade-history.service';
 import { AuthService } from '../../services/auth.service';
@@ -8,6 +8,7 @@ import { TaEngineService } from '../../services/ta-engine.service';
     selector: 'app-call-history',
     imports: [CommonModule],
     templateUrl: './call-history.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./call-history.component.scss']
 })
 export class CallHistoryComponent implements OnChanges {

@@ -1,5 +1,5 @@
 import { FeaturedTradesComponent } from '../featured-trades/featured-trades.component';
-import { Component, OnInit, OnDestroy, inject } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { SkeletonCardComponent } from '../../shared/skeleton.component';
 import { EmptyStateComponent, ErrorStateComponent } from '../../shared/empty-state.component';
@@ -24,6 +24,7 @@ import { TradeHistoryService } from '../../services/trade-history.service';
     selector: 'app-indian-market',
     imports: [CommonModule, FeaturedTradesComponent, SkeletonCardComponent, EmptyStateComponent, ErrorStateComponent, FormsModule, AnalysisModalComponent, CallHistoryComponent, StockChartComponent, OptionChainComponent],
     templateUrl: './indian-market.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./indian-market.component.scss']
 })
 export class IndianMarketComponent implements OnInit, OnDestroy {

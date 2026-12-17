@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TradeHistoryService } from '../../services/trade-history.service';
 import { AuthService } from '../../services/auth.service';
@@ -19,6 +19,7 @@ interface PeriodStats {
     selector: 'app-accuracy',
     imports: [CommonModule],
     templateUrl: './accuracy.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./accuracy.component.scss']
 })
 export class AccuracyComponent implements OnInit {

@@ -1,4 +1,4 @@
-import { Component, Input, OnInit, OnDestroy, inject } from '@angular/core';
+import { Component, Input, OnInit, OnDestroy, inject, ChangeDetectionStrategy } from '@angular/core';
 
 import { FeaturedTradesService, FeaturedTrade } from '../../services/featured-trades.service';
 
@@ -6,6 +6,7 @@ import { FeaturedTradesService, FeaturedTrade } from '../../services/featured-tr
     selector: 'app-featured-trades',
     imports: [],
     templateUrl: './featured-trades.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./featured-trades.component.scss']
 })
 export class FeaturedTradesComponent implements OnInit, OnDestroy {

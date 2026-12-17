@@ -1,4 +1,4 @@
-import { Component, Input, Output, EventEmitter, inject } from '@angular/core';
+import { Component, Input, Output, EventEmitter, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TradeCall } from '../../services/ta-engine.service';
 import { CurrencyService } from '../../services/currency.service';
@@ -9,6 +9,7 @@ import { AuthService } from '../../services/auth.service';
     selector: 'app-analysis-modal',
     imports: [CommonModule],
     templateUrl: './analysis-modal.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./analysis-modal.component.scss']
 })
 export class AnalysisModalComponent {

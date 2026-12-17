@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 
 import { FearGreedService, FearGreedData } from '../../services/fear-greed.service';
 
@@ -6,6 +6,7 @@ import { FearGreedService, FearGreedData } from '../../services/fear-greed.servi
     selector: 'app-fear-greed',
     imports: [],
     templateUrl: './fear-greed.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./fear-greed.component.scss']
 })
 export class FearGreedComponent implements OnInit {

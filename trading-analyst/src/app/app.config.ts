@@ -1,6 +1,6 @@
 import { ApplicationConfig } from '@angular/core';
 import { provideRouter } from '@angular/router';
-import { provideHttpClient, withInterceptors, withXsrfConfiguration } from '@angular/common/http';
+import { provideHttpClient, withInterceptors, withXsrfConfiguration, withXhr } from '@angular/common/http';
 import { routes } from './app.routes';
 import { authInterceptor } from './interceptors/auth.interceptor';
 
@@ -13,7 +13,7 @@ export const appConfig: ApplicationConfig = {
     // makes the browser send the XSRF-TOKEN cookie automatically; this makes Angular read
     // it and echo it back as the header Spring Security expects on every state-changing
     // request.
-    provideHttpClient(withInterceptors([authInterceptor]), withXsrfConfiguration({
+    provideHttpClient(withXhr(), withInterceptors([authInterceptor]), withXsrfConfiguration({
       cookieName: 'XSRF-TOKEN',
       headerName: 'X-XSRF-TOKEN'
     }))

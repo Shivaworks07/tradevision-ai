@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { AnalyticsTableComponent } from '../analytics-table/analytics-table.component';
 import { AnalyticsService } from '../../services/analytics.service';
@@ -7,6 +7,7 @@ import { AnalyticsService } from '../../services/analytics.service';
     selector: 'app-analytics',
     imports: [CommonModule, AnalyticsTableComponent],
     templateUrl: './analytics.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./analytics.component.scss']
 })
 export class AnalyticsComponent implements OnInit {

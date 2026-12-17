@@ -1,4 +1,4 @@
-import { Component, Input, OnChanges, SimpleChanges, ViewChild, ElementRef, AfterViewInit, OnDestroy, inject, effect } from '@angular/core';
+import { Component, Input, OnChanges, SimpleChanges, ViewChild, ElementRef, AfterViewInit, OnDestroy, inject, effect, ChangeDetectionStrategy } from '@angular/core';
 
 import { createChart, IChartApi, ISeriesApi, CandlestickSeries, LineSeries, ColorType, Time, IPriceLine } from 'lightweight-charts';
 import { LiveDataService } from '../../services/live-data.service';
@@ -66,6 +66,7 @@ export interface ChartTradeLevels {
       }
     </div>
     `,
+    changeDetection: ChangeDetectionStrategy.Eager,
     styles: [`
     .sc-wrap { background:#0A0E1A; border:1px solid #1E2D4A; border-radius:12px; overflow:hidden; margin-top:10px; }
     .sc-header { display:flex; align-items:center; gap:10px; padding:10px 14px; background:#0F1525; border-bottom:1px solid #1E2D4A; flex-wrap:wrap; }

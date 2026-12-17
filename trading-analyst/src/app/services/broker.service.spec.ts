@@ -2,7 +2,7 @@ import { environment } from '../../environments/environment';
 import { TestBed } from '@angular/core/testing';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { BrokerService } from './broker.service';
-import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
+import { provideHttpClient, withInterceptorsFromDi, withXhr } from '@angular/common/http';
 
 /**
  * Covers BrokerService's request shapes for broker connection (TESTNET, LIVE, confirmation)
@@ -18,7 +18,7 @@ describe('BrokerService', () => {
   beforeEach(() => {
     TestBed.configureTestingModule({
     imports: [],
-    providers: [BrokerService, provideHttpClient(withInterceptorsFromDi()), provideHttpClientTesting()]
+    providers: [BrokerService, provideHttpClient(withXhr(), withInterceptorsFromDi()), provideHttpClientTesting()]
 });
     service = TestBed.inject(BrokerService);
     http    = TestBed.inject(HttpTestingController);

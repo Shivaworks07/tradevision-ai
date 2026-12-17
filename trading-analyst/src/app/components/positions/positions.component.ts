@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy } from '@angular/core';
+import { Component, OnInit, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
@@ -16,6 +16,7 @@ import { environment } from '../../../environments/environment';
     selector: 'app-positions',
     imports: [CommonModule, FormsModule],
     templateUrl: './positions.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrl: './positions.component.scss'
 })
 export class PositionsComponent implements OnInit, OnDestroy {

@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, inject } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { AuthService } from '../../services/auth.service';
@@ -22,6 +22,7 @@ interface WatchItem {
     selector: 'app-watchlist',
     imports: [CommonModule, RouterModule],
     templateUrl: './watchlist.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./watchlist.component.scss']
 })
 export class WatchlistComponent implements OnInit, OnDestroy {

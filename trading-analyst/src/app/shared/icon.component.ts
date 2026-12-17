@@ -1,10 +1,11 @@
-import { Component, Input } from '@angular/core';
+import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
 
 
 @Component({
     selector: 'tv-icon',
     imports: [],
     template: `<span class="tv-icon" [style.width.px]="size" [style.height.px]="size" [innerHTML]="svg"></span>`,
+    changeDetection: ChangeDetectionStrategy.Eager,
     styles: [`.tv-icon{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;} svg{width:100%;height:100%;}`]
 })
 export class IconComponent {

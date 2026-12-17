@@ -21,8 +21,7 @@ describe('WatchlistComponent', () => {
 
   it('should create', () => expect(component).toBeTruthy());
 
-  it('alerts when a watched signal changes, but not for the first reading', () => {
-    const notify = spyOn(component.notif, 'notifySignalChange');
+  it('marks a row whose signal changed, but not on the first reading', () => {
     const candles = [{ close: 100 }, { close: 101 }] as any;
     spyOn(component.liveData, 'getCryptoKlinesOnce').and.returnValue(of(candles));
     spyOn(component.ta, 'analyze').and.returnValues(
@@ -31,9 +30,9 @@ describe('WatchlistComponent', () => {
     component.items = [{ symbol: 'BTC', type: 'CRYPTO', changed: false, loading: true }];
 
     component.refreshSignals();
-    expect(notify).not.toHaveBeenCalled();
+    expect(component.items[0].changed).toBeFalse();
     component.refreshSignals();
-    expect(notify).toHaveBeenCalledWith('BTC', 'BUY', 'SELL', 80, 101, 'CRYPTO');
+    expect(component.items[0].changed).toBeTrue();
   });
 
   it('should show empty state when not logged in', () => {

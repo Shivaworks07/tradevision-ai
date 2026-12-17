@@ -62,6 +62,8 @@ public class AuthController {
 
     private static final String ACCESS_COOKIE = "tv_access_token";
     private static final String REFRESH_COOKIE = "tv_refresh_token";
+    private static final String CHALLENGE_COOKIE = "tv_otp_challenge";
+    private static final String DEVICE_COOKIE = "tv_device";
 
     // Secure requires HTTPS: defaults to true for safety in a real deployment, overridable for
     // local HTTP-only dev, the same configurable-with-a-safe-default pattern used elsewhere in
@@ -111,24 +113,57 @@ public class AuthController {
     }
 
     @PostMapping("/register/initiate")
-    public ResponseEntity<?> initRegister(@RequestBody Map<String,String> req, HttpServletRequest httpReq) {
+    public ResponseEntity<?> initRegister(@RequestBody Map<String,String> req, HttpServletRequest httpReq,
+                                          HttpServletResponse response) {
         if (!distributedRateLimitService.allow("otp_initiate_by_ip", clientIp(httpReq), maxOtpRequestsPerIpPerWindow, OTP_IP_WINDOW_SECONDS)) {
             return ResponseEntity.status(429).body(ApiResponse.error("Too many OTP requests from this network. Please try again later."));
         }
         // Accept email or mobile
         String identifier = req.getOrDefault("email", req.get("mobile"));
         if (identifier == null) return ResponseEntity.badRequest().body(ApiResponse.error("Email is required"));
-        return ResponseEntity.ok(authService.sendOtp(identifier, "REGISTER"));
+        return ResponseEntity.ok(sendCode(identifier, "REGISTER", httpReq, response));
     }
 
     @PostMapping("/login/initiate")
-    public ResponseEntity<?> initLogin(@RequestBody Map<String,String> req, HttpServletRequest httpReq) {
+    public ResponseEntity<?> initLogin(@RequestBody Map<String,String> req, HttpServletRequest httpReq,
+                                       HttpServletResponse response) {
         if (!distributedRateLimitService.allow("otp_initiate_by_ip", clientIp(httpReq), maxOtpRequestsPerIpPerWindow, OTP_IP_WINDOW_SECONDS)) {
             return ResponseEntity.status(429).body(ApiResponse.error("Too many OTP requests from this network. Please try again later."));
         }
         String identifier = req.getOrDefault("email", req.get("mobile"));
         if (identifier == null) return ResponseEntity.badRequest().body(ApiResponse.error("Email is required"));
-        return ResponseEntity.ok(authService.sendOtp(identifier, "LOGIN"));
+        return ResponseEntity.ok(sendCode(identifier, "LOGIN", httpReq, response));
+    }
+
+    private ApiResponse<?> sendCode(String identifier, String purpose, HttpServletRequest req, HttpServletResponse response) {
+        // Kept if the browser already has one, so resends replace its own earlier code.
+        String challenge = cookie(req, CHALLENGE_COOKIE);
+        if (challenge == null) challenge = java.util.UUID.randomUUID().toString();
+        setCookie(response, CHALLENGE_COOKIE, challenge, java.time.Duration.ofMinutes(30));
+        return authService.sendOtp(identifier, purpose, challenge, cookie(req, DEVICE_COOKIE));
+    }
+
+    private ResponseEntity<?> verifyCode(OtpVerifyRequest req, HttpServletResponse response, HttpServletRequest httpReq) {
+        ApiResponse<?> result = authService.verifyOtp(req, cookie(httpReq, CHALLENGE_COOKIE));
+        if (result.getData() instanceof TokenResponse) {
+            String identifier = req.getEmail() != null ? req.getEmail() : req.getMobile();
+            setCookie(response, DEVICE_COOKIE, authService.newDeviceToken(identifier), java.time.Duration.ofDays(180));
+        }
+        setCookiesIfTokenResponse(response, result);
+        return ResponseEntity.ok(result);
+    }
+
+    private static String cookie(HttpServletRequest req, String name) {
+        if (req.getCookies() == null) return null;
+        for (var c : req.getCookies()) {
+            if (name.equals(c.getName()) && !c.getValue().isBlank()) return c.getValue();
+        }
+        return null;
+    }
+
+    private void setCookie(HttpServletResponse response, String name, String value, java.time.Duration maxAge) {
+        response.addHeader(HttpHeaders.SET_COOKIE, ResponseCookie.from(name, value)
+            .httpOnly(true).secure(cookieSecure).sameSite("Strict").path("/api").maxAge(maxAge).build().toString());
     }
 
     // Counted per account AND network, so someone else's wrong guesses cannot lock the owner out.
@@ -147,18 +182,14 @@ public class AuthController {
     public ResponseEntity<?> verifyRegister(@RequestBody OtpVerifyRequest req, HttpServletResponse response, HttpServletRequest httpReq) {
         if (!allowOtpGuess(req, httpReq)) return tooManyGuesses();
         req.setPurpose("REGISTER");
-        ApiResponse<?> result = authService.verifyOtp(req);
-        setCookiesIfTokenResponse(response, result);
-        return ResponseEntity.ok(result);
+        return verifyCode(req, response, httpReq);
     }
 
     @PostMapping("/login/verify")
     public ResponseEntity<?> verifyLogin(@RequestBody OtpVerifyRequest req, HttpServletResponse response, HttpServletRequest httpReq) {
         if (!allowOtpGuess(req, httpReq)) return tooManyGuesses();
         req.setPurpose("LOGIN");
-        ApiResponse<?> result = authService.verifyOtp(req);
-        setCookiesIfTokenResponse(response, result);
-        return ResponseEntity.ok(result);
+        return verifyCode(req, response, httpReq);
     }
 
     // ── Token management ──────────────────────────────────────
@@ -202,32 +233,26 @@ public class AuthController {
     }
 
     /**
-     * OTP resend is throttled both per-IP (same limit as initiate) and per-identifier (a short
-     * cooldown), so neither a single IP cycling through many identifiers nor a single identifier
-     * being hammered repeatedly (from one IP or many) can run up SMS/email provider cost
-     * unthrottled.
+     * Resends a sign-in code. Throttled per IP here; the per-account cooldown and cap are
+     * AuthService's, the same as for the first send.
      */
-    private static final int MAX_OTP_RESENDS_PER_IDENTIFIER_PER_WINDOW = 1;
-    private static final long OTP_RESEND_IDENTIFIER_COOLDOWN_SECONDS = 30;
-
     @PostMapping("/otp/resend")
     public ResponseEntity<?> resendOtp(
             @RequestParam(required = false) String email,
             @RequestParam(required = false) String mobile,
             @RequestParam(defaultValue = "LOGIN") String purpose,
-            HttpServletRequest httpReq) {
+            HttpServletRequest httpReq,
+            HttpServletResponse response) {
         if (!distributedRateLimitService.allow("otp_initiate_by_ip", clientIp(httpReq), maxOtpRequestsPerIpPerWindow, OTP_IP_WINDOW_SECONDS)) {
             return ResponseEntity.status(429).body(ApiResponse.error("Too many OTP requests from this network. Please try again later."));
         }
         String identifier = email != null ? email : mobile;
         if (identifier == null || identifier.isBlank())
             return ResponseEntity.badRequest().body(ApiResponse.error("Email is required"));
-        String normalizedIdentifier = identifier.trim().toLowerCase();
-        if (!distributedRateLimitService.allow("otp_resend_by_identifier", normalizedIdentifier,
-                MAX_OTP_RESENDS_PER_IDENTIFIER_PER_WINDOW, OTP_RESEND_IDENTIFIER_COOLDOWN_SECONDS)) {
-            return ResponseEntity.status(429).body(ApiResponse.error("Please wait before requesting another code for this account."));
-        }
-        return ResponseEntity.ok(authService.sendOtp(normalizedIdentifier, purpose));
+        // Step-up codes are only for a logged-in user, through their own endpoint.
+        if (!"LOGIN".equals(purpose) && !"REGISTER".equals(purpose))
+            return ResponseEntity.badRequest().body(ApiResponse.error("Invalid purpose."));
+        return ResponseEntity.ok(sendCode(identifier.trim().toLowerCase(), purpose, httpReq, response));
     }
 
     /**

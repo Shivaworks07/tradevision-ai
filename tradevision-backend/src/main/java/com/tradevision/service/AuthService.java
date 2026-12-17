@@ -30,6 +30,7 @@ public class AuthService {
     private final OtpUtil           otpUtil;
     private final EmailService      emailService;
     private final OtpRateLimitService otpRateLimitService;
+    private final DistributedRateLimitService distributedRateLimitService;
     private final MongoTemplate     mongoTemplate;
     /**
      * Used by setAlertWebhookUrl below to validate a webhook URL at save time, reusing
@@ -39,6 +40,9 @@ public class AuthService {
     private final WebhookAlertService webhookAlertService;
 
     @Value("${app.otp.expiry-minutes:5}") private int otpExpiryMin;
+    /** Ceiling on codes sent per hour to devices that have never logged in, so requests spread
+     *  over many addresses and identifiers cannot run up the mail/SMS bill without limit. */
+    @Value("${app.otp.max-unrecognized-sends-per-hour:300}") private int maxUnrecognizedSendsPerHour;
     private static final int MAX_OTP_ATTEMPTS  = 5;
     private static final int OTP_BLOCK_MINUTES = 15;
     private static final Pattern EMAIL_PATTERN =
@@ -51,6 +55,15 @@ public class AuthService {
 
     // ── Send OTP ──────────────────────────────────────────────
     public ApiResponse<?> sendOtp(String identifier, String purpose) {
+        return sendOtp(identifier, purpose, null, null);
+    }
+
+    /**
+     * @param challenge   the requesting browser's random cookie (public sign-in), or null for a
+     *                    step-up request from a logged-in user
+     * @param deviceToken that browser's proof of an earlier login, or null
+     */
+    public ApiResponse<?> sendOtp(String identifier, String purpose, String challenge, String deviceToken) {
         identifier = identifier.trim().toLowerCase();
         final String id = identifier;
 
@@ -60,15 +73,27 @@ public class AuthService {
 
         // Send-frequency rate limit, independent of whether this identifier already has a
         // User record — applies even to brand-new signups, not just existing accounts.
-        var rateLimit = otpRateLimitService.checkAndRecord(id, purpose);
+        String deviceId = trustedDeviceId(deviceToken, id);
+        var rateLimit = deviceId != null
+            ? otpRateLimitService.checkAndRecord(id, purpose, deviceId)
+            : otpRateLimitService.checkAndRecord(id, purpose);
         if (!rateLimit.allowed()) {
             return ApiResponse.error(rateLimit.reason());
         }
+        if (challenge != null && deviceId == null
+                && !distributedRateLimitService.allow("otp_send_global", "unrecognized", maxUnrecognizedSendsPerHour, 3600)) {
+            log.warn("Hourly limit of {} codes to unrecognized devices reached; refusing to send more.", maxUnrecognizedSendsPerHour);
+            return ApiResponse.error("Sign-in codes are temporarily limited. Please try again later.");
+        }
 
         // Generate and save OTP
-        otpRepo.deleteByMobileAndPurpose(id, purpose);
+        // Replaces only this browser's earlier code, so another browser cannot invalidate it.
+        String challengeHash = hashChallenge(challenge);
+        otpRepo.deleteByMobileAndPurposeAndChallengeHash(id, purpose, challengeHash);
         String code = otpUtil.generateCode();
-        otpRepo.save(new OtpRecord(id, otpUtil.hashOtp(code, id, purpose), purpose));
+        OtpRecord record = new OtpRecord(id, otpUtil.hashOtp(code, id, purpose), purpose);
+        record.setChallengeHash(challengeHash);
+        otpRepo.save(record);
 
         // Send via email or SMS. Delivery status is checked and surfaced to the caller rather
         // than assumed, since a misconfigured deployment (mail disabled, no SMS provider
@@ -117,7 +142,7 @@ public class AuthService {
         if (code == null || code.isBlank())
             throw new IllegalArgumentException("A fresh verification code is required for this action. Request one first via "
                 + "POST /api/broker/risk-profile/{credentialId}/authorize-live-autotrade/request-otp.");
-        String error = verifyOtpCodeOnly(identifier.trim().toLowerCase(), purpose, code);
+        String error = verifyOtpCodeOnly(identifier.trim().toLowerCase(), purpose, code, null);
         if (error != null) throw new IllegalArgumentException(error);
     }
 
@@ -129,8 +154,12 @@ public class AuthService {
      * mid-session "prove it's still you" check. Returns null on success, or a user-facing
      * error message on failure.
      */
-    private String verifyOtpCodeOnly(String identifier, String purpose, String code) {
-        var otpList = otpRepo.findByMobileAndPurposeOrderByCreatedAtDesc(identifier, purpose);
+    private String verifyOtpCodeOnly(String identifier, String purpose, String code, String challenge) {
+        // Someone without this browser's challenge finds nothing, so cannot use up its attempts.
+        String challengeHash = hashChallenge(challenge);
+        var otpList = otpRepo.findByMobileAndPurposeOrderByCreatedAtDesc(identifier, purpose).stream()
+            .filter(o -> java.util.Objects.equals(o.getChallengeHash(), challengeHash))
+            .toList();
         if (otpList.isEmpty()) return "No OTP found. Request a new one.";
 
         OtpRecord otp = otpList.get(0);
@@ -181,7 +210,9 @@ public class AuthService {
     }
 
     // ── Verify OTP + login/register ───────────────────────────
-    public ApiResponse<?> verifyOtp(OtpVerifyRequest req) {
+    public ApiResponse<?> verifyOtp(OtpVerifyRequest req, String challenge) {
+        // A request with no challenge must never match a step-up code.
+        if (challenge == null) return ApiResponse.error("No OTP found. Request a new one.");
         String identifier = (req.getEmail() != null ? req.getEmail() : req.getMobile());
         if (identifier == null || identifier.isBlank())
             return ApiResponse.error("Email is required.");
@@ -190,7 +221,7 @@ public class AuthService {
         // The attempt-limit claim / hash compare / single-use consumption lives in one shared
         // helper (see its own javadoc) so the step-up flow reuses the exact same hardening
         // instead of a second copy.
-        String otpError = verifyOtpCodeOnly(identifier, req.getPurpose(), req.getCode());
+        String otpError = verifyOtpCodeOnly(identifier, req.getPurpose(), req.getCode(), challenge);
         if (otpError != null) return ApiResponse.error(otpError);
 
         // Find or create user
@@ -378,6 +409,33 @@ public class AuthService {
      * starting count and have one increment silently lost -- which would understate how many
      * real failed attempts happened and could delay a lockout that should have triggered.
      */
+    private static String hashChallenge(String challenge) {
+        if (challenge == null) return null;
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                .digest(challenge.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    /** Signed proof that a browser has logged in as this identifier. It grants no access; it only
+     *  selects which send allowance applies. */
+    public String newDeviceToken(String identifier) {
+        String nonce = java.util.UUID.randomUUID().toString();
+        return nonce + "." + otpUtil.hashOtp(nonce, identifier.trim().toLowerCase(), "DEVICE");
+    }
+
+    private String trustedDeviceId(String token, String identifier) {
+        if (token == null) return null;
+        int dot = token.indexOf('.');
+        if (dot <= 0) return null;
+        String nonce = token.substring(0, dot);
+        byte[] expected = otpUtil.hashOtp(nonce, identifier, "DEVICE").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        return java.security.MessageDigest.isEqual(expected,
+            token.substring(dot + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8)) ? nonce : null;
+    }
+
     private void incrementFailures(String identifier) {
         findUser(identifier).ifPresent(u -> {
             mongoTemplate.updateFirst(

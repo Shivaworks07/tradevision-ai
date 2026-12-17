@@ -78,6 +78,10 @@ public class BinanceBrokerAdapter implements BrokerAdapter {
     private static final String TESTNET_BASE = "https://testnet.binance.vision";
     private static final String LIVE_BASE = "https://api.binance.com";
 
+    /** Only the testnet host can be redirected (tests use a simulated exchange); live is fixed. */
+    @org.springframework.beans.factory.annotation.Value("${app.binance.testnet-base-url:" + TESTNET_BASE + "}")
+    private String testnetBase = TESTNET_BASE;
+
     private final ExchangeHealthService exchangeHealth;
 
     public BinanceBrokerAdapter(ExchangeHealthService exchangeHealth) {
@@ -1233,7 +1237,7 @@ public class BinanceBrokerAdapter implements BrokerAdapter {
         } catch (BinanceApiException e) {
             if (binanceErrorCode(e) != -1021) throw e;
             // Rejected for its timestamp, so nothing was executed: resync the clock and send once more.
-            offsetCheckedAtByBase.remove(mode == BrokerMode.LIVE ? LIVE_BASE : TESTNET_BASE);
+            offsetCheckedAtByBase.remove(mode == BrokerMode.LIVE ? LIVE_BASE : testnetBase);
             return withCircuitBreakerAndRetry(apiKey, path, idempotent, request);
         }
     }
@@ -1373,7 +1377,7 @@ public class BinanceBrokerAdapter implements BrokerAdapter {
     }
 
     private JsonNode executeCall(String apiKey, String apiSecret, BrokerMode mode, HttpMethod method, String path, String extraParams) {
-        String base = mode == BrokerMode.LIVE ? LIVE_BASE : TESTNET_BASE;
+        String base = mode == BrokerMode.LIVE ? LIVE_BASE : testnetBase;
         long timestamp = System.currentTimeMillis() + syncServerTime(base);
         String params = (extraParams.isEmpty() ? "" : extraParams + "&") + "timestamp=" + timestamp + "&recvWindow=5000";
         String signature = hmacSha256(apiSecret, params);
@@ -1392,7 +1396,7 @@ public class BinanceBrokerAdapter implements BrokerAdapter {
      * below.
      */
     private JsonNode executePublicCall(BrokerMode mode, String path) {
-        String base = mode == BrokerMode.LIVE ? LIVE_BASE : TESTNET_BASE;
+        String base = mode == BrokerMode.LIVE ? LIVE_BASE : testnetBase;
         return executeHttpRequest(HttpMethod.GET, base + path, HttpEntity.EMPTY);
     }
 

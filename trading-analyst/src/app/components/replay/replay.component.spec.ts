@@ -75,4 +75,13 @@ describe('ReplayComponent', () => {
     expect(component['playing']).toBeTrue();
     component.stop();
   });
+
+  it('checkResolved counts the stop first and never credits more than target 1', () => {
+    const r = component as any;
+    const call = { direction: 'LONG', stopLoss: 90, target1: 110, target2: 120, target3: 130 };
+    r.allCandles = [{ high: 135, low: 85 }];
+    expect(r.checkResolved(call, 0, 1)).toBe('HIT_SL');
+    r.allCandles = [{ high: 135, low: 95 }];
+    expect(r.checkResolved(call, 0, 1)).toBe('HIT_T1');
+  });
 });

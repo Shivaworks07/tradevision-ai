@@ -1,0 +1,27 @@
+<div class="legal-wrap">
+  <div class="legal">
+    <a routerLink="/">← Back to TradeVision AI</a>
+    @if (page === 'terms') {
+      <h1>Terms of use</h1>
+      <h2>Not financial advice</h2>
+      <p>Signals, trade plans, backtests and replays are software output for information only. They are not investment advice or a promise of any result. Past or simulated performance does not predict future returns.</p>
+      <h2>Trading risk</h2>
+      <p>You can lose some or all of the money you trade. Automated orders can fail, be delayed or fill at a different price than shown. Stop-loss orders do not guarantee a maximum loss. You are responsible for every order placed with your account and key, and for watching your positions.</p>
+      <h2>Your broker key</h2>
+      <p>Only connect a key with withdrawal permission switched off. Keep your sign-in and key secret. If you think either is exposed, use "Revoke all" in Bot Connection and delete the key at your broker.</p>
+      <h2>Availability</h2>
+      <p>The service and its market data are provided as they are, and may be interrupted, delayed or wrong. You must follow the laws and broker rules that apply to you.</p>
+    } @else {
+      <h1>Privacy policy</h1>
+      <h2>What is stored</h2>
+      <p>Your name, email address or mobile number, favourites, settings and any alert webhook address. If you connect a broker: your API key and secret (encrypted), risk settings, orders, positions, incidents and an audit log of actions.</p>
+      <h2>How it is used</h2>
+      <p>To sign you in, show your data, place and monitor the orders you have enabled, and send you codes and alerts.</p>
+      <h2>Who else receives data</h2>
+      <p>Your broker receives the orders and key-signed requests needed to trade. Email and message providers receive your address or number to deliver codes and alerts. Your webhook address receives the alerts you set it up for. Market data comes from third-party services.</p>
+      <h2>Cookies and retention</h2>
+      <p>Sign-in uses cookies that are needed for the service to work. Broker audit records are kept for about two years. Removing a broker connection stops its use; trade and audit history is kept.</p>
+    }
+    <p>Questions about your data or these pages: use the feedback form in the app.</p>
+  </div>
+</div>

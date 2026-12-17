@@ -886,8 +886,8 @@ export class TaEngineService {
     const divStr=bullDiv?'⚡ Bullish RSI divergence.':bearDiv?'⚡ Bearish RSI divergence.':'';
     const mlStr=ml&&ml.totalCalls>=5?` [ML: ${ml.winRate.toFixed(0)}% WR on ${ml.totalCalls} calls]`:'';
     const topPats=pats.filter(p=>!p.includes('No Clear')&&!p.includes('Doji')&&!p.includes('Insufficient')).slice(0,2).map(p=>p.replace(/[^\w\s\(\)]/g,'').trim()).join(', ');
-    if(direction==='LONG'){const r=bullR.slice(0,4).join(' · ');return`📈 ${sym} ${signal} — Price ${trend}. RSI ${rsi.toFixed(0)}, ${adxStr}, ${vol}. Key signals: ${r||'multiple bullish confluences'}. ${divStr}${topPats?'Patterns: '+topPats+'.':''} Strategy: Enter LONG. SL at 1.5×ATR below support. Scale out 50% T1, 30% T2, trail 20% to T3.${mlStr}`;}
-    if(direction==='SHORT'){const r=bearR.slice(0,4).join(' · ');return`📉 ${sym} ${signal} — Price ${trend}. RSI ${rsi.toFixed(0)}, ${adxStr}, ${vol}. Key signals: ${r||'multiple bearish confluences'}. ${divStr}${topPats?'Patterns: '+topPats+'.':''} Strategy: SHORT entry. SL above resistance. Cover 50% T1, trail rest.${mlStr}`;}
+    if(direction==='LONG'){const r=bullR.slice(0,4).join(' · ');return`📈 ${sym} ${signal} — Price ${trend}. RSI ${rsi.toFixed(0)}, ${adxStr}, ${vol}. Key signals: ${r||'multiple bullish confluences'}. ${divStr}${topPats?'Patterns: '+topPats+'.':''} Strategy: Enter LONG. SL at 1.5×ATR below support. The bot sells everything at T1; T2 and T3 are reference levels.${mlStr}`;}
+    if(direction==='SHORT'){const r=bearR.slice(0,4).join(' · ');return`📉 ${sym} ${signal} — Price ${trend}. RSI ${rsi.toFixed(0)}, ${adxStr}, ${vol}. Key signals: ${r||'multiple bearish confluences'}. ${divStr}${topPats?'Patterns: '+topPats+'.':''} Strategy: SHORT entry. SL above resistance. T2 and T3 are reference levels.${mlStr}`;}
     return`↔️ ${sym} consolidating — ${adxStr}. RSI ${rsi.toFixed(0)} neutral. Wait for MACD cross + volume confirmation.${mlStr}`;
   }
 

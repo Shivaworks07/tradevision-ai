@@ -36,5 +36,7 @@ export const routes: Routes = [
       { path: 'news',      loadComponent: () => import('./components/newsroom/newsroom.component').then(m => m.NewsroomComponent) },
     ]
   },
+  { path: 'terms',   data: { page: 'terms' },   loadComponent: () => import('./components/legal/legal.component').then(m => m.LegalComponent) },
+  { path: 'privacy', data: { page: 'privacy' }, loadComponent: () => import('./components/legal/legal.component').then(m => m.LegalComponent) },
   { path: '**', redirectTo: '' }
 ];

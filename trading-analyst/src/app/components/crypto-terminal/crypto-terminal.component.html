@@ -444,9 +444,9 @@
     <div class="rp-levels">
       <div class="rpl-row entry"><span class="rpl-l">Entry</span><span class="rpl-v">{{formatPrice(tradeRisk.entry)}}</span><span class="rpl-r">{{tradeCall?.direction}}</span></div>
       <div class="rpl-row sl"><span class="rpl-l">Stop Loss</span><span class="rpl-v">{{formatPrice(tradeRisk.stopLoss)}}</span><span class="rpl-r">−${{tradeRisk.riskAmount | number:'1.0-0'}}</span></div>
-      <div class="rpl-row t1"><span class="rpl-l">Target 1 (50%)</span><span class="rpl-v">{{formatPrice(tradeRisk.target1)}}</span><span class="rpl-r">+${{tradeRisk.rewardT1 | number:'1.0-0'}}</span></div>
-      <div class="rpl-row t2"><span class="rpl-l">Target 2 (30%)</span><span class="rpl-v">{{formatPrice(tradeRisk.target2)}}</span><span class="rpl-r">+${{tradeRisk.rewardT2 | number:'1.0-0'}}</span></div>
-      <div class="rpl-row t3"><span class="rpl-l">Target 3 (20%)</span><span class="rpl-v">{{formatPrice(tradeRisk.target3)}}</span><span class="rpl-r">+${{tradeRisk.rewardT3 | number:'1.0-0'}}</span></div>
+      <div class="rpl-row t1"><span class="rpl-l">Target 1 (bot exit)</span><span class="rpl-v">{{formatPrice(tradeRisk.target1)}}</span><span class="rpl-r">+${{tradeRisk.rewardT1 | number:'1.0-0'}}</span></div>
+      <div class="rpl-row t2"><span class="rpl-l">Target 2 (manual)</span><span class="rpl-v">{{formatPrice(tradeRisk.target2)}}</span><span class="rpl-r">+${{tradeRisk.rewardT2 | number:'1.0-0'}}</span></div>
+      <div class="rpl-row t3"><span class="rpl-l">Target 3 (manual)</span><span class="rpl-v">{{formatPrice(tradeRisk.target3)}}</span><span class="rpl-r">+${{tradeRisk.rewardT3 | number:'1.0-0'}}</span></div>
     </div>
 
     <div class="rp-recs">

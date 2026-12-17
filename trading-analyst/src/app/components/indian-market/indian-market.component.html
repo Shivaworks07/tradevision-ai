@@ -6,7 +6,11 @@
       <p>130+ NSE/BSE stocks · Search any stock · Live via Yahoo Finance · Auto-refresh 60s</p>
     </div>
     <div class="hdr-right">
-      <span class="live-chip">🟢 LIVE</span>
+      @if (anyStale()) {
+        <span class="live-chip stale-chip">🟡 STALE</span>
+      } @else {
+        <span class="live-chip">🟢 LIVE</span>
+      }
       <span class="section-badge" style="background:rgba(255,153,0,0.1);color:#FF9900;border:1px solid rgba(255,153,0,0.2)">NSE/BSE</span>
     </div>
   </div>

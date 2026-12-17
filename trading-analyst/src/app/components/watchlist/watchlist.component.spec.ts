@@ -33,12 +33,11 @@ describe('WatchlistComponent', () => {
     expect(component.confColor(30)).toBe('#FF3B5C');
   });
 
-  it('priceStr should format crypto price correctly', () => {
-    // priceStr is deliberately multi-currency: prices >= 1000 format in INR (the app's
-    // home-currency display for larger/whole-coin values), while smaller fractional
-    // crypto prices, quoted globally in USD, stay in USD.
-    expect(component.priceStr(0.001234)).toContain('$');
-    expect(component.priceStr(50000)).toContain('₹');
+  it('priceStr takes the currency from the market, whatever the size of the price', () => {
+    expect(component.priceStr(50000, 'CRYPTO')).toBe('$50,000');
+    expect(component.priceStr(0.001234, 'CRYPTO')).toContain('$');
+    expect(component.priceStr(450, 'STOCK')).toContain('₹');
+    expect(component.priceStr(1500, 'STOCK')).toContain('₹');
   });
 
   it('sigClass should return bull for LONG direction', () => {

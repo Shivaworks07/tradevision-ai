@@ -30,7 +30,7 @@
     "@angular/compiler-cli": "^22.3.3",
     "@playwright/test": "^1.66.0",
     "@types/jasmine": "~5.1.0",
-    "@types/node": "^22.20.8",
+    "@types/node": "^26.6.12",
     "istanbul-lib-instrument": "^6.0.3",
     "jasmine-core": "~5.1.0",
     "karma": "~6.4.0",

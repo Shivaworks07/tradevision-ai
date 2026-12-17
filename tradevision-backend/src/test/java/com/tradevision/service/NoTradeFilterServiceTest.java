@@ -292,4 +292,16 @@ class NoTradeFilterServiceTest {
         assertThat(result.reason()).isNull();
         assertThat(result.tradeable()).isTrue();
     }
+
+    @Test
+    @DisplayName("check: on LIVE, a failed enrichment refuses the trade")
+    void enrichmentFailure_onLive_refusesTrade() {
+        stubEverythingUpToEnrichment(longSignal(80));
+        when(smcEngineService.analyze(any(), any())).thenThrow(new RuntimeException("simulated SMC bug"));
+
+        var result = service.check("user1", "cred1", passingSignal(), adapter, "key", BrokerMode.LIVE);
+
+        assertThat(result.tradeable()).isFalse();
+        assertThat(result.reason()).contains("LIVE");
+    }
 }

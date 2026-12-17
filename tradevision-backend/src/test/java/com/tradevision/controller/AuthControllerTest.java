@@ -81,13 +81,14 @@ class AuthControllerTest {
     @Test
     @DisplayName("verifyLogin: a successful OTP verification sets BOTH the access and refresh cookies, each HttpOnly/Secure/SameSite=Strict, alongside the unchanged JSON response body")
     void verifyLogin_success_setsHttpOnlyCookies() {
+        when(distributedRateLimitService.allow(eq("otp_verify_by_identifier_ip"), any(), anyInt(), anyLong())).thenReturn(true);
         OtpVerifyRequest req = new OtpVerifyRequest();
         req.setEmail("trader@example.com");
         req.setCode("123456");
         ApiResponse<?> result = ApiResponse.ok("Authenticated.", new TokenResponse("acc-token", "ref-token", null));
         doReturn(result).when(authService).verifyOtp(any());
 
-        controller.verifyLogin(req, response);
+        controller.verifyLogin(req, response, httpRequest);
 
         List<String> cookies = capturedSetCookieHeaders();
         assertThat(cookies).hasSize(2);
@@ -101,6 +102,7 @@ class AuthControllerTest {
     @Test
     @DisplayName("verifyLogin: after cookies are set, the SAME TokenResponse object that becomes the JSON response body no longer contains the access or refresh token -- dual token issuance (body + cookie) is removed once the frontend is cookie-only, confirmed against the exact object ResponseEntity.ok(result) would serialize, not a separate one")
     void verifyLogin_success_stripsTokensFromResponseBody() {
+        when(distributedRateLimitService.allow(eq("otp_verify_by_identifier_ip"), any(), anyInt(), anyLong())).thenReturn(true);
         OtpVerifyRequest req = new OtpVerifyRequest();
         req.setEmail("trader@example.com");
         req.setCode("123456");
@@ -108,7 +110,7 @@ class AuthControllerTest {
         ApiResponse<?> result = ApiResponse.ok("Authenticated.", tr);
         doReturn(result).when(authService).verifyOtp(any());
 
-        var response2 = controller.verifyLogin(req, response);
+        var response2 = controller.verifyLogin(req, response, httpRequest);
 
         assertThat(tr.getAccessToken()).isNull();
         assertThat(tr.getRefreshToken()).isNull();
@@ -119,10 +121,11 @@ class AuthControllerTest {
     @Test
     @DisplayName("verifyLogin: a failed OTP verification (invalid code) sets NO cookies -- the JSON error body is still the actual source of truth for the caller")
     void verifyLogin_failure_setsNoCookies() {
+        when(distributedRateLimitService.allow(eq("otp_verify_by_identifier_ip"), any(), anyInt(), anyLong())).thenReturn(true);
         OtpVerifyRequest req = new OtpVerifyRequest();
         doReturn(ApiResponse.error("Invalid OTP.")).when(authService).verifyOtp(any());
 
-        controller.verifyLogin(req, response);
+        controller.verifyLogin(req, response, httpRequest);
 
         verify(response, never()).addHeader(anyString(), anyString());
     }
@@ -441,5 +444,17 @@ class AuthControllerTest {
 
         verify(distributedRateLimitService).allow(eq("otp_resend_by_identifier"), eq("user@example.com"), anyInt(), anyLong());
         verify(authService).sendOtp("user@example.com", "LOGIN");
+    }
+
+    @Test
+    @DisplayName("verifyLogin: too many guesses from one network are refused before the code is checked")
+    void guessLimitReached_codeIsNotChecked() {
+        OtpVerifyRequest req = new OtpVerifyRequest();
+        req.setEmail("victim@example.com");
+
+        var result = controller.verifyLogin(req, response, httpRequest);
+
+        assertThat(result.getStatusCode().value()).isEqualTo(429);
+        verify(authService, never()).verifyOtp(any());
     }
 }

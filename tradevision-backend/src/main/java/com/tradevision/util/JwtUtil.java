@@ -40,6 +40,17 @@ public class JwtUtil {
 
     private SecretKey key() { return Keys.hmacShaKeyFor(secret.getBytes()); }
 
+    /** Refresh tokens have their own key, derived from the secret, so neither token passes as the other. */
+    private SecretKey refreshKey() {
+        try {
+            javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+            mac.init(new javax.crypto.spec.SecretKeySpec(secret.getBytes(), "HmacSHA256"));
+            return Keys.hmacShaKeyFor(mac.doFinal("tradevision-refresh-token".getBytes()));
+        } catch (java.security.GeneralSecurityException e) {
+            throw new IllegalStateException("Could not derive the refresh-token key", e);
+        }
+    }
+
     // ── Access Token (short-lived: 24h) ──────────────────────
     public String generateToken(String mobile, String userId, long tokenVersion) {
         return Jwts.builder()
@@ -59,7 +70,7 @@ public class JwtUtil {
             .id(UUID.randomUUID().toString())   // unique per issuance
             .issuedAt(new Date())
             .expiration(new Date(System.currentTimeMillis() + refreshExpiration))
-            .signWith(key()).compact();
+            .signWith(refreshKey()).compact();
     }
 
     /** Hash refresh token before storing in DB (never store raw tokens) */
@@ -70,7 +81,9 @@ public class JwtUtil {
             StringBuilder sb = new StringBuilder();
             for (byte b : hash) sb.append(String.format("%02x", b));
             return sb.toString();
-        } catch (Exception e) { return token; }
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException("Cannot hash tokens", e); // never store the raw token
+        }
     }
 
     // ── Parse ─────────────────────────────────────────────────
@@ -87,10 +100,21 @@ public class JwtUtil {
         return v != null ? ((Number) v).longValue() : 0L;
     }
 
+    /** True only for a valid, unexpired token signed with the refresh key. */
     public boolean isRefreshToken(String token) {
-        return "refresh".equals(claims(token).get("type"));
+        try { return "refresh".equals(refreshClaims(token).get("type")); }
+        catch (Exception e) { return false; }
     }
 
+    public String getRefreshSubject(String token) {
+        return refreshClaims(token).getSubject();
+    }
+
+    private Claims refreshClaims(String token) {
+        return Jwts.parser().verifyWith(refreshKey()).build().parseSignedClaims(token).getPayload();
+    }
+
+    /** Valid access token. Refresh tokens fail this. */
     public boolean isValid(String token) {
         try { claims(token); return true; }
         catch (Exception e) { return false; }

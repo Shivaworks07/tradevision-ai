@@ -30,8 +30,9 @@ class JwtUtilTest {
     void refreshToken_type() {
         String rt = jwt.generateRefreshToken("user123");
         assertThat(rt).isNotBlank();
-        assertThat(jwt.isValid(rt)).isTrue();
+        assertThat(jwt.isValid(rt)).isFalse(); // not usable as an access token
         assertThat(jwt.isRefreshToken(rt)).isTrue();
+        assertThat(jwt.getRefreshSubject(rt)).isEqualTo("user123");
     }
 
     @Test @DisplayName("Access token is not a refresh token")

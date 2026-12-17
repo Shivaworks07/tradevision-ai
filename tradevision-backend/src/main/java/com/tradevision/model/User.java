@@ -45,6 +45,9 @@ public class User {
     // do (it would be using the newly-rotated token instead). That is the signal of a stolen
     // refresh token being replayed after the legitimate client already rotated past it.
     private String previousRefreshTokenHash;
+    /** When the refresh token was last rotated; within a few seconds of it, the token just
+     *  rotated away is a second tab refreshing at the same moment, not a stolen copy. */
+    private LocalDateTime refreshRotatedAt;
     /** When refresh token expires */
     private LocalDateTime refreshTokenExpiry;
     /** Role: USER or ADMIN */

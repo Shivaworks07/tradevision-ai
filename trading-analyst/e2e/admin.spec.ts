@@ -24,8 +24,11 @@ async function mockApi(page: Page): Promise<Request[]> {
     const path = url.pathname.replace(/^\/api(\/v1)?/, '');
     const reply = (data: unknown, success = true, message = 'OK') => route.fulfill({ headers, json: { success, message, data } });
     if (path === '/auth/admin/login') {
-      signedIn = request.postDataJSON().password === 'right-password';
-      return signedIn ? reply({ user: admin }) : reply(null, false, 'Wrong email or password.');
+      const body = request.postDataJSON();
+      if (body.password !== 'right-password') return reply(null, false, 'Wrong email or password.');
+      if (!body.code) return reply({ codeRequired: true }, true, 'We emailed a sign-in code to the admin address.');
+      signedIn = body.code === '246810';
+      return signedIn ? reply({ user: admin }) : reply(null, false, 'Invalid OTP. Please check and try again.');
     }
     if (path === '/user/profile') return signedIn ? reply(admin) : reply(null, false);
     const p = Number(url.searchParams.get('page') || 0);
@@ -48,10 +51,17 @@ test('admin signs in, pages through users and opens one', async ({ page }) => {
 
   await page.getByLabel('Email').fill('boss@example.com');
   await page.getByLabel('Password').fill('nope');
-  await page.getByRole('button', { name: 'Sign in' }).click();
+  await page.getByRole('button', { name: 'Continue' }).click();
   await expect(page.getByRole('alert')).toHaveText('Wrong email or password.');
 
+  // The right password only sends a code; the session starts with the code.
   await page.getByLabel('Password').fill('right-password');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await expect(page.getByText(/emailed a 6-digit code/)).toBeVisible();
+  await page.getByLabel('Code').fill('111111');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('alert')).toContainText('Invalid OTP');
+  await page.getByLabel('Code').fill('246810');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByText('TradeVision Admin')).toBeVisible();
 

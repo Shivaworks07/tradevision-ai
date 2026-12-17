@@ -1,6 +1,7 @@
 package com.tradevision.service;
 
 import com.tradevision.dto.OtpVerifyRequest;
+import com.tradevision.dto.TokenResponse;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyInt;
 import com.tradevision.model.*;
@@ -476,6 +477,98 @@ class AuthServiceTest {
         assertThat(resp.isSuccess()).isFalse();
         assertThat(resp.getMessage()).containsIgnoringCase("invalid");
         verify(userRepo, never()).save(any());
+    }
+
+    private User rotatedUser(String previousHash, long rotatedSecondsAgo) {
+        User user = new User();
+        user.setId("user1");
+        user.setMobile("9000000001");
+        user.setRefreshTokenHash("current-hash");
+        user.setPreviousRefreshTokenHash(previousHash);
+        user.setRefreshRotatedAt(java.time.LocalDateTime.now().minusSeconds(rotatedSecondsAgo));
+        user.setRefreshTokenExpiry(java.time.LocalDateTime.now().plusDays(1));
+        user.setTokenVersion(5L);
+        return user;
+    }
+
+    @Test
+    @DisplayName("refreshToken: a second tab sending the token rotated seconds ago gets an access token only, and the session survives")
+    void refreshToken_secondTabWithinGrace_getsAccessTokenOnly() {
+        String oldToken = jwt.generateRefreshToken("user1");
+        User rotated = rotatedUser(jwt.hashToken(oldToken), 3);
+        when(userRepo.findById("user1")).thenReturn(Optional.of(rotated));
+
+        var resp = authService.refreshToken(oldToken);
+
+        assertThat(resp.isSuccess()).isTrue();
+        var tokens = (TokenResponse) resp.getData();
+        assertThat(tokens.getAccessToken()).isNotBlank();
+        assertThat(jwt.getTokenVersion(tokens.getAccessToken())).isEqualTo(5L);
+        assertThat(tokens.getRefreshToken()).isNull(); // the browser keeps the newer refresh cookie
+        verify(userRepo, never()).save(any());          // nothing revoked
+        verify(mongoTemplate, never()).findAndModify(any(), any(), any(), eq(User.class)); // not rotated again
+    }
+
+    @Test
+    @DisplayName("refreshToken: the rotated-away token presented after the grace window is still treated as theft")
+    void refreshToken_afterGrace_stillRevokes() {
+        String oldToken = jwt.generateRefreshToken("user1");
+        User rotated = rotatedUser(jwt.hashToken(oldToken), 120);
+        when(userRepo.findById("user1")).thenReturn(Optional.of(rotated));
+        when(userRepo.save(any())).thenAnswer(i -> i.getArguments()[0]);
+
+        var resp = authService.refreshToken(oldToken);
+
+        assertThat(resp.isSuccess()).isFalse();
+        assertThat(resp.getMessage()).containsIgnoringCase("revoked");
+        verify(userRepo).save(argThat(u -> u.getTokenVersion() == 6L && u.getRefreshTokenHash() == null));
+    }
+
+    @Test
+    @DisplayName("refreshToken: within the grace window but after the session was ended, no access token is issued")
+    void refreshToken_withinGraceAfterSessionEnded_refused() {
+        String oldToken = jwt.generateRefreshToken("user1");
+        User ended = rotatedUser(jwt.hashToken(oldToken), 3);
+        ended.setRefreshTokenHash(null); // revoked or logged out (logout also clears the previous hash)
+        when(userRepo.findById("user1")).thenReturn(Optional.of(ended));
+
+        var resp = authService.refreshToken(oldToken);
+
+        assertThat(resp.isSuccess()).isFalse();
+        assertThat(resp.getData()).isNull();
+    }
+
+    @Test
+    @DisplayName("refreshToken: losing the rotation race to another tab still yields an access token")
+    void refreshToken_lostRaceToAnotherTab_getsAccessToken() {
+        String token = jwt.generateRefreshToken("user1");
+        String hash = jwt.hashToken(token);
+        User before = new User();
+        before.setId("user1");
+        before.setMobile("9000000001");
+        before.setRefreshTokenHash(hash);
+        before.setRefreshTokenExpiry(java.time.LocalDateTime.now().plusDays(1));
+        // First read: still current. Second read (after the lost write): just rotated by the other tab.
+        User rotatedByOtherTab = rotatedUser(hash, 1);
+        when(userRepo.findById("user1")).thenReturn(Optional.of(before), Optional.of(rotatedByOtherTab));
+        when(mongoTemplate.findAndModify(any(), any(), any(), eq(User.class))).thenReturn(null);
+
+        var resp = authService.refreshToken(token);
+
+        assertThat(resp.isSuccess()).isTrue();
+        assertThat(((TokenResponse) resp.getData()).getRefreshToken()).isNull();
+    }
+
+    @Test @DisplayName("logout: also forgets the previous refresh token, so the grace window cannot revive the session")
+    void logout_clearsPreviousRefreshToken() {
+        User user = rotatedUser("old-hash", 3);
+        when(userRepo.findById("user1")).thenReturn(Optional.of(user));
+        when(userRepo.save(any())).thenAnswer(i -> i.getArguments()[0]);
+
+        authService.logout("user1");
+
+        verify(userRepo).save(argThat(u -> u.getPreviousRefreshTokenHash() == null && u.getRefreshRotatedAt() == null
+            && u.getRefreshTokenHash() == null));
     }
 
     @Test @DisplayName("verifyOtp: another browser finds no code, so it cannot use up the owner's attempts")

@@ -11,10 +11,15 @@ import { AuthService } from '../../services/auth.service';
     <main class="wrap">
       <form (ngSubmit)="submit()">
         <h1>Admin sign in</h1>
-        <label>Email <input type="email" name="email" [(ngModel)]="email" autocomplete="username" required></label>
-        <label>Password <input type="password" name="password" [(ngModel)]="password" autocomplete="current-password" required></label>
+        <label>Email <input type="email" name="email" [(ngModel)]="email" autocomplete="username" required [readonly]="codeSent"></label>
+        <label>Password <input type="password" name="password" [(ngModel)]="password" autocomplete="current-password" required [readonly]="codeSent"></label>
+        @if (codeSent) {
+          <p class="note">We emailed a 6-digit code to the admin address. It works in this browser only.</p>
+          <label>Code <input name="code" [(ngModel)]="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required></label>
+        }
         @if (error) { <div class="err" role="alert">{{ error }}</div> }
-        <button type="submit" [disabled]="busy || !email || !password">{{ busy ? 'Signing in…' : 'Sign in' }}</button>
+        <button type="submit" [disabled]="busy || !email || !password || (codeSent && code.trim().length !== 6)">{{ busy ? 'Please wait…' : (codeSent ? 'Sign in' : 'Continue') }}</button>
+        @if (codeSent) { <button type="button" class="link" (click)="startOver()">Start over</button> }
         <a routerLink="/">Back to TradeVision</a>
       </form>
     </main>`,
@@ -27,6 +32,8 @@ import { AuthService } from '../../services/auth.service';
     button { background:#7B61FF; border:0; border-radius:8px; color:#fff; padding:11px; font-weight:700; cursor:pointer; }
     button:disabled { opacity:0.5; cursor:default; }
     .err { color:#FF3B5C; font-size:12px; }
+    .note { color:#8895B3; font-size:12px; margin:0; }
+    button.link { background:none; color:#8895B3; font-weight:400; font-size:12px; padding:0; }
     a { color:#8895B3; font-size:12px; text-align:center; }
   `]
 })
@@ -35,6 +42,8 @@ export class AdminLoginComponent implements OnInit {
   private router = inject(Router);
   email = '';
   password = '';
+  code = '';
+  codeSent = false;
   error = '';
   busy = false;
 
@@ -46,14 +55,22 @@ export class AdminLoginComponent implements OnInit {
   submit() {
     this.busy = true;
     this.error = '';
-    this.auth.adminLogin(this.email, this.password).subscribe({
+    this.auth.adminLogin(this.email, this.password, this.codeSent ? this.code.trim() : undefined).subscribe({
       next: (r: any) => {
         this.busy = false;
-        this.password = '';
-        if (r?.success) this.router.navigate(['/admin']);
-        else this.error = r?.message || 'Sign in failed.';
+        if (r?.success && r?.data?.codeRequired) { this.codeSent = true; this.code = ''; return; }
+        if (r?.success) { this.password = ''; this.router.navigate(['/admin']); return; }
+        this.error = r?.message || 'Sign in failed.';
       },
       error: (e: any) => { this.busy = false; this.error = e?.error?.message || 'Sign in failed.'; }
     });
+  }
+
+  /** Back to email and password, for another account or a fresh code. */
+  startOver() {
+    this.codeSent = false;
+    this.code = '';
+    this.password = '';
+    this.error = '';
   }
 }

@@ -70,10 +70,14 @@ export class AuthService {
       tap((r: any) => { if (r.success && r.data) this.saveSession(r.data); })
     );
   }
-  /** Password sign-in for the admin account configured on the server. */
-  adminLogin(email: string, password: string): Observable<any> {
-    return this.http.post(`${this.API}/auth/admin/login`, { email, password }, { withCredentials: true }).pipe(
-      tap((r: any) => { if (r.success && r.data) this.saveSession(r.data); })
+  /**
+   * Admin sign-in, in two calls: email and password send a code to the admin email
+   * (data.codeRequired, no session yet); the same email and password with that code start it.
+   */
+  adminLogin(email: string, password: string, code?: string): Observable<any> {
+    const body = code ? { email, password, code } : { email, password };
+    return this.http.post(`${this.API}/auth/admin/login`, body, { withCredentials: true }).pipe(
+      tap((r: any) => { if (r.success && r.data?.user) this.saveSession(r.data); })
     );
   }
   get isAdmin(): boolean { return this.currentUser()?.role === 'ADMIN'; }

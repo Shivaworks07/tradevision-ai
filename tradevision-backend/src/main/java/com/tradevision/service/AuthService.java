@@ -209,6 +209,16 @@ public class AuthService {
         return null;
     }
 
+    /**
+     * Checks a code sent to this browser (challenge) for the given identifier and purpose, with
+     * the same attempt limit and single use as sign-in. Returns null on success, otherwise a
+     * message for the user. Used by the admin password sign-in for its second step.
+     */
+    public String verifyCode(String identifier, String purpose, String code, String challenge) {
+        if (challenge == null || code == null || code.isBlank()) return "Enter the code we emailed you.";
+        return verifyOtpCodeOnly(identifier.trim().toLowerCase(), purpose, code.trim(), challenge);
+    }
+
     // ── Verify OTP + login/register ───────────────────────────
     public ApiResponse<?> verifyOtp(OtpVerifyRequest req, String challenge) {
         // A request with no challenge must never match a step-up code.
@@ -278,6 +288,9 @@ public class AuthService {
                 // already-used request. Responds by revoking the CURRENT valid session too
                 // (not just rejecting this one request), since if a copy of an old token
                 // leaked, the current one may well have too.
+                if (presentedHash.equals(user.getPreviousRefreshTokenHash()) && withinRotationGrace(user)) {
+                    return concurrentRefresh(user);
+                }
                 if (presentedHash.equals(user.getPreviousRefreshTokenHash())) {
                     log.error("Refresh token reuse detected for user {} -- a previously-rotated-away token was presented again. "
                         + "Revoking this user's entire current session as a precaution.", user.getId());
@@ -319,10 +332,17 @@ public class AuthService {
                     org.springframework.data.mongodb.core.query.Criteria.where("id").is(user.getId())
                         .and("refreshTokenHash").is(presentedHash)),
                 new org.springframework.data.mongodb.core.query.Update()
-                    .set("refreshTokenHash", newHash).set("previousRefreshTokenHash", presentedHash).set("refreshTokenExpiry", newExpiry),
+                    .set("refreshTokenHash", newHash).set("previousRefreshTokenHash", presentedHash).set("refreshTokenExpiry", newExpiry)
+                    .set("refreshRotatedAt", LocalDateTime.now()),
                 org.springframework.data.mongodb.core.FindAndModifyOptions.options().returnNew(true), User.class);
 
             if (updated == null) {
+                // Another request rotated this token between the read above and this write: a
+                // second tab refreshing at the same moment.
+                var current = userRepo.findById(user.getId()).orElse(null);
+                if (current != null && presentedHash.equals(current.getPreviousRefreshTokenHash()) && withinRotationGrace(current)) {
+                    return concurrentRefresh(current);
+                }
                 log.warn("Refresh token rotation lost a concurrency race for user {} — token was already rotated by a concurrent request.", user.getId());
                 return ApiResponse.error("This refresh token was already used. Please log in again if this wasn't expected.");
             }
@@ -330,11 +350,43 @@ public class AuthService {
         } catch (Exception e) { return ApiResponse.error("Token refresh failed."); }
     }
 
+    /**
+     * How long after a rotation the token it replaced is still accepted from a second tab. Two
+     * tabs that refresh at the same moment both send the same token; the one that loses would
+     * otherwise look like a stolen token being replayed and end the whole session. Later reuse
+     * is still treated as theft.
+     */
+    static final java.time.Duration ROTATION_GRACE = java.time.Duration.ofSeconds(30);
+
+    private boolean withinRotationGrace(User user) {
+        return user.getRefreshRotatedAt() != null
+            && user.getRefreshRotatedAt().isAfter(LocalDateTime.now().minus(ROTATION_GRACE));
+    }
+
+    /**
+     * Answers the losing tab with a fresh access token only. Its refresh token is not rotated
+     * again: the browser already holds the newer refresh cookie from the winning response, which
+     * the controller leaves untouched because no refresh token is returned here.
+     */
+    private ApiResponse<?> concurrentRefresh(User user) {
+        // Only while the session is still live: never after logout, revocation or blocking.
+        if (user.isBlocked()) return ApiResponse.error("This account is disabled. Contact support.");
+        if (user.getRefreshTokenHash() == null) return ApiResponse.error("Invalid refresh token.");
+        if (user.getRefreshTokenExpiry() != null && user.getRefreshTokenExpiry().isBefore(LocalDateTime.now()))
+            return ApiResponse.error("Session expired. Please login again.");
+        String access = jwt.generateToken(
+            user.getEmail() != null ? user.getEmail() : user.getMobile(),
+            user.getId(), user.getTokenVersion());
+        return ApiResponse.ok("Token refreshed.", new TokenResponse(access, null, toDto(user)));
+    }
+
     // ── Logout ────────────────────────────────────────────────
     public ApiResponse<?> logout(String userId) {
         userRepo.findById(userId).ifPresent(user -> {
             user.setTokenVersion(user.getTokenVersion() + 1);
             user.setRefreshTokenHash(null);
+            user.setPreviousRefreshTokenHash(null);
+            user.setRefreshRotatedAt(null);
             user.setRefreshTokenExpiry(null);
             userRepo.save(user);
         });

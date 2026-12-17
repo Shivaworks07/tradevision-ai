@@ -24,6 +24,10 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.*;
 
 /**
@@ -57,6 +61,7 @@ class AuthControllerTest {
     @Mock HttpServletResponse response;
     @Mock jakarta.servlet.http.HttpServletRequest httpRequest;
     @Mock com.tradevision.service.DistributedRateLimitService distributedRateLimitService;
+    @Mock com.tradevision.service.AdminAccountService adminAccountService;
 
     @InjectMocks AuthController controller;
 
@@ -445,5 +450,51 @@ class AuthControllerTest {
 
         assertThat(result.getStatusCode().value()).isEqualTo(429);
         verify(authService, never()).verifyOtp(any(), any());
+    }
+
+    @Test
+    @DisplayName("The password admin cannot sign in with an emailed code alone: no code is sent and none is checked")
+    void passwordAdmin_refusedOnEmailCodeSignIn() {
+        when(distributedRateLimitService.allow(any(), any(), anyInt(), anyLong())).thenReturn(true);
+        when(adminAccountService.isPasswordAdmin("boss@example.com")).thenReturn(true);
+
+        var sent = (ApiResponse<?>) controller.initLogin(Map.of("email", "boss@example.com"), httpRequest, response).getBody();
+        assertThat(sent.isSuccess()).isFalse();
+        assertThat(sent.getMessage()).contains("/admin-login");
+
+        OtpVerifyRequest req = new OtpVerifyRequest();
+        req.setEmail("boss@example.com");
+        req.setCode("123456");
+        var verified = (ApiResponse<?>) controller.verifyLogin(req, response, httpRequest).getBody();
+        assertThat(verified.isSuccess()).isFalse();
+        assertThat(verified.getMessage()).contains("/admin-login");
+
+        verify(authService, never()).sendOtp(any(), any(), any(), any());
+        verify(authService, never()).verifyOtp(any(), any());
+        assertThat(capturedSetCookieHeaders()).noneMatch(c -> c.contains("tv_access_token"));
+    }
+
+    @Test
+    @DisplayName("Admin sign-in step one sets the browser challenge cookie and passes it to the service")
+    void adminLogin_withoutCode_bindsCodeToThisBrowser() {
+        when(distributedRateLimitService.allow(eq("admin_login_by_ip"), any(), anyInt(), anyLong())).thenReturn(true);
+        doReturn(ApiResponse.ok("sent", Map.of("codeRequired", true)))
+            .when(adminAccountService).login(eq("boss@example.com"), eq("pw"), isNull(), anyString());
+
+        controller.adminLogin(Map.of("email", "boss@example.com", "password", "pw"), httpRequest, response);
+
+        assertThat(capturedSetCookieHeaders()).anySatisfy(c -> assertThat(c).startsWith("tv_otp_challenge=").contains("HttpOnly"));
+    }
+
+    @Test
+    @DisplayName("refresh: an access-token-only answer (a second tab's concurrent refresh) leaves the refresh cookie alone")
+    void refresh_accessOnly_keepsRefreshCookie() {
+        doReturn(ApiResponse.ok("Token refreshed.", new TokenResponse("acc-token", null, null)))
+            .when(authService).refreshToken("old-refresh");
+
+        controller.refresh("old-refresh", response);
+
+        List<String> cookies = capturedSetCookieHeaders();
+        assertThat(cookies).singleElement().satisfies(c -> assertThat(c).startsWith("tv_access_token=acc-token"));
     }
 }

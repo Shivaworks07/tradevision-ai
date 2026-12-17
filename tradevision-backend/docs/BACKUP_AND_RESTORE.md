@@ -77,6 +77,13 @@ run against a **separate staging cluster** — never production:
 6. Record the actual wall-clock time this drill took — that is your real, current RTO, not an
    estimate.
 
+## Automated drill
+
+`scripts/drill.sh` backs up a throwaway database, drops it, restores it and checks the records and a
+unique index. It also kills the backend and stops the database, then checks both recover. CI runs
+it on every pull request. It proves the scripts work, not that your real backups do: still run the
+quarterly drill above.
+
 ## What this document does not, and cannot, do
 
 Set up an actual cron schedule or CI pipeline to run `backup.sh` automatically — that depends on

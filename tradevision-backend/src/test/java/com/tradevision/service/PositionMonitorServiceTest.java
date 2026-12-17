@@ -716,7 +716,8 @@ class PositionMonitorServiceTest {
         verify(callRepo).save(captor.capture());
         var outcome = captor.getValue().getOutcome();
         assertThat(outcome.getExitPrice()).isEqualTo(110.0);
-        assertThat(outcome.getResult()).isEqualTo("STOP_LOSS");
+        assertThat(outcome.getResult()).isEqualTo("HIT_SL"); // negative P&L
+        assertThat(outcome.getCloseReason()).isEqualTo("STOP_LOSS");
         assertThat(outcome.getPnlPct()).isNull();
     }
 

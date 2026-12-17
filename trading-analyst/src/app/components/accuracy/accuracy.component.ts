@@ -82,7 +82,7 @@ export class AccuracyComponent implements OnInit {
   private compute() {
     const now   = Date.now();
     const day   = 86400000;
-    const resolved = this.allCalls.filter(c => c.result && c.result !== 'PENDING' && c.result !== 'EXPIRED');
+    const resolved = this.allCalls.filter(c => c.result && c.result !== 'PENDING' && c.result !== 'EXPIRED' && c.result !== 'UNKNOWN');
 
     const periodDefs = [
       { label:'Today',    ms: day },
@@ -137,6 +137,8 @@ export class AccuracyComponent implements OnInit {
     if (!r || r === 'PENDING') return '⏳ Pending';
     if (r.startsWith('HIT_T'))  return '✅ Target Hit';
     if (r === 'HIT_SL')         return '❌ SL Hit';
+    if (r === 'BREAKEVEN')      return 'Closed flat';
+    if (r === 'UNKNOWN')        return 'Closed (P&L unknown)';
     return '⏰ Expired';
   }
 

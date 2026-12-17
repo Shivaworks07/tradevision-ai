@@ -448,4 +448,22 @@ class PaperBrokerAdapterTest {
         service.getOcoStatus("k", "s", BrokerMode.PAPER, "o1");
         assertThat(oco.getStatus()).isEqualTo("SL_FILLED");
     }
+
+    @Test
+    @DisplayName("getBalance: coins bought on paper are listed, so an exit can sell them")
+    void getBalance_listsBoughtCoins() {
+        when(realAdapter.getCurrentPrice("BTCUSDT", BrokerMode.LIVE)).thenReturn(BigDecimal.valueOf(100));
+        when(realAdapter.getSymbolRules(eq("BTCUSDT"), any())).thenReturn(new com.tradevision.service.broker.dto.SymbolRules(
+            "BTCUSDT", "BTC", "USDT", new BigDecimal("0.01"), new BigDecimal("0.00001"), BigDecimal.ZERO, BigDecimal.ZERO,
+            2, 5, BigDecimal.ZERO, false, false, BigDecimal.ZERO, BigDecimal.ZERO));
+
+        service.placeOrder("k", "s", BrokerMode.PAPER,
+            new com.tradevision.service.broker.dto.OrderRequest("BTCUSDT", "BUY", "MARKET", BigDecimal.ONE, "c1"));
+
+        assertThat(service.getBalance("k", "s", BrokerMode.PAPER))
+            .anySatisfy(b -> {
+                assertThat(b.asset()).isEqualTo("BTC");
+                assertThat(b.free()).isEqualByComparingTo("1");
+            });
+    }
 }

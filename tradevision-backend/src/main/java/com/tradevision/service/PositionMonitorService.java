@@ -3222,14 +3222,19 @@ public class PositionMonitorService {
         if (position.getSignalId() == null) return;
         callRepo.findById(position.getSignalId()).ifPresent(call -> {
             var outcome = call.getOutcome() != null ? call.getOutcome() : new com.tradevision.model.TradeOutcome();
-            outcome.setResult(closeReason); // STOP_LOSS / TAKE_PROFIT / EMERGENCY_FLATTEN — real, not a guessed HIT_T1/T2/T3
+            // Win or loss over the whole position, including any earlier partial exits.
+            java.math.BigDecimal totalPnl = position.getRealizedPnlQuote() != null ? position.getRealizedPnlQuote() : pnl;
+            outcome.setResult(com.tradevision.model.TradeOutcome.resultForPnl(totalPnl));
+            outcome.setCloseReason(closeReason);
+            java.math.BigDecimal tradedQuantity = closedQuantity != null && position.getEntryExecutedQuantity() != null
+                ? closedQuantity.max(position.getEntryExecutedQuantity()) : closedQuantity;
             outcome.setExitPrice(exitPrice.doubleValue());
             outcome.setResolvedAt(LocalDateTime.now());
             // call.getEntryPrice() is BigDecimal, so this computes the P&L percentage directly
             // without a double-to-BigDecimal wrapper conversion.
             if (call.getEntryPrice().signum() > 0 && closedQuantity != null && closedQuantity.signum() > 0) {
-                java.math.BigDecimal notional = call.getEntryPrice().multiply(closedQuantity);
-                java.math.BigDecimal pnlPctExact = pnl.divide(notional, 8, java.math.RoundingMode.HALF_UP)
+                java.math.BigDecimal notional = call.getEntryPrice().multiply(tradedQuantity);
+                java.math.BigDecimal pnlPctExact = totalPnl.divide(notional, 8, java.math.RoundingMode.HALF_UP)
                     .multiply(java.math.BigDecimal.valueOf(100));
                 double pnlPct = pnlPctExact.doubleValue();
                 // Explicit finite check before persisting — never trust that upstream math (or a
@@ -3261,7 +3266,7 @@ public class PositionMonitorService {
                 : credentialRepo.findById(position.getCredentialId()).map(BrokerCredential::getMode).orElse(null);
             if (mode != null) {
                 try {
-                    String mlResult = pnl.signum() > 0 ? "HIT_T1" : (pnl.signum() < 0 ? "HIT_SL" : closeReason);
+                    String mlResult = totalPnl.signum() > 0 ? "HIT_T1" : (totalPnl.signum() < 0 ? "HIT_SL" : closeReason);
                     mlWeightService.recordOutcome(position.getUserId(), mode, call.getMarket(), call.getSymbol(), mlResult,
                         "LONG".equals(call.getDirection()), call.getFeatures().getRsi(), call.getFeatures().isMacdBull(),
                         call.getFeatures().getPatterns(), call.getFeatures().getVolumeRatio());

@@ -1254,7 +1254,16 @@ public class PositionSafetyService {
         if (position.getSignalId() != null) {
             callRepo.findById(position.getSignalId()).ifPresent(call -> {
                 var outcome = call.getOutcome() != null ? call.getOutcome() : new com.tradevision.model.TradeOutcome();
-                outcome.setResult("EMERGENCY_FLATTEN");
+                BigDecimal totalPnl = position.getRealizedPnlQuote();
+                outcome.setResult(com.tradevision.model.TradeOutcome.resultForPnl(totalPnl));
+                outcome.setCloseReason("EMERGENCY_FLATTEN");
+                BigDecimal tradedQuantity = position.getEntryExecutedQuantity() != null
+                    ? position.getEntryExecutedQuantity() : position.getClosedQuantity();
+                if (totalPnl != null && !position.isAvgEntryPriceUnverified() && position.getAvgEntryPrice() != null
+                        && tradedQuantity != null && position.getAvgEntryPrice().multiply(tradedQuantity).signum() > 0) {
+                    outcome.setPnlPct(totalPnl.multiply(BigDecimal.valueOf(100))
+                        .divide(position.getAvgEntryPrice().multiply(tradedQuantity), 3, java.math.RoundingMode.HALF_UP).doubleValue());
+                }
                 if (flatten.fillPrice() != null) outcome.setExitPrice(flatten.fillPrice().doubleValue());
                 outcome.setResolvedAt(LocalDateTime.now());
                 call.setOutcome(outcome);

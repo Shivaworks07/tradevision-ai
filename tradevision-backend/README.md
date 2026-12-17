@@ -17,8 +17,8 @@ aims for, not just fixing the specific lines the review named.
 
 ## Run locally
 
-No environment variables to set — `application-local.properties` (committed on purpose, every
-value in it is a fake dev placeholder — see its own header) provides everything needed. The one
+No secrets to set: the local profile generates random ones on first run into
+`local-secrets.properties` (git-ignored). The one
 external requirement is MongoDB running locally:
 
 ```bash

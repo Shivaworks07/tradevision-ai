@@ -5,9 +5,10 @@ Split into three files under `src/main/resources/`:
 - **`application.properties`** — settings that don't vary by environment (server port, JWT
   expiration lengths, logging levels). Also sets the active profile, defaulting to `prod`
   (**P1-16 fix** — see below; it used to default to `local`).
-- **`application-local.properties`** — every value a real local run needs, filled in with fake,
-  clearly-labeled placeholder secrets. **Committed to the repo on purpose** — there is nothing
-  real to protect in this file. You must now opt into it explicitly (see below); once you have,
+- **`application-local.properties`** — every value a real local run needs. Its secrets are
+  generated on first run into `local-secrets.properties` (git-ignored); none are committed. An
+  older local database holds broker keys encrypted with the previous committed key: reconnect
+  them. You must now opt into it explicitly (see below); once you have,
   open the project in IntelliJ, hit Run, and it works with zero further setup, as long as
   MongoDB is reachable at `localhost:27017`:
   ```

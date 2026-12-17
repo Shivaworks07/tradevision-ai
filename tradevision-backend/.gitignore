@@ -48,3 +48,6 @@ application-local-override.properties
 # actual security leaks) regardless of how many times the real source gets fixed afterward.
 src/main/resources/static/*
 !src/main/resources/static/.gitkeep
+
+# Generated local development secrets
+local-secrets.properties

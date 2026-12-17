@@ -103,6 +103,12 @@
         <type>pom</type>
         <scope>import</scope>
       </dependency>
+      <!-- Testcontainers 1.19 brings 1.23.0, which has published advisories. -->
+      <dependency>
+        <groupId>org.apache.commons</groupId>
+        <artifactId>commons-compress</artifactId>
+        <version>1.27.1</version>
+      </dependency>
     </dependencies>
   </dependencyManagement>
 

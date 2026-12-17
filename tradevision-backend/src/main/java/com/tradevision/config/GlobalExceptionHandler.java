@@ -33,6 +33,37 @@ public class GlobalExceptionHandler {
             .body(ApiResponse.error("Internal server error. Reference ID: " + refId));
     }
 
+    /**
+     * Requests the client got wrong: unreadable JSON, a missing or mistyped parameter, a wrong
+     * HTTP method or content type, a path that does not exist. Without these the catch-all above
+     * answered them with 500 and logged each at ERROR, so any scanner or broken client filled
+     * the error log and alerting. Spring's own exceptions carry the right status (ErrorResponse);
+     * the reply stays generic.
+     */
+    @ExceptionHandler({
+        org.springframework.web.ErrorResponseException.class,
+        org.springframework.web.servlet.resource.NoResourceFoundException.class,
+        org.springframework.web.HttpRequestMethodNotSupportedException.class,
+        org.springframework.web.HttpMediaTypeException.class,
+        org.springframework.web.bind.ServletRequestBindingException.class,
+        org.springframework.web.multipart.support.MissingServletRequestPartException.class,
+        org.springframework.http.converter.HttpMessageNotReadableException.class,
+        org.springframework.beans.TypeMismatchException.class
+    })
+    public ResponseEntity<ApiResponse<?>> handleClientError(Exception ex, WebRequest req) {
+        HttpStatus status = ex instanceof org.springframework.web.ErrorResponse er
+            ? HttpStatus.resolve(er.getStatusCode().value()) : HttpStatus.BAD_REQUEST;
+        if (status == null) status = HttpStatus.BAD_REQUEST;
+        log.debug("Client error {} on {}: {}", status.value(), req.getDescription(false), ex.getMessage());
+        String message = switch (status) {
+            case NOT_FOUND -> "Not found.";
+            case METHOD_NOT_ALLOWED -> "Method not allowed.";
+            case UNSUPPORTED_MEDIA_TYPE -> "Unsupported content type.";
+            default -> "Bad request.";
+        };
+        return ResponseEntity.status(status).body(ApiResponse.error(message));
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<ApiResponse<?>> handleBadInput(IllegalArgumentException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)

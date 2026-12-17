@@ -311,21 +311,27 @@ public class RiskEngineService {
     }
 
     private void resetDailyCounterIfNewDay(RiskProfile profile) {
-        if (!today().equals(profile.getDailyTrackedDate())) {
-            profile.setDailyTrackedDate(today());
-            profile.setDailyRealizedLossQuote(BigDecimal.ZERO);
-            // Persists the reset immediately via a targeted $set rather than only mutating the
-            // in-memory object — recordRealizedLoss()'s own atomic $inc would eventually
-            // overwrite the stale DB value on the next loss, and haltForDailyLoss()'s targeted
-            // update would too if the limit was hit, but without this write the database would
-            // keep showing yesterday's loss total for an arbitrary stretch of a brand new day
-            // until one of those other writes happened to land. Same targeted-$set pattern as
-            // haltForDailyLoss — never a full-document save that could stomp a concurrent change
-            // to some other field on this same profile.
-            mongoTemplate.updateFirst(
-                new Query(where("id").is(profile.getId())),
-                new Update().set("dailyTrackedDate", profile.getDailyTrackedDate()).set("dailyRealizedLossQuote", toDecimal128(BigDecimal.ZERO)),
+        LocalDate today = today();
+        if (!today.equals(profile.getDailyTrackedDate())) {
+            // Only reset a row that still holds an earlier day. This profile object can be a
+            // stale snapshot: if another thread has already recorded a loss for today
+            // (recordRealizedLoss moves the row to today first), an unconditional reset would
+            // erase that loss and let trading continue past the daily loss limit.
+            var reset = mongoTemplate.updateFirst(
+                new Query(where("id").is(profile.getId()).and("dailyTrackedDate").ne(today)),
+                new Update().set("dailyTrackedDate", today).set("dailyRealizedLossQuote", toDecimal128(BigDecimal.ZERO)),
                 RiskProfile.class);
+            if (reset != null && reset.getMatchedCount() == 0) {
+                RiskProfile current = mongoTemplate.findById(profile.getId(), RiskProfile.class);
+                if (current != null && today.equals(current.getDailyTrackedDate())) {
+                    profile.setDailyTrackedDate(today);
+                    profile.setDailyRealizedLossQuote(current.getDailyRealizedLossQuote() != null
+                        ? current.getDailyRealizedLossQuote() : BigDecimal.ZERO);
+                    return;
+                }
+            }
+            profile.setDailyTrackedDate(today);
+            profile.setDailyRealizedLossQuote(BigDecimal.ZERO);
         }
     }
 

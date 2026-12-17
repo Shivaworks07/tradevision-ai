@@ -5,8 +5,6 @@ import { Subscription } from 'rxjs';
 import { LiveDataService, IPOItem } from '../../services/live-data.service';
 import { CurrencyService } from '../../services/currency.service';
 import { IpoCountPipe } from '../../pipes/ipo-count.pipe';
-import { SkeletonCardComponent } from '../../shared/skeleton.component';
-import { EmptyStateComponent } from '../../shared/empty-state.component';
 
 interface IpoAnalysis {
   bullPoints:  string[];
@@ -18,7 +16,7 @@ interface IpoAnalysis {
 
 @Component({
     selector: 'app-ipo',
-    imports: [CommonModule, FormsModule, IpoCountPipe, SkeletonCardComponent, EmptyStateComponent],
+    imports: [CommonModule, FormsModule, IpoCountPipe],
     templateUrl: './ipo.component.html',
     changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./ipo.component.scss']

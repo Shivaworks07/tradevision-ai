@@ -113,4 +113,59 @@ describe('authInterceptor', () => {
 
     httpMock.expectNone('https://example.com/unrelated');
   });
+
+  describe('401 (no valid session)', () => {
+    const profileUrl = `${environment.apiUrl}/user/profile`;
+    const refreshUrl = `${environment.apiUrl}/auth/refresh`;
+
+    it('refreshes the session once and repeats the request', done => {
+      http.get(profileUrl).subscribe({
+        next: res => { expect(res).toEqual({ success: true, data: { id: 'u1' } }); done(); },
+        error: () => fail('expected the retried request to succeed')
+      });
+      httpMock.expectOne(profileUrl).flush(null, { status: 401, statusText: 'Unauthorized' });
+      const refresh = httpMock.expectOne(refreshUrl);
+      expect(refresh.request.method).toBe('POST');
+      expect(refresh.request.withCredentials).toBeTrue();
+      refresh.flush({ success: true, data: {} });
+      httpMock.expectOne(profileUrl).flush({ success: true, data: { id: 'u1' } });
+    });
+
+    it('shares one refresh between requests that fail at the same time', () => {
+      http.get(profileUrl).subscribe({ error: () => {} });
+      http.get(`${environment.apiUrl}/calls/stats`).subscribe({ error: () => {} });
+      httpMock.expectOne(profileUrl).flush(null, { status: 401, statusText: 'Unauthorized' });
+      httpMock.expectOne(`${environment.apiUrl}/calls/stats`).flush(null, { status: 401, statusText: 'Unauthorized' });
+      httpMock.expectOne(refreshUrl).flush({ success: true, data: {} });
+      httpMock.expectOne(profileUrl).flush({ success: true });
+      httpMock.expectOne(`${environment.apiUrl}/calls/stats`).flush({ success: true });
+    });
+
+    it('sends a signed-in user to the sign-in page when the refresh fails', async () => {
+      await router.navigateByUrl('/app/stocks').catch(() => {});
+      spyOn(router, 'navigate');
+      spyOnProperty(router, 'url', 'get').and.returnValue('/app/stocks');
+      let status = 0;
+      http.get(profileUrl).subscribe({ error: e => status = e.status });
+      httpMock.expectOne(profileUrl).flush(null, { status: 401, statusText: 'Unauthorized' });
+      httpMock.expectOne(refreshUrl).flush({ success: false, message: 'Session expired.' });
+      expect(status).toBe(401);
+      expect(router.navigate).toHaveBeenCalledWith(['/']);
+    });
+
+    it('leaves a visitor on a public page where they are', () => {
+      spyOn(router, 'navigate');
+      spyOnProperty(router, 'url', 'get').and.returnValue('/terms');
+      http.get(profileUrl).subscribe({ error: () => {} });
+      httpMock.expectOne(profileUrl).flush(null, { status: 401, statusText: 'Unauthorized' });
+      httpMock.expectOne(refreshUrl).flush({ success: false }, { status: 400, statusText: 'Bad Request' });
+      expect(router.navigate).not.toHaveBeenCalled();
+    });
+
+    it('never refreshes on a 401 from an auth endpoint itself', () => {
+      http.post(`${environment.apiUrl}/auth/logout`, {}).subscribe({ error: () => {} });
+      httpMock.expectOne(`${environment.apiUrl}/auth/logout`).flush(null, { status: 401, statusText: 'Unauthorized' });
+      httpMock.expectNone(refreshUrl);
+    });
+  });
 });

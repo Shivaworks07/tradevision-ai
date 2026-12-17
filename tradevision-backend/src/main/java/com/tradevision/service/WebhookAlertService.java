@@ -123,6 +123,18 @@ public class WebhookAlertService {
      * address, not just the first, since a hostname can resolve to multiple IPs and an attacker
      * only needs one of them to be internal.
      */
+    /**
+     * Internal ranges InetAddress's own checks miss: IPv6 unique-local fc00::/7 (isSiteLocal only
+     * knows the retired fec0::/10, and cloud metadata such as AWS's fd00:ec2::254 lives here),
+     * carrier-grade NAT 100.64.0.0/10 (used inside some cloud networks), and 0.0.0.0/8.
+     */
+    static boolean isOtherInternalRange(java.net.InetAddress addr) {
+        byte[] b = addr.getAddress();
+        if (b.length == 16) return (b[0] & 0xFE) == 0xFC;
+        int first = b[0] & 0xFF, second = b[1] & 0xFF;
+        return first == 0 || (first == 100 && second >= 64 && second <= 127);
+    }
+
     boolean isDestinationSafe(String webhookUrl) {
         try {
             java.net.URI uri = java.net.URI.create(webhookUrl);
@@ -131,7 +143,7 @@ public class WebhookAlertService {
             if (host == null || host.isBlank()) return false;
             for (java.net.InetAddress addr : java.net.InetAddress.getAllByName(host)) {
                 if (addr.isLoopbackAddress() || addr.isSiteLocalAddress() || addr.isLinkLocalAddress()
-                    || addr.isMulticastAddress() || addr.isAnyLocalAddress()) {
+                    || addr.isMulticastAddress() || addr.isAnyLocalAddress() || isOtherInternalRange(addr)) {
                     return false;
                 }
             }

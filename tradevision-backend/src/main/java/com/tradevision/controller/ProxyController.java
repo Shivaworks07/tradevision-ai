@@ -69,7 +69,20 @@ public class ProxyController {
     @Value("${app.proxy.trusted-proxy-cidrs:}")
     private String trustedProxyCidrs;
 
+    /**
+     * Signed-in users are counted per user, with room for the screens' real load (the stocks
+     * screen alone reads one Yahoo chart per listed stock, about 35 requests as it opens), so
+     * colleagues behind one office or mobile-carrier IP do not share, and exhaust, one
+     * allowance. Callers without a session are counted per IP and can only reach the landing
+     * page's few cached requests.
+     */
+    private static final int MAX_REQUESTS_PER_USER_PER_WINDOW = 300;
+
     private boolean rateLimited(HttpServletRequest req) {
+        var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.isAuthenticated() && auth.getPrincipal() instanceof String userId) {
+            return !distributedRateLimitService.allow("proxy_rate_limit_user", userId, MAX_REQUESTS_PER_USER_PER_WINDOW, WINDOW_MS / 1000);
+        }
         String ip = com.tradevision.util.ClientIpResolver.resolve(req, trustForwardedFor, trustedProxyCidrs);
         return !distributedRateLimitService.allow("proxy_rate_limit", ip, MAX_REQUESTS_PER_WINDOW, WINDOW_MS / 1000);
     }
@@ -83,9 +96,9 @@ public class ProxyController {
     // by a TTL index on that collection, which expires a stale IP's rate-limit document
     // automatically rather than needing an application-level periodic sweep.
 
-    // Only /fng-api/** (the landing page's Fear & Greed widget) is called before login; every
-    // other endpoint here is only called from authenticated-area frontend services (currency,
-    // live-data, backtest, option-chain, order-flow), so those five require authentication.
+    // Before sign-in the landing page calls /fng-api/** and a fixed handful of Yahoo and
+    // Frankfurter requests (PUBLIC_YAHOO, PUBLIC_FOREX); those are allow-listed and cached. Every
+    // other request here comes from signed-in screens and requires a session.
     private ResponseEntity<String> unauthorized() {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("{\"error\":\"Authentication required.\"}");
     }
@@ -113,21 +126,27 @@ public class ProxyController {
     // ── Yahoo Finance ─────────────────────────────────────────
     @GetMapping("/yf-api/**")
     public ResponseEntity<String> yahooFinance(@org.springframework.security.core.annotation.AuthenticationPrincipal String userId, HttpServletRequest req) {
-        if (userId == null) return unauthorized();
         if (rateLimited(req)) return rateLimitResponse();
         String path = req.getRequestURI().replace("/yf-api", "");
         String qs   = req.getQueryString() != null ? "?" + req.getQueryString() : "";
-        return forward("https://query1.finance.yahoo.com" + path + qs, req, null);
+        String url = "https://query1.finance.yahoo.com" + path + qs;
+        if (userId == null) {
+            return PUBLIC_YAHOO.contains(path + qs) ? cachedForward(url, req) : unauthorized();
+        }
+        return forward(url, req, null);
     }
 
     // ── Forex / ECB ───────────────────────────────────────────
     @GetMapping("/forex-api/**")
     public ResponseEntity<String> forexApi(@org.springframework.security.core.annotation.AuthenticationPrincipal String userId, HttpServletRequest req) {
-        if (userId == null) return unauthorized();
         if (rateLimited(req)) return rateLimitResponse();
         String path = req.getRequestURI().replace("/forex-api", "/v1");
         String qs   = req.getQueryString() != null ? "?" + req.getQueryString() : "";
-        return forward("https://api.frankfurter.app" + path + qs, req, null);
+        String url = "https://api.frankfurter.app" + path + qs;
+        if (userId == null) {
+            return PUBLIC_FOREX.contains(path + qs) ? cachedForward(url, req) : unauthorized();
+        }
+        return forward(url, req, null);
     }
 
     // ── Fear & Greed Index ────────────────────────────────────
@@ -161,6 +180,23 @@ public class ProxyController {
         }
         String url = "https://api.alternative.me" + path + qs;
 
+        return cachedForward(url, req);
+    }
+
+    /**
+     * The landing page, shown before sign-in, also reads NIFTY, SENSEX and gold from Yahoo and
+     * USD/INR from Frankfurter. A caller without a session may make exactly these requests
+     * (raw path and query, as the browser sends them) and gets the shared 60-second cached copy;
+     * anything else on those proxies needs a signed-in user.
+     */
+    static final java.util.Set<String> PUBLIC_YAHOO = java.util.Set.of(
+        "/v8/finance/chart/%5ENSEI?range=1d&interval=1d",
+        "/v8/finance/chart/%5EBSESN?range=1d&interval=1d",
+        "/v8/finance/chart/GC%3DF?range=1d&interval=1d");
+    static final java.util.Set<String> PUBLIC_FOREX = java.util.Set.of("/v1/latest?from=USD&to=INR");
+
+    /** Serves a fixed, allow-listed public request from a short server-side cache. */
+    private ResponseEntity<String> cachedForward(String url, HttpServletRequest req) {
         long now = System.currentTimeMillis();
         FngCacheEntry cached = fngCache.get(url);
         if (cached != null && cached.isFresh(now)) {

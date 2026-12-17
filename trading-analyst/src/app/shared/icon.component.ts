@@ -1,4 +1,5 @@
-import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
+import { Component, Input, ChangeDetectionStrategy, ViewEncapsulation, inject } from '@angular/core';
+import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 
 
 @Component({
@@ -6,7 +7,10 @@ import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
     imports: [],
     template: `<span class="tv-icon" [style.width.px]="size" [style.height.px]="size" [innerHTML]="svg"></span>`,
     changeDetection: ChangeDetectionStrategy.Eager,
-    styles: [`.tv-icon{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;} svg{width:100%;height:100%;}`]
+    // Not encapsulated: the SVG arrives through innerHTML, which Angular's scoped styles never
+    // reach. The rules are scoped by the tv-icon class instead.
+    encapsulation: ViewEncapsulation.None,
+    styles: [`.tv-icon{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;} .tv-icon > svg{width:100%;height:100%;}`]
 })
 export class IconComponent {
   @Input() name = '';
@@ -54,5 +58,21 @@ export class IconComponent {
     'save':          `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 01-2-2V5a2 2 0 012-2h11l5 5v11a2 2 0 01-2 2z"/><polyline points="17,21 17,13 7,13 7,21"/><polyline points="7,3 7,8 15,8"/></svg>`,
   };
 
-  get svg(): string { return this.ICONS[this.name] || `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`; }
+  private readonly sanitizer = inject(DomSanitizer);
+  private static readonly trusted = new Map<string, SafeHtml>();
+
+  /**
+   * Angular's HTML sanitizer removes <svg> elements, so binding these strings as they are left
+   * every icon empty. They are fixed markup written in this file (the name input only picks
+   * one), never user data, so they are marked trusted once each and reused.
+   */
+  get svg(): SafeHtml {
+    const key = this.ICONS[this.name] ? this.name : '';
+    let html = IconComponent.trusted.get(key);
+    if (!html) {
+      html = this.sanitizer.bypassSecurityTrustHtml(this.ICONS[key] || `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>`);
+      IconComponent.trusted.set(key, html);
+    }
+    return html;
+  }
 }

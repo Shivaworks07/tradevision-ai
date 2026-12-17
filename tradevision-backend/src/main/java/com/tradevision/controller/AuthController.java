@@ -233,8 +233,14 @@ public class AuthController {
     }
 
     // ── Profile ───────────────────────────────────────────────
+    // /api/auth/** is public, so these two must turn away a request with no session themselves.
+    private static ResponseEntity<?> notSignedIn() {
+        return ResponseEntity.status(401).body(ApiResponse.error("Not signed in."));
+    }
+
     @GetMapping("/profile")
     public ResponseEntity<?> profile(@AuthenticationPrincipal String userId) {
+        if (userId == null) return notSignedIn();
         return ResponseEntity.ok(authService.getProfile(userId));
     }
 
@@ -242,6 +248,7 @@ public class AuthController {
     public ResponseEntity<?> updateProfile(
         @AuthenticationPrincipal String userId,
         @RequestBody UserDto req) {
+        if (userId == null) return notSignedIn();
         return ResponseEntity.ok(authService.updateProfile(userId, req));
     }
 

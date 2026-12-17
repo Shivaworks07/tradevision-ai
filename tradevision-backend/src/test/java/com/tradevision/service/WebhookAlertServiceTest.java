@@ -126,4 +126,15 @@ class WebhookAlertServiceTest {
             server.stop(0);
         }
     }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("Internal ranges the JDK checks miss are refused: IPv6 unique-local, carrier-grade NAT, 0/8")
+    void otherInternalRanges_refused() throws Exception {
+        org.assertj.core.api.Assertions.assertThat(new WebhookAlertService().isDestinationSafe("https://[fd00:ec2::254]/hook")).isFalse();
+        org.assertj.core.api.Assertions.assertThat(new WebhookAlertService().isDestinationSafe("https://100.100.100.200/hook")).isFalse();
+        org.assertj.core.api.Assertions.assertThat(new WebhookAlertService().isDestinationSafe("https://0.1.2.3/hook")).isFalse();
+        org.assertj.core.api.Assertions.assertThat(WebhookAlertService.isOtherInternalRange(java.net.InetAddress.getByName("100.63.255.255"))).isFalse();
+        org.assertj.core.api.Assertions.assertThat(WebhookAlertService.isOtherInternalRange(java.net.InetAddress.getByName("2606:4700::1111"))).isFalse();
+        org.assertj.core.api.Assertions.assertThat(WebhookAlertService.isOtherInternalRange(java.net.InetAddress.getByName("8.8.8.8"))).isFalse();
+    }
 }

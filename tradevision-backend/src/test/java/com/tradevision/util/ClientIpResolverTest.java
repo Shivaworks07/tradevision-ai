@@ -133,4 +133,25 @@ class ClientIpResolverTest {
 
         assertThat(ip).isEqualTo("203.0.113.10");
     }
+
+    @Test
+    @DisplayName("A host name in X-Forwarded-For is never resolved, so it cannot pose as a trusted proxy")
+    void hostNameHop_neverResolvedOrTrusted() {
+        // "localhost" would resolve to 127.0.0.1, inside the trusted range, if it were looked up.
+        HttpServletRequest req = requestFrom("127.0.0.1", "1.2.3.4, localhost");
+
+        assertThat(ClientIpResolver.resolve(req, true, "127.0.0.0/8")).isEqualTo("localhost");
+    }
+
+    @Test
+    @DisplayName("parseLiteral accepts IPv4 and IPv6 literals and refuses names")
+    void parseLiteral_literalsOnly() throws Exception {
+        assertThat(ClientIpResolver.parseLiteral("10.1.2.3").getHostAddress()).isEqualTo("10.1.2.3");
+        assertThat(ClientIpResolver.parseLiteral("::1").isLoopbackAddress()).isTrue();
+        assertThat(ClientIpResolver.parseLiteral("[2001:db8::1]").getAddress()).hasSize(16);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> ClientIpResolver.parseLiteral("example.com"))
+            .isInstanceOf(java.net.UnknownHostException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> ClientIpResolver.parseLiteral("999.1.1.1"))
+            .isInstanceOf(java.net.UnknownHostException.class);
+    }
 }

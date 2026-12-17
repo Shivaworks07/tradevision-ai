@@ -131,6 +131,35 @@ class RiskEngineServiceTest {
     }
 
     @Test
+    @DisplayName("check: a stale snapshot never erases a loss another thread already recorded for today")
+    void check_staleSnapshot_keepsTodaysRecordedLoss() {
+        RiskProfile p = profile();
+        p.setId("rp1");
+        p.setDailyLossLimitQuote(BigDecimal.valueOf(100));
+        p.setDailyTrackedDate(LocalDate.now().minusDays(1)); // this copy was read before midnight
+        p.setDailyRealizedLossQuote(BigDecimal.ZERO);
+
+        // Meanwhile the stored row was already moved to today with a 150 loss, so the
+        // conditional reset matches nothing.
+        when(mongoTemplate.updateFirst(any(Query.class), any(Update.class), eq(RiskProfile.class)))
+            .thenReturn(com.mongodb.client.result.UpdateResult.acknowledged(0, 0L, null));
+        RiskProfile stored = profile();
+        stored.setId("rp1");
+        stored.setDailyTrackedDate(LocalDate.now());
+        stored.setDailyRealizedLossQuote(BigDecimal.valueOf(150));
+        when(mongoTemplate.findById("rp1", RiskProfile.class)).thenReturn(stored);
+
+        var result = riskEngine.check(p, "BTCUSDT", BigDecimal.valueOf(10));
+
+        assertThat(result.allowed()).isFalse();
+        assertThat(result.reason()).contains("Daily loss limit");
+        assertThat(p.getDailyRealizedLossQuote()).isEqualByComparingTo("150");
+        ArgumentCaptor<Query> queryCaptor = ArgumentCaptor.forClass(Query.class);
+        verify(mongoTemplate, org.mockito.Mockito.atLeastOnce()).updateFirst(queryCaptor.capture(), any(Update.class), eq(RiskProfile.class));
+        assertThat(queryCaptor.getAllValues().get(0).getQueryObject()).containsKey("dailyTrackedDate");
+    }
+
+    @Test
     @DisplayName("check: dailyTrackedDate already today — no reset, no database write at all")
     void check_alreadyToday_noResetWrite() {
         RiskProfile p = profile(); // profile() already defaults dailyTrackedDate to today

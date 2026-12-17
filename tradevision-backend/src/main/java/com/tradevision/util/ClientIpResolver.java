@@ -75,10 +75,29 @@ public final class ClientIpResolver {
         return false;
     }
 
+    private static final java.util.regex.Pattern IPV4_LITERAL =
+        java.util.regex.Pattern.compile("^(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)(\\.(25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)){3}$");
+    private static final java.util.regex.Pattern IPV6_LITERAL = java.util.regex.Pattern.compile("^[0-9A-Fa-f:.]+$");
+
+    /**
+     * Parses an IP address literal without ever resolving a name. X-Forwarded-For values come
+     * from the client, and InetAddress.getByName on a host name performs a DNS lookup: a forged
+     * header could then make this server resolve attacker-chosen names on every request, and a
+     * name that resolves into a trusted range would be taken for a trusted proxy.
+     */
+    static InetAddress parseLiteral(String value) throws UnknownHostException {
+        String v = value == null ? "" : value.trim();
+        if (v.startsWith("[") && v.endsWith("]")) v = v.substring(1, v.length() - 1);
+        boolean ipv4 = IPV4_LITERAL.matcher(v).matches();
+        boolean ipv6 = v.indexOf(':') >= 0 && IPV6_LITERAL.matcher(v).matches();
+        if (!ipv4 && !ipv6) throw new UnknownHostException("Not an IP address literal: " + v);
+        return InetAddress.getByName(v); // a literal: parsed, never looked up
+    }
+
     private static boolean matchesCidr(String cidr, String remoteAddr) throws UnknownHostException {
         String[] parts = cidr.split("/", 2);
-        InetAddress network = InetAddress.getByName(parts[0]);
-        InetAddress candidate = InetAddress.getByName(remoteAddr);
+        InetAddress network = parseLiteral(parts[0]);
+        InetAddress candidate = parseLiteral(remoteAddr);
         byte[] networkBytes = network.getAddress();
         byte[] candidateBytes = candidate.getAddress();
         if (networkBytes.length != candidateBytes.length) return false; // one IPv4, one IPv6 -- never a match

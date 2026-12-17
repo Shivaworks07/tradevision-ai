@@ -320,6 +320,8 @@ jobs:
           done
           tail -50 backend.log
           exit 1
+      - name: Every dashboard panel returns data through Grafana
+        run: python3 check_dashboard.py
       - name: Stopping the backend sends an alert to the webhook
         working-directory: .
         run: |

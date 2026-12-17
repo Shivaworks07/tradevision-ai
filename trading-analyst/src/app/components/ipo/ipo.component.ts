@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, inject } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
@@ -20,6 +20,7 @@ interface IpoAnalysis {
     selector: 'app-ipo',
     imports: [CommonModule, FormsModule, IpoCountPipe, SkeletonCardComponent, EmptyStateComponent],
     templateUrl: './ipo.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./ipo.component.scss']
 })
 export class IpoComponent implements OnInit, OnDestroy {

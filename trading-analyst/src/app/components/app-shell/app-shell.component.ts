@@ -1,4 +1,4 @@
-import { Component, inject, OnInit } from '@angular/core';
+import { Component, inject, OnInit, ChangeDetectionStrategy } from '@angular/core';
 
 import { RouterModule, Router, NavigationEnd } from '@angular/router';
 import { filter } from 'rxjs/operators';
@@ -12,6 +12,7 @@ import { NotificationService, NotificationPrefs } from '../../services/notificat
     selector: 'app-shell',
     imports: [RouterModule, IconComponent, FeedbackComponent],
     templateUrl: './app-shell.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./app-shell.component.scss']
 })
 export class AppShellComponent implements OnInit {

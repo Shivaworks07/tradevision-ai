@@ -1,5 +1,5 @@
 import { environment } from '../../../environments/environment';
-import { Component, OnInit, OnDestroy, ViewChild, ElementRef, AfterViewInit, ChangeDetectorRef, inject, effect } from '@angular/core';
+import { Component, OnInit, OnDestroy, ViewChild, ElementRef, AfterViewInit, ChangeDetectorRef, inject, effect, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -28,6 +28,7 @@ interface CoinResult { id:string; symbol:string; name:string; thumb?:string; mar
     selector: 'app-crypto-terminal',
     imports: [CommonModule, FormsModule, RouterLink, FeaturedTradesComponent, AnalysisModalComponent, CallHistoryComponent, FearGreedComponent],
     templateUrl: './crypto-terminal.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./crypto-terminal.component.scss']
 })
 export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit {

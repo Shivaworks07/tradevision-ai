@@ -1,4 +1,4 @@
-import { Component, Input, Output, EventEmitter, inject, OnDestroy } from '@angular/core';
+import { Component, Input, Output, EventEmitter, inject, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../services/auth.service';
@@ -10,6 +10,7 @@ import { environment } from '../../../environments/environment';
     selector: 'app-auth-modal',
     imports: [FormsModule],
     templateUrl: './auth-modal.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./auth-modal.component.scss']
 })
 export class AuthModalComponent implements OnDestroy {

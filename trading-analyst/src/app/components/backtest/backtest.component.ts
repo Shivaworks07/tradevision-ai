@@ -1,4 +1,4 @@
-import { Component, inject, OnDestroy } from '@angular/core';
+import { Component, inject, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
 import { BacktestService, BacktestConfig, BacktestResult, BacktestTrade } from '../../services/backtest.service';
@@ -7,6 +7,7 @@ import { BacktestService, BacktestConfig, BacktestResult, BacktestTrade } from '
     selector: 'app-backtest',
     imports: [FormsModule],
     templateUrl: './backtest.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./backtest.component.scss']
 })
 export class BacktestComponent implements OnDestroy {

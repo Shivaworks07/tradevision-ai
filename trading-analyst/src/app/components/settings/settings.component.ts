@@ -1,4 +1,4 @@
-import { Component, inject, effect } from '@angular/core';
+import { Component, inject, effect, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { NotificationService, NotificationPrefs } from '../../services/notification.service';
@@ -8,6 +8,7 @@ import { AuthService } from '../../services/auth.service';
     selector: 'app-settings',
     imports: [CommonModule, FormsModule],
     templateUrl: './settings.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./settings.component.scss']
 })
 export class SettingsComponent {

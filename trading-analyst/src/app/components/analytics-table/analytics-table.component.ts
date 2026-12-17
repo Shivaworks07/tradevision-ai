@@ -1,4 +1,4 @@
-import { Component, Input } from '@angular/core';
+import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
 
 
 @Component({
@@ -26,6 +26,7 @@ import { Component, Input } from '@angular/core';
       }
     </div>
     `,
+    changeDetection: ChangeDetectionStrategy.Eager,
     styles: [`
     .at-wrap { border:1px solid #1E2D4A; border-radius:10px; overflow:hidden; }
     .at-header { display:grid; grid-template-columns:1.5fr 70px 70px 110px 70px 120px; gap:8px; padding:8px 14px; background:#080C18; font-size:9px; color:#4A5568; text-transform:uppercase; letter-spacing:0.5px; }

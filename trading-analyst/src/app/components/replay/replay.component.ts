@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, ViewChild, ElementRef, AfterViewInit, inject, HostListener } from '@angular/core';
+import { Component, OnInit, OnDestroy, ViewChild, ElementRef, AfterViewInit, inject, HostListener, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { createChart, IChartApi, ISeriesApi, CandlestickSeries, LineSeries, ColorType, Time } from 'lightweight-charts';
@@ -23,6 +23,7 @@ interface ReplayCall {
     selector: 'app-replay',
     imports: [CommonModule, FormsModule],
     templateUrl: './replay.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./replay.component.scss']
 })
 export class ReplayComponent implements OnInit, OnDestroy, AfterViewInit {

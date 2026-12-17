@@ -11,7 +11,7 @@
 # (run from the repo root — see SETUP.md).
 
 # ── Stage 0: Frontend build ──────────────────────────────────
-FROM node:20-alpine AS frontend-build
+FROM node:22-alpine@sha256:83d923b3c7447fd998cbada9d918d67f64efc7375a104f4ce681f0e8cd496400 AS frontend-build
 WORKDIR /frontend
 COPY trading-analyst/package.json trading-analyst/package-lock.json ./
 RUN npm ci
@@ -19,7 +19,7 @@ COPY trading-analyst/ ./
 RUN npx ng build --configuration production
 
 # ── Stage 1: Backend build ────────────────────────────────────
-FROM maven:3.9.9-eclipse-temurin-21 AS build
+FROM maven:3.9.9-eclipse-temurin-21@sha256:3a4ab3276a087bf276f79cae96b1af04f53731bec53fb2e651aca79e4b10211e AS build
 
 WORKDIR /app
 
@@ -59,7 +59,7 @@ COPY --from=frontend-build /frontend/dist/trading-analyst/browser/ ./src/main/re
 RUN mvn clean verify -q -Dtest='!*IntegrationTest' -DfailIfNoTests=false
 
 # ── Stage 2: Runtime ──────────────────────────────────────────
-FROM eclipse-temurin:21-jre-alpine
+FROM eclipse-temurin:21-jre-alpine@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70
 
 WORKDIR /app
 

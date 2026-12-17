@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, inject } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject, ChangeDetectionStrategy } from '@angular/core';
 
 import { HttpClient } from '@angular/common/http';
 import { Subscription } from 'rxjs';
@@ -16,6 +16,7 @@ interface NewsItem {
     selector: 'app-newsroom',
     imports: [],
     templateUrl: './newsroom.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./newsroom.component.scss']
 })
 export class NewsroomComponent implements OnInit, OnDestroy {

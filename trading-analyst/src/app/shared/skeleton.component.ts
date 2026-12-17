@@ -1,4 +1,4 @@
-import { Component, Input } from '@angular/core';
+import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
 
 
 @Component({
@@ -7,6 +7,7 @@ import { Component, Input } from '@angular/core';
     template: `
     <div class="sk-wrap" [class]="type + '-sk'" [style.width]="width" [style.height]="height" [style.border-radius]="radius"></div>
   `,
+    changeDetection: ChangeDetectionStrategy.Eager,
     styles: [`
     .sk-wrap {
       background: linear-gradient(90deg, #141B2D 25%, #1E2D4A 50%, #141B2D 75%);
@@ -39,6 +40,7 @@ export class SkeletonComponent {
       <tv-skeleton width="100%" height="36px" radius="8px" style="margin-top:14px"></tv-skeleton>
     </div>
   `,
+    changeDetection: ChangeDetectionStrategy.Eager,
     styles: [`
     .sk-card { background:#0F1525; border:1px solid #1E2D4A; border-radius:12px; padding:16px; }
     .sk-card-top { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
@@ -65,6 +67,7 @@ export class SkeletonCardComponent {}
       </div>
     </div>
     `,
+    changeDetection: ChangeDetectionStrategy.Eager,
     styles: [`
     .sk-chart-wrap { background:#0F1525; border:1px solid #1E2D4A; border-radius:12px; overflow:hidden; }
     .sk-chart-header { display:flex; justify-content:space-between; padding:12px 16px; border-bottom:1px solid #1A2340; }

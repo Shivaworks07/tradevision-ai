@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy, inject } from '@angular/core';
+import { Component, OnInit, OnDestroy, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
@@ -14,6 +14,7 @@ import { AuthService } from '../../services/auth.service';
     selector: 'app-forex',
     imports: [CommonModule, FormsModule, AnalysisModalComponent, CallHistoryComponent],
     templateUrl: './forex.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./forex.component.scss']
 })
 export class ForexComponent implements OnInit, OnDestroy {

@@ -1,4 +1,4 @@
-import { Component, computed, inject, OnInit, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
@@ -14,6 +14,7 @@ import { BrokerService, BrokerCredentialResponse, AssetBalance, RiskProfile, Exe
     selector: 'app-broker-settings',
     imports: [CommonModule, FormsModule, RouterLink],
     templateUrl: './broker-settings.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./broker-settings.component.scss']
 })
 export class BrokerSettingsComponent implements OnInit {

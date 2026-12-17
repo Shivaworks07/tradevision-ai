@@ -1,4 +1,4 @@
-import { Component, OnInit, inject } from '@angular/core';
+import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { OptionChainService, OptionChainData } from '../../services/option-chain.service';
@@ -7,6 +7,7 @@ import { OptionChainService, OptionChainData } from '../../services/option-chain
     selector: 'app-option-chain',
     imports: [CommonModule, FormsModule],
     templateUrl: './option-chain.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./option-chain.component.scss']
 })
 export class OptionChainComponent implements OnInit {

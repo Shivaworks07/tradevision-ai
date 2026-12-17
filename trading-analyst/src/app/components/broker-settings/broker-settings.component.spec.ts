@@ -3,7 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { RouterTestingModule } from '@angular/router/testing';
 import { environment } from '../../../environments/environment';
 import { BrokerSettingsComponent } from './broker-settings.component';
-import { provideHttpClient, withInterceptorsFromDi } from '@angular/common/http';
+import { provideHttpClient, withInterceptorsFromDi, withXhr } from '@angular/common/http';
 
 /**
  * Covers saveRiskProfile()'s round-trip of maxSymbolExposureQuote/correlationGroups/
@@ -26,7 +26,7 @@ describe('BrokerSettingsComponent', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
     imports: [BrokerSettingsComponent, RouterTestingModule],
-    providers: [provideHttpClient(withInterceptorsFromDi()), provideHttpClientTesting()]
+    providers: [provideHttpClient(withXhr(), withInterceptorsFromDi()), provideHttpClientTesting()]
 }).compileComponents();
     fixture = TestBed.createComponent(BrokerSettingsComponent);
     component = fixture.componentInstance;

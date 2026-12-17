@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
@@ -9,6 +9,7 @@ import { environment } from '../../../environments/environment';
     selector: 'app-feedback',
     imports: [FormsModule],
     templateUrl: './feedback.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./feedback.component.scss']
 })
 export class FeedbackComponent {

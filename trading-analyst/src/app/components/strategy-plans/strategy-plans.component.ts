@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
 import { BrokerService, BrokerCredentialResponse, RiskProfile } from '../../services/broker.service';
@@ -19,6 +19,7 @@ import { StrategyPlanService, StrategyPlan, StrategyPlanRequest, TradeDirection,
     selector: 'app-strategy-plans',
     imports: [FormsModule],
     templateUrl: './strategy-plans.component.html',
+    changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./strategy-plans.component.scss']
 })
 export class StrategyPlansComponent implements OnInit {

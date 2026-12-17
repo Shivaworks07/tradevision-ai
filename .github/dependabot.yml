@@ -50,3 +50,9 @@ updates:
     directory: "/tradevision-backend"
     schedule:
       interval: "weekly"
+
+  # Keeps the image digest pins fresh.
+  - package-ecosystem: "docker-compose"
+    directory: "/monitoring"
+    schedule:
+      interval: "weekly"

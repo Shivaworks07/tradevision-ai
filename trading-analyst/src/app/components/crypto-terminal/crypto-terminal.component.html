@@ -123,7 +123,7 @@
       <div class="sig-dir" [class]="tradeCall.direction.toLowerCase()">
         {{tradeCall.direction==='LONG'?'📈 LONG':tradeCall.direction==='SHORT'?'📉 SHORT':'⏸ WAIT'}}
       </div>
-      <div class="sig-mode" [title]="TF_INFO[selectedInterval]?.desc">
+      <div class="sig-mode" [title]="$safeNavigationMigration(TF_INFO[selectedInterval]?.desc)">
         {{TF_INFO[selectedInterval]?.type || selectedInterval}} · {{selectedInterval}}
       </div>
       <div class="sig-sig" [class]="tradeCall.signal.includes('BUY')?'buy':tradeCall.signal.includes('SELL')?'sell':'neutral'">{{tradeCall.signal}}</div>

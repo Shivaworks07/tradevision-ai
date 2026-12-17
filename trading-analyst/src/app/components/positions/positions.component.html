@@ -9,7 +9,7 @@
     <h2>Positions</h2>
     <p>Every position this bot currently holds or has held for the selected credential — you should never have to check Binance directly to answer "does my bot own something right now?"</p>
     @if (criticalIncidentCount > 0) {
-      <p class="incident-badge">🔴 {{ criticalIncidentCount }} CRITICAL — check the audit log for details</p>
+      <p class="incident-badge">🔴 {{ criticalIncidentCount }} CRITICAL — see the incidents below</p>
     }
   </div>
 
@@ -46,6 +46,19 @@
             Reconcile now re-syncs every position on this credential against what Binance actually reports — the same check that already runs automatically every 60 seconds, just on demand.
           </div>
         }
+      </div>
+    }
+
+    @for (i of incidents; track i.id) {
+      <div class="bs-section incident-card">
+        <div class="pf-value">{{ i.severity === 'CRITICAL' ? '🔴' : '🟡' }} {{ i.type }} {{ i.symbol || '' }} · {{ i.createdAt | date:'medium' }}</div>
+        <div class="ss-desc">{{ i.message }}</div>
+        <div class="bs-form-row">
+          <input type="text" maxlength="500" placeholder="What did you check or fix?" [(ngModel)]="incidentNotes[i.id]">
+          <button class="btn-ghost-sm" [disabled]="actionInFlight[i.id]" (click)="resolveIncident(i)">
+            {{ actionInFlight[i.id] ? 'Saving…' : 'Mark resolved' }}
+          </button>
+        </div>
       </div>
     }
 

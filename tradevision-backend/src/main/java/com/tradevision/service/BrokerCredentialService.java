@@ -344,11 +344,10 @@ public class BrokerCredentialService {
         // responsible for it. The user must close or fully resolve every such position first;
         // only a genuinely finished credential (nothing left to manage) can be deactivated.
         var activePositions = positionRepo.findByCredentialIdAndStatusIn(credentialId,
-            java.util.Set.of("OPEN", "FLATTENING", "NAKED_FLATTENED", "CLOSED_UNVERIFIED_PNL"));
+            java.util.Set.of("OPEN", "FLATTENING"));
         if (!activePositions.isEmpty()) {
             throw new IllegalStateException("Cannot delete this credential: " + activePositions.size() + " position(s) still need "
-                + "this application's own management (open, being flattened, left naked after a failed flatten, or with an unverified "
-                + "closing P&L). Close or fully resolve every such position first.");
+                + "this application's own management (open or being flattened). Close every such position first.");
         }
         // A non-terminal order can genuinely exist with no Position yet at all -- still
         // pending/acknowledged on the exchange, before any fill has happened -- meaning the
@@ -665,11 +664,11 @@ public class BrokerCredentialService {
     /** Refuses rotation while this credential still has real, unresolved exchange-side state riding on the old key. */
     private void refuseIfCredentialHasOpenWork(BrokerCredential credential) {
         var activePositions = positionRepo.findByCredentialIdAndStatusIn(credential.getId(),
-            java.util.Set.of("OPEN", "FLATTENING", "NAKED_FLATTENED", "CLOSED_UNVERIFIED_PNL"));
+            java.util.Set.of("OPEN", "FLATTENING"));
         if (!activePositions.isEmpty()) {
             throw new IllegalStateException("Cannot rotate this credential's API key: " + activePositions.size() + " position(s) "
-                + "still need this application's own management (open, being flattened, left naked after a failed flatten, or with "
-                + "an unverified closing P&L). Close or fully resolve every such position first -- rotating now risks the new key "
+                + "still need this application's own management (open or being flattened). "
+                + "Close every such position first -- rotating now risks the new key "
                 + "pointing at a different account than these positions actually live on.");
         }
         var pendingOrders = orderRepo.findByCredentialIdAndStatusIn(credential.getId(), List.of(

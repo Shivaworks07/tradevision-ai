@@ -92,6 +92,21 @@
       </div>
     }
 
+    <!-- Alerts and emergency: available with or without a connected key -->
+    <div class="bs-section">
+      <div class="ss-title">Alert webhook</div>
+      <div class="ss-desc">Critical trading alerts are also posted to this HTTPS address. Leave it empty and save to turn it off.</div>
+      <div class="bs-form-row">
+        <input type="url" placeholder="https://…" [(ngModel)]="alertWebhookUrl" />
+        <button class="btn-primary" (click)="saveAlertWebhook()">Save webhook</button>
+      </div>
+    </div>
+    <div class="bs-section danger">
+      <div class="ss-title">Emergency: revoke everything</div>
+      <div class="ss-desc">Use this if you think your account or key is compromised. Also delete the key on Binance.</div>
+      <button class="btn-danger" (click)="revokeAll()">Revoke all and sign out</button>
+    </div>
+
     @if (selected(); as sel) {
       <!-- Balance -->
       <div class="bs-section">
@@ -251,6 +266,31 @@
                 <button class="btn-ghost-sm" (click)="revokeLiveAutoTrade()">Revoke</button>
               }
             </div>
+          }
+        </div>
+      }
+      <!-- Change key -->
+      <div class="bs-section">
+        <div class="ss-title">Change API key</div>
+        <div class="ss-desc">Replace this connection's key with a new one from the same Binance account. History is kept. Not possible while a position or order is still open.</div>
+        <div class="bs-form-row">
+          <input type="text" placeholder="New API Key" [(ngModel)]="rotateApiKeyValue" />
+          <input type="password" placeholder="New API Secret" [(ngModel)]="rotateApiSecret" />
+          <button class="btn-primary" (click)="changeKey()">Change key</button>
+        </div>
+      </div>
+      <!-- Live canary -->
+      @if (sel.mode === 'LIVE') {
+        <div class="bs-section danger">
+          <div class="ss-title">Canary test (one small real order)</div>
+          <div class="ss-desc">Proves this key can buy, protect and record a position before you turn auto-trading on.</div>
+          <div class="bs-form-row">
+            <input type="text" placeholder="Symbol e.g. BTCUSDT" [(ngModel)]="canarySymbol" />
+            <button class="btn-danger" (click)="runCanary()">Run canary test</button>
+            <button class="btn-ghost-sm" (click)="loadCanary(sel.id)">Refresh result</button>
+          </div>
+          @if (canary(); as ca) {
+            <div class="ss-desc">Last test: {{ ca.symbol }} — {{ ca.status }} {{ ca.failureReason || '' }}</div>
           }
         </div>
       }

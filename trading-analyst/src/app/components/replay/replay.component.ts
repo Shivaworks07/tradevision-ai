@@ -324,22 +324,19 @@ export class ReplayComponent implements OnInit, OnDestroy, AfterViewInit {
     } catch {}
   }
 
-  // Check if candles from entryIdx to currentIdx have resolved the call
-  // Targets checked BEFORE SL — if both in same candle, trade was profitable
+  // Check if candles from entryIdx to currentIdx have resolved the call.
+  // A candle does not show which level traded first, so the stop is assumed (as the server does).
+  // The bot sells the whole position at target 1, so no higher target is ever credited.
   private checkResolved(call: TradeCall, entryIdx: number, currentIdx: number): ResultType | null {
     const isLong = call.direction === 'LONG';
     for (let j = entryIdx; j < Math.min(currentIdx, this.allCandles.length); j++) {
       const bar = this.allCandles[j];
       if (isLong) {
-        if (bar.high >= call.target3)  return 'HIT_T3';  // best outcome first
-        if (bar.high >= call.target2)  return 'HIT_T2';
+        if (bar.low  <= call.stopLoss) return 'HIT_SL';
         if (bar.high >= call.target1)  return 'HIT_T1';
-        if (bar.low  <= call.stopLoss) return 'HIT_SL';  // loss only if no target hit
       } else {
-        if (bar.low  <= call.target3)  return 'HIT_T3';
-        if (bar.low  <= call.target2)  return 'HIT_T2';
-        if (bar.low  <= call.target1)  return 'HIT_T1';
         if (bar.high >= call.stopLoss) return 'HIT_SL';
+        if (bar.low  <= call.target1)  return 'HIT_T1';
       }
     }
     // Expire after 50 candles with no resolution

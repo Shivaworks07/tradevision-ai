@@ -34,6 +34,7 @@ class IncidentServiceTest {
     @Mock UserRepository userRepo;
     @Mock EmailService emailService;
     @Mock WebhookAlertService webhookAlertService;
+    @Mock com.tradevision.repository.BrokerCredentialRepository brokerCredentialRepo;
 
     @InjectMocks IncidentService service;
 
@@ -177,5 +178,18 @@ class IncidentServiceTest {
         // try block that looks up the user) already succeeded regardless of this failure.
 
         verify(incidentRepo, times(2)).save(any());
+    }
+
+    @Test
+    @DisplayName("an incident raised with only a credential still reaches that credential's owner")
+    void incidentWithoutUser_isSentToCredentialOwner() {
+        var credential = new com.tradevision.model.BrokerCredential();
+        credential.setUserId("user1");
+        when(brokerCredentialRepo.findById("cred1")).thenReturn(java.util.Optional.of(credential));
+        when(userRepo.findById("user1")).thenReturn(java.util.Optional.of(userWithEmailAndWebhook()));
+
+        service.raiseCritical(null, "cred1", null, null, null, "SLOT_RESERVATION_DRIFT", "drift");
+
+        verify(emailService).sendAlert(org.mockito.ArgumentMatchers.eq("trader@example.com"), any(), any());
     }
 }

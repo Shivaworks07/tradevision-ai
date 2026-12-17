@@ -342,7 +342,7 @@ public class RiskEngineService {
         // on this same profile between when it was loaded and now.
         mongoTemplate.updateFirst(
             new Query(where("id").is(profile.getId())),
-            new Update().set("tradingHalted", true).set("haltReason", profile.getHaltReason()).set("updatedAt", profile.getUpdatedAt()),
+            new Update().set("tradingHalted", true).inc("safetyStateVersion", 1).set("haltReason", profile.getHaltReason()).set("updatedAt", profile.getUpdatedAt()),
             RiskProfile.class);
     }
 }

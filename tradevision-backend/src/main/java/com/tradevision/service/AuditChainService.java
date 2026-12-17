@@ -33,6 +33,7 @@ public class AuditChainService {
      */
     private static final long CHECKPOINT_SAFETY_BUFFER_DAYS = 30;
     private static final long BROKER_AUDIT_LOG_TTL_DAYS = 730;
+    private static final int MAX_APPEND_ATTEMPTS = 20;
 
     private final BrokerAuditLogRepository auditRepo;
     private final AuditChainCheckpointRepository checkpointRepo;
@@ -49,7 +50,7 @@ public class AuditChainService {
                 + record.getBroker() + '|'
                 + record.getAction() + '|'
                 + record.getDetail() + '|'
-                + record.getTimestamp() + '|'
+                + toStoredPrecision(record.getTimestamp()) + '|'
                 + (previousHash != null ? previousHash : "");
             byte[] hashBytes = digest.digest(content.getBytes(StandardCharsets.UTF_8));
             var hex = new StringBuilder();
@@ -68,15 +69,34 @@ public class AuditChainService {
      * current most-recent record's own hash (if any), computes this record's hash against it,
      * and saves. See this class's own class javadoc for the honest concurrent-write limitation.
      */
-    public BrokerAuditLog appendToChain(BrokerAuditLog record) {
-        String previousHash = auditRepo.findTopByOrderByTimestampDesc().map(BrokerAuditLog::getRecordHash).orElse(null);
-        record.setPreviousHash(previousHash);
-        record.setRecordHash(computeHash(record, previousHash));
-        BrokerAuditLog saved = auditRepo.save(record);
-        // Piggybacks on every append (cheap -- one bounded query, only when the checkpoint
-        // actually needs advancing) rather than needing its own separate scheduled job.
-        checkpointRecordsNearingExpiry();
-        return saved;
+    public synchronized BrokerAuditLog appendToChain(BrokerAuditLog record) {
+        for (int attempt = 1; ; attempt++) {
+            var head = auditRepo.findTopByOrderByTimestampDesc();
+            String previousHash = head.map(BrokerAuditLog::getRecordHash).orElse(null);
+            LocalDateTime timestamp = toStoredPrecision(record.getTimestamp() != null ? record.getTimestamp() : LocalDateTime.now());
+            // Strictly after the head, so "newest" is never a tie between two records.
+            LocalDateTime headTime = head.map(BrokerAuditLog::getTimestamp).orElse(null);
+            if (headTime != null && !timestamp.isAfter(headTime)) {
+                timestamp = toStoredPrecision(headTime).plus(1, java.time.temporal.ChronoUnit.MILLIS);
+            }
+            record.setTimestamp(timestamp);
+            record.setPreviousHash(previousHash);
+            record.setRecordHash(computeHash(record, previousHash));
+            // After repeated collisions, keep the record even if it cannot be linked uniquely.
+            record.setChainKey(attempt > MAX_APPEND_ATTEMPTS ? null : previousHash == null ? "GENESIS" : previousHash);
+            try {
+                BrokerAuditLog saved = auditRepo.save(record);
+                checkpointRecordsNearingExpiry();
+                return saved;
+            } catch (org.springframework.dao.DuplicateKeyException e) {
+                record.setId(null); // another instance extended the chain first: read the new head
+            }
+        }
+    }
+
+    /** MongoDB keeps milliseconds; hashing anything finer would never match what is read back. */
+    private static LocalDateTime toStoredPrecision(LocalDateTime time) {
+        return time == null ? null : time.truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
     }
 
     /**
@@ -145,14 +165,20 @@ public class AuditChainService {
         if (checkpointAppliesToFirstRecord) {
             expectedPreviousHash = checkpoint.getRecordHash();
         }
+        boolean versionedSeen = false;
         for (int i = 0; i < orderedOldestFirst.size(); i++) {
             var record = orderedOldestFirst.get(i);
             boolean mustCheckPreviousHash = i > 0 || checkpointAppliesToFirstRecord;
             if (mustCheckPreviousHash && !java.util.Objects.equals(record.getPreviousHash(), expectedPreviousHash)) {
                 return new ChainVerificationResult(false, i, record.getId());
             }
-            String actualHash = computeHash(record, record.getPreviousHash());
-            if (!java.util.Objects.equals(actualHash, record.getRecordHash())) {
+            // Older records were hashed with a finer timestamp than the database keeps, so their
+            // content cannot be re-checked; only their links can.
+            boolean contentCheckable = record.getChainKey() != null;
+            // Once the newer format has started, a record without it has been altered.
+            if (!contentCheckable && versionedSeen) return new ChainVerificationResult(false, i, record.getId());
+            versionedSeen |= contentCheckable;
+            if (contentCheckable && !java.util.Objects.equals(computeHash(record, record.getPreviousHash()), record.getRecordHash())) {
                 return new ChainVerificationResult(false, i, record.getId());
             }
             expectedPreviousHash = record.getRecordHash();

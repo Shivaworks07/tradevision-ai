@@ -55,12 +55,17 @@ public class CallResultUpdater {
     @Scheduled(fixedDelay = 300000, scheduler = "maintenanceScheduler")
     public void updatePendingCalls() {
         if (shutdownState.isShuttingDown()) return;
-        // Oldest-first, not newest-first -- a backlog beyond 50 PENDING calls drains over
-        // successive 5-minute runs instead of permanently starving behind newer calls. See
-        // TradeCallRepository.findByOutcome_ResultOrderByCalledAtAsc's own javadoc.
-        List<TradeCallRecord> pending = callRepo.findByOutcome_ResultOrderByCalledAtAsc("PENDING", PageRequest.of(0, 50));
+        // Least recently checked first: most calls stay PENDING for days, so picking by age would
+        // look at the same 50 every run and never reach the rest.
+        List<TradeCallRecord> pending = callRepo.findByOutcome_ResultOrderByLastCheckedAtAscCalledAtAsc("PENDING", PageRequest.of(0, 50));
         for (TradeCallRecord call : pending) {
             try {
+                call.setLastCheckedAt(LocalDateTime.now());
+                mongoTemplate.updateFirst(
+                    new org.springframework.data.mongodb.core.query.Query(
+                        org.springframework.data.mongodb.core.query.Criteria.where("id").is(call.getId())),
+                    new org.springframework.data.mongodb.core.query.Update().set("lastCheckedAt", call.getLastCheckedAt()),
+                    TradeCallRecord.class);
                 // If this call was actually auto-traded, its real outcome comes from
                 // PositionMonitorService's broker reconciliation — this theoretical
                 // ticker-crossing check must never overwrite that with a guessed result. (It

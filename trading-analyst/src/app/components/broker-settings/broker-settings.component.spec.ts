@@ -38,6 +38,7 @@ describe('BrokerSettingsComponent', () => {
   it('should create', () => {
     fixture.detectChanges();
     http.expectOne(`${environment.apiUrl}/broker/list`).flush({ success: true, data: [] });
+    http.expectOne(`${environment.apiUrl}/user/profile`).flush({ success: true, data: {} });
     expect(component).toBeTruthy();
   });
 
@@ -79,6 +80,7 @@ describe('BrokerSettingsComponent', () => {
   it('connect: defaults to TESTNET when the mode selector is left untouched', () => {
     fixture.detectChanges();
     http.expectOne(`${environment.apiUrl}/broker/list`).flush({ success: true, data: [] });
+    http.expectOne(`${environment.apiUrl}/user/profile`).flush({ success: true, data: {} });
 
     component.connectApiKey = 'key1';
     component.connectApiSecret = 'secret1';
@@ -93,6 +95,7 @@ describe('BrokerSettingsComponent', () => {
   it('connect: sends mode PAPER when the user selects Paper', () => {
     fixture.detectChanges();
     http.expectOne(`${environment.apiUrl}/broker/list`).flush({ success: true, data: [] });
+    http.expectOne(`${environment.apiUrl}/user/profile`).flush({ success: true, data: {} });
 
     component.connectMode = 'PAPER';
     component.connectApiKey = 'key1';
@@ -103,5 +106,61 @@ describe('BrokerSettingsComponent', () => {
     expect(req.request.body.mode).toBe('PAPER');
     req.flush({ success: true, message: 'Connected.', data: { ...credential, mode: 'PAPER' } });
     http.match(() => true).forEach(r => r.flush({ success: true, data: [] }));
+  });
+
+  it('confirmLive: asks for a verification code and sends it with the token', () => {
+    spyOn(window, 'confirm').and.returnValue(true);
+    spyOn(window, 'prompt').and.returnValue('123456');
+    component.liveConfirmToken = 'tok';
+
+    component.confirmLive();
+    http.expectOne(`${environment.apiUrl}/broker/connect/live/request-otp`).flush({ success: true, message: 'sent' });
+
+    const req = http.expectOne(`${environment.apiUrl}/broker/connect/live/confirm`);
+    expect(req.request.body).toEqual({ confirmToken: 'tok', stepUpOtp: '123456' });
+    req.flush({ success: true, message: 'ok' });
+    http.match(() => true).forEach(r => r.flush({ success: true, data: [] }));
+  });
+
+  it('authorizeLiveAutoTrade: sends the verification code', () => {
+    spyOn(window, 'confirm').and.returnValue(true);
+    spyOn(window, 'prompt').and.returnValue('654321');
+    component.selected.set({ ...credential, mode: 'LIVE' });
+
+    component.authorizeLiveAutoTrade();
+    http.expectOne(`${environment.apiUrl}/broker/risk-profile/cred1/authorize-live-autotrade/request-otp`).flush({ success: true });
+
+    const req = http.expectOne(`${environment.apiUrl}/broker/risk-profile/cred1/authorize-live-autotrade`);
+    expect(req.request.body.stepUpOtp).toBe('654321');
+    req.flush({ success: true, message: 'ok', data: {} });
+  });
+
+  it('changeKey: a LIVE key is changed in two steps with a verification code', () => {
+    spyOn(window, 'prompt').and.returnValue('111111');
+    component.selected.set({ ...credential, mode: 'LIVE' });
+    component.rotateApiKeyValue = 'k2';
+    component.rotateApiSecret = 's2';
+
+    component.changeKey();
+    http.expectOne(`${environment.apiUrl}/broker/cred1/rotate-key/request`).flush({ success: true, data: { confirmToken: 't2' } });
+    http.expectOne(`${environment.apiUrl}/broker/cred1/rotate-key/request-otp`).flush({ success: true });
+    const req = http.expectOne(`${environment.apiUrl}/broker/cred1/rotate-key/confirm`);
+    expect(req.request.body).toEqual({ confirmToken: 't2', stepUpOtp: '111111' });
+    req.flush({ success: true, message: 'ok' });
+    http.match(() => true).forEach(r => r.flush({ success: true, data: [] }));
+  });
+
+  it('revokeAll: does nothing unless confirmed, and reloads after revoking', () => {
+    const confirmSpy = spyOn(window, 'confirm').and.returnValue(false);
+    spyOn(window, 'alert');
+    const leave = spyOn(component, 'leaveAfterRevoke');
+
+    component.revokeAll();
+    http.expectNone(`${environment.apiUrl}/broker/emergency-revoke-all`);
+
+    confirmSpy.and.returnValue(true);
+    component.revokeAll();
+    http.expectOne(`${environment.apiUrl}/broker/emergency-revoke-all`).flush({ success: true, message: 'done' });
+    expect(leave).toHaveBeenCalled();
   });
 });

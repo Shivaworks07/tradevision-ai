@@ -52,4 +52,9 @@ public class BrokerAuditLog {
     /** SHA-256 hash of this record's own content (userId+credentialId+broker+action+detail+
      *  timestamp) combined with previousHash. See this class's javadoc. */
     private String recordHash;
+    /**
+     * The previous hash this record hangs off (or GENESIS), unique, so two writers cannot both
+     * extend the same record. Null on records written before the chain was made verifiable.
+     */
+    private String chainKey;
 }

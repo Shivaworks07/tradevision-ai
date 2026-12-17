@@ -34,6 +34,15 @@ export interface PositionSummary {
   closedAt: string | null;
 }
 
+export interface TradingIncident {
+  id: string;
+  type: string;
+  severity: 'CRITICAL' | 'WARNING';
+  symbol: string | null;
+  message: string;
+  createdAt: string;
+}
+
 /**
  * Thin wrapper around /api/positions/**, following the same auth pattern as every
  * other service in this app.
@@ -63,5 +72,9 @@ export class PositionService {
   // Backs the dashboard's incident indicator.
   unresolvedIncidents(credentialId: string): Observable<any> {
     return this.http.get(`${this.API}/credential/${credentialId}/incidents`);
+  }
+
+  resolveIncident(incidentId: string, note: string): Observable<any> {
+    return this.http.post(`${this.API}/incidents/${incidentId}/resolve`, { note });
   }
 }

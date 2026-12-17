@@ -509,4 +509,20 @@ class RiskEngineServiceTest {
         assertThat(p.isTradingHalted()).isTrue();
         assertThat(p.getHaltReason()).contains("open positions");
     }
+
+    @org.junit.jupiter.api.Test
+    void automaticHalt_movesTheSafetyVersion_soAResumeInFlightCannotUndoIt() {
+        RiskProfile p = new RiskProfile();
+        p.setId("rp1");
+        p.setDailyLossLimitQuote(java.math.BigDecimal.TEN);
+        ArgumentCaptor<Update> update = ArgumentCaptor.forClass(Update.class);
+
+        riskEngine.enforceDailyLoss(p, java.math.BigDecimal.valueOf(50));
+
+        org.mockito.Mockito.verify(mongoTemplate, org.mockito.Mockito.atLeastOnce())
+            .updateFirst(any(Query.class), update.capture(), eq(RiskProfile.class));
+        org.assertj.core.api.Assertions.assertThat(update.getAllValues())
+            .anyMatch(u -> u.getUpdateObject().containsKey("$inc")
+                && u.getUpdateObject().get("$inc", org.bson.Document.class).containsKey("safetyStateVersion"));
+    }
 }

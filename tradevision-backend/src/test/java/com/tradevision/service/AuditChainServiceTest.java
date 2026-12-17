@@ -35,6 +35,7 @@ class AuditChainServiceTest {
         r.setAction(action);
         r.setDetail("some detail");
         r.setTimestamp(LocalDateTime.of(2026, 1, 1, 12, 0, 0));
+        r.setChainKey("key-" + action);
         return r;
     }
 
@@ -152,5 +153,51 @@ class AuditChainServiceTest {
 
         assertThat(result.valid()).isFalse();
         assertThat(result.firstBrokenRecordId()).isEqualTo("r3");
+    }
+
+    @Test
+    @DisplayName("appendToChain: what is hashed survives the database's millisecond precision")
+    void appendToChain_microsecondTimestamp_stillVerifiesAfterReload() {
+        when(auditRepo.findTopByOrderByTimestampDesc()).thenReturn(Optional.empty());
+        when(auditRepo.save(org.mockito.ArgumentMatchers.any())).thenAnswer(i -> i.getArguments()[0]);
+        var r = record("user1", "CONNECT");
+        r.setTimestamp(LocalDateTime.of(2026, 1, 1, 12, 0, 0, 123_456_789));
+
+        var saved = service.appendToChain(r);
+        saved.setTimestamp(saved.getTimestamp().truncatedTo(java.time.temporal.ChronoUnit.MILLIS)); // as read back
+
+        assertThat(service.verifyChain(List.of(saved)).valid()).isTrue();
+    }
+
+    @Test
+    @DisplayName("appendToChain: a collision with another writer re-reads the head and links after it")
+    void appendToChain_collision_relinks() {
+        var first = record("user1", "CONNECT");
+        first.setRecordHash("h1");
+        var winner = record("user1", "OTHER");
+        winner.setRecordHash("h2");
+        winner.setTimestamp(first.getTimestamp().plusSeconds(1));
+        when(auditRepo.findTopByOrderByTimestampDesc()).thenReturn(Optional.of(first), Optional.of(winner));
+        when(auditRepo.save(org.mockito.ArgumentMatchers.any()))
+            .thenThrow(new org.springframework.dao.DuplicateKeyException("taken"))
+            .thenAnswer(i -> i.getArguments()[0]);
+
+        var saved = service.appendToChain(record("user1", "DELETE"));
+
+        assertThat(saved.getPreviousHash()).isEqualTo("h2");
+        assertThat(saved.getTimestamp()).isAfter(winner.getTimestamp());
+    }
+
+    @Test
+    @DisplayName("verifyChain: older records are checked by their links only")
+    void verifyChain_oldRecords_linksOnly() {
+        var r1 = record("user1", "CONNECT");
+        r1.setId("r1"); r1.setChainKey(null); r1.setRecordHash("unreproducible-1");
+        var r2 = record("user1", "DELETE");
+        r2.setId("r2"); r2.setChainKey(null); r2.setPreviousHash("unreproducible-1"); r2.setRecordHash("unreproducible-2");
+
+        assertThat(service.verifyChain(List.of(r1, r2)).valid()).isTrue();
+        r2.setPreviousHash("something-else");
+        assertThat(service.verifyChain(List.of(r1, r2)).valid()).isFalse();
     }
 }

@@ -185,9 +185,8 @@ export class RiskEngineService {
     const r: string[] = [];
     r.push(`Entry: ${dir === 'LONG' ? 'Limit buy at entry or market on confirmation' : 'Limit sell at entry or market on confirmation'}`);
     r.push(`SL: Place at 1.5×ATR (${(atr*1.5).toFixed(4)}) below/above entry — DO NOT widen after entry`);
-    r.push(`T1 (50%): Take half off — locks in profit, removes emotion`);
-    r.push(`T2 (30%): Move SL to breakeven after T1 hit — risk-free trade`);
-    r.push(`T3 (20%): Trail with ATR — ride momentum to max`);
+    r.push(`T1: the bot sells the whole position here`);
+    r.push(`T2 and T3: further levels, for manual trading only`);
     if (kelly > 0) r.push(`Kelly suggests ${kelly.toFixed(1)}% account size — using safer half-Kelly`);
     return r;
   }

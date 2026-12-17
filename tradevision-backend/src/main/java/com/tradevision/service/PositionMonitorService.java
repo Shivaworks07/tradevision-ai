@@ -695,7 +695,7 @@ public class PositionMonitorService {
         mongoTemplate.updateFirst(
             new org.springframework.data.mongodb.core.query.Query(
                 org.springframework.data.mongodb.core.query.Criteria.where("id").is(profile.getId())),
-            new org.springframework.data.mongodb.core.query.Update().set("tradingHalted", true).set("haltReason", reason),
+            new org.springframework.data.mongodb.core.query.Update().set("tradingHalted", true).inc("safetyStateVersion", 1).set("haltReason", reason),
             RiskProfile.class);
     }
 
@@ -1837,7 +1837,9 @@ public class PositionMonitorService {
         }
         Position position = positionOpt.get();
         if (!"OPEN".equals(position.getStatus())) return;
-        if (position.getQuantity().compareTo(confirmedExecutedQty) == 0) return; // already correct, nothing to do
+        BigDecimal appliedQty = position.getEntryExecutedQuantity();
+        if (appliedQty != null && confirmedExecutedQty.compareTo(appliedQty) <= 0) return; // nothing newly filled
+        if (appliedQty == null && position.getQuantity().compareTo(confirmedExecutedQty) == 0) return; // already correct
 
         BigDecimal oldQty = position.getQuantity();
         BigDecimal oldAvgEntry = position.getAvgEntryPrice();
@@ -1874,11 +1876,32 @@ public class PositionMonitorService {
             log.warn("Could not fetch fills to recompute avg entry price for position {}: {}", position.getId(), e.getMessage());
         }
 
+        if (appliedQty != null && priceVerified) {
+            // Add only what is new, so an earlier partial exit is not undone.
+            BigDecimal added = confirmedExecutedQty.subtract(appliedQty);
+            BigDecimal fee = confirmedExecutedQty.subtract(netQuantity);
+            BigDecimal addedFee = fee.multiply(added).divide(confirmedExecutedQty, 8, java.math.RoundingMode.UP);
+            netQuantity = oldQty.add(added).subtract(addedFee);
+        } else if (appliedQty == null && priceVerified
+                && (netQuantity.compareTo(oldQty) == 0 || position.getRealizedPnlQuote() != null)) {
+            // A position from before entryExecutedQuantity existed: either it already matches the
+            // fills net of fee, or it has been partly sold. Record what the order filled and leave
+            // the position and its protection alone.
+            position.setEntryExecutedQuantity(confirmedExecutedQty);
+            mongoTemplate.updateFirst(
+                new org.springframework.data.mongodb.core.query.Query(
+                    org.springframework.data.mongodb.core.query.Criteria.where("id").is(position.getId()).and("status").is("OPEN")),
+                new org.springframework.data.mongodb.core.query.Update().set("entryExecutedQuantity", confirmedExecutedQty),
+                Position.class);
+            return;
+        }
+
         // The quantity is independently confirmed (order status, not fills) and always safe to
         // apply. The price is only "corrected" when fills were actually retrieved — if that
         // lookup failed, this records that honestly instead of quietly reusing the old value
         // while claiming success in the audit trail.
         position.setQuantity(netQuantity);
+        position.setEntryExecutedQuantity(confirmedExecutedQty);
         position.setAvgEntryPrice(newAvgEntry);
         position.setEntryFeeQuote(newEntryFee);
         position.setAvgEntryPriceUnverified(!priceVerified);
@@ -1889,7 +1912,8 @@ public class PositionMonitorService {
                 org.springframework.data.mongodb.core.query.Criteria.where("id").is(position.getId()).and("status").is("OPEN")),
             new org.springframework.data.mongodb.core.query.Update()
                 .set("quantity", netQuantity).set("avgEntryPrice", newAvgEntry)
-                .set("entryFeeQuote", newEntryFee).set("avgEntryPriceUnverified", !priceVerified),
+                .set("entryFeeQuote", newEntryFee).set("avgEntryPriceUnverified", !priceVerified)
+                .set("entryExecutedQuantity", confirmedExecutedQty),
             Position.class);
         if (priceVerified) {
             credentialService.audit(position.getUserId(), credential.getId(), credential.getBroker(), "POSITION_QUANTITY_CORRECTED",
@@ -2295,6 +2319,7 @@ public class PositionMonitorService {
         position.setMode(credential.getMode());
         position.setSymbol(order.getSymbol());
         position.setQuantity(netQuantity);
+        position.setEntryExecutedQuantity(confirmedExecutedQty);
         position.setEntryOrderId(order.getBrokerOrderId());
         position.setSignalId(order.getSignalId());
         // This position was discovered here, by reconciliation, not by a live placement
@@ -2740,6 +2765,16 @@ public class PositionMonitorService {
         BigDecimal pnl = pnlResult.realizedPnl();
 
         boolean fullyClosed = exitQty.compareTo(position.getQuantity()) >= 0;
+        if (!fullyClosed) {
+            // The OCO only covers a step-size multiple, so a filled exit can leave dust that can
+            // never be sold. That is a completed trade, not a partial exit.
+            try {
+                fullyClosed = PositionSafetyService.isUnsellable(position.getQuantity().subtract(exitQty),
+                    adapter.getSymbolRules(position.getSymbol(), credential.getMode()), filledLeg.price());
+            } catch (Exception e) {
+                log.warn("Could not load symbol rules to check the remainder of position {}: {}", position.getId(), e.getMessage());
+            }
+        }
 
         // Transitions the OCO's OMS Order record to FILLED or PARTIALLY_FILLED here, matching
         // this leg's real outcome, instead of leaving it at ACKNOWLEDGED while the position
@@ -2834,7 +2869,10 @@ public class PositionMonitorService {
             position.setExitFeeQuote(priorExitFee.add(exitFee));
         }
         position.setRealizedPnlQuote((position.getRealizedPnlQuote() != null ? position.getRealizedPnlQuote() : BigDecimal.ZERO).add(pnl));
-        position.setClosedQuantity(position.getQuantity());
+        // Unsellable dust (if any) stays on the exchange: it was not closed, and the fill ledger
+        // will still show it.
+        BigDecimal dustLeft = position.getQuantity().subtract(exitQty).max(BigDecimal.ZERO);
+        position.setClosedQuantity(position.getQuantity().subtract(dustLeft));
         position.setQuantity(BigDecimal.ZERO);
 
         // The reconciliation lock prevents two reconciliation passes running concurrently within
@@ -2904,7 +2942,7 @@ public class PositionMonitorService {
                 + "commission-unaware comparison.", position.getSymbol(), e.getMessage());
         }
         try {
-            var reconcileResult = positionLedgerService.reconcilePositionAgainstLedger(position.getId(), BigDecimal.ZERO, baseAssetForClosedCheck);
+            var reconcileResult = positionLedgerService.reconcilePositionAgainstLedger(position.getId(), dustLeft, baseAssetForClosedCheck);
             if (!reconcileResult.matches()) {
                 // The atomic close-update just above already committed quantity=0 to the
                 // database, so correcting it now (when the ledger disagrees and is
@@ -3039,6 +3077,8 @@ public class PositionMonitorService {
                 new org.springframework.data.mongodb.core.query.Update()
                     .set("status", "CLOSED").set("closeReason", "DUST_REMAINING").set("closedAt", position.getClosedAt()),
                 Position.class);
+            releaseSlotForClosedPosition(position);
+            releaseExposureForClosedPosition(position);
             credentialService.audit(position.getUserId(), credential.getId(), credential.getBroker(), "DUST_REMAINING_AFTER_PARTIAL_EXIT",
                 "Remaining " + position.getQuantity() + " " + position.getSymbol() + " after a partial exit is below the symbol's own "
                     + "minimum tradeable quantity (" + symbolRules.minQty() + ") -- cannot be re-protected via OCO or sold via emergency-flatten "
@@ -3182,14 +3222,19 @@ public class PositionMonitorService {
         if (position.getSignalId() == null) return;
         callRepo.findById(position.getSignalId()).ifPresent(call -> {
             var outcome = call.getOutcome() != null ? call.getOutcome() : new com.tradevision.model.TradeOutcome();
-            outcome.setResult(closeReason); // STOP_LOSS / TAKE_PROFIT / EMERGENCY_FLATTEN — real, not a guessed HIT_T1/T2/T3
+            // Win or loss over the whole position, including any earlier partial exits.
+            java.math.BigDecimal totalPnl = position.getRealizedPnlQuote() != null ? position.getRealizedPnlQuote() : pnl;
+            outcome.setResult(com.tradevision.model.TradeOutcome.resultForPnl(totalPnl));
+            outcome.setCloseReason(closeReason);
+            java.math.BigDecimal tradedQuantity = closedQuantity != null && position.getEntryExecutedQuantity() != null
+                ? closedQuantity.max(position.getEntryExecutedQuantity()) : closedQuantity;
             outcome.setExitPrice(exitPrice.doubleValue());
             outcome.setResolvedAt(LocalDateTime.now());
             // call.getEntryPrice() is BigDecimal, so this computes the P&L percentage directly
             // without a double-to-BigDecimal wrapper conversion.
             if (call.getEntryPrice().signum() > 0 && closedQuantity != null && closedQuantity.signum() > 0) {
-                java.math.BigDecimal notional = call.getEntryPrice().multiply(closedQuantity);
-                java.math.BigDecimal pnlPctExact = pnl.divide(notional, 8, java.math.RoundingMode.HALF_UP)
+                java.math.BigDecimal notional = call.getEntryPrice().multiply(tradedQuantity);
+                java.math.BigDecimal pnlPctExact = totalPnl.divide(notional, 8, java.math.RoundingMode.HALF_UP)
                     .multiply(java.math.BigDecimal.valueOf(100));
                 double pnlPct = pnlPctExact.doubleValue();
                 // Explicit finite check before persisting — never trust that upstream math (or a
@@ -3221,7 +3266,7 @@ public class PositionMonitorService {
                 : credentialRepo.findById(position.getCredentialId()).map(BrokerCredential::getMode).orElse(null);
             if (mode != null) {
                 try {
-                    String mlResult = pnl.signum() > 0 ? "HIT_T1" : (pnl.signum() < 0 ? "HIT_SL" : closeReason);
+                    String mlResult = totalPnl.signum() > 0 ? "HIT_T1" : (totalPnl.signum() < 0 ? "HIT_SL" : closeReason);
                     mlWeightService.recordOutcome(position.getUserId(), mode, call.getMarket(), call.getSymbol(), mlResult,
                         "LONG".equals(call.getDirection()), call.getFeatures().getRsi(), call.getFeatures().isMacdBull(),
                         call.getFeatures().getPatterns(), call.getFeatures().getVolumeRatio());
@@ -3469,7 +3514,7 @@ public class PositionMonitorService {
                 + " + " + openPositionsMarketValue + " in open positions = " + currentEquity + ".");
             mongoTemplate.updateFirst(
                 new org.springframework.data.mongodb.core.query.Query(org.springframework.data.mongodb.core.query.Criteria.where("id").is(profile.getId())),
-                new org.springframework.data.mongodb.core.query.Update().set("tradingHalted", true).set("haltReason", profile.getHaltReason()),
+                new org.springframework.data.mongodb.core.query.Update().set("tradingHalted", true).inc("safetyStateVersion", 1).set("haltReason", profile.getHaltReason()),
                 RiskProfile.class);
             credentialService.audit(credential.getUserId(), credential.getId(), credential.getBroker(),
                 "DRAWDOWN_HALT", profile.getHaltReason());
@@ -3496,7 +3541,7 @@ public class PositionMonitorService {
                 new org.springframework.data.mongodb.core.query.Query(
                     org.springframework.data.mongodb.core.query.Criteria.where("id").is(profile.getId())),
                 new org.springframework.data.mongodb.core.query.Update()
-                    .set("tradingHalted", true).set("haltReason", reason).set("updatedAt", profile.getUpdatedAt()),
+                    .set("tradingHalted", true).inc("safetyStateVersion", 1).set("haltReason", reason).set("updatedAt", profile.getUpdatedAt()),
                 RiskProfile.class);
         });
     }
@@ -3518,7 +3563,7 @@ public class PositionMonitorService {
                 new org.springframework.data.mongodb.core.query.Query(
                     org.springframework.data.mongodb.core.query.Criteria.where("id").is(profile.getId())),
                 new org.springframework.data.mongodb.core.query.Update()
-                    .set("tradingHalted", true).set("haltReason", reason).set("updatedAt", profile.getUpdatedAt()),
+                    .set("tradingHalted", true).inc("safetyStateVersion", 1).set("haltReason", reason).set("updatedAt", profile.getUpdatedAt()),
                 RiskProfile.class);
         });
     }

@@ -249,7 +249,14 @@ public class PaperBrokerAdapter implements BrokerAdapter {
         // Genuinely tracked per PAPER credential (BrokerCredentialService gives each PAPER
         // credential its own adapter instance), updated by every simulated fill's real cash flow
         // -- see placeOrder below -- and durably persisted across restarts.
-        return List.of(new AssetBalance("USDT", simulatedUsdtBalance.get(), BigDecimal.ZERO));
+        // Coins bought on paper must be listed too: every exit caps what it sells at the free
+        // balance, so leaving them out made emergency and time-based exits sell nothing.
+        List<AssetBalance> balances = new java.util.ArrayList<>();
+        balances.add(new AssetBalance("USDT", simulatedUsdtBalance.get(), BigDecimal.ZERO));
+        snapshotAssetBalances().forEach((asset, qty) -> {
+            if (qty.signum() > 0) balances.add(new AssetBalance(asset, qty, BigDecimal.ZERO));
+        });
+        return balances;
     }
 
     @Override

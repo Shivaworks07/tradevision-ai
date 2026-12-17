@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 public class SpaController {
 
     @RequestMapping(value = {
-        "/", "/app/**", "/landing"
+        "/", "/app/**", "/landing", "/terms", "/privacy"
     })
     public String spa() {
         return "forward:/index.html";

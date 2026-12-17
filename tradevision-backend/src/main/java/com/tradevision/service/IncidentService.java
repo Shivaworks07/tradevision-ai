@@ -35,6 +35,7 @@ public class IncidentService {
     private final UserRepository userRepo;
     private final EmailService emailService;
     private final WebhookAlertService webhookAlertService;
+    private final com.tradevision.repository.BrokerCredentialRepository brokerCredentialRepo;
 
     public void raiseCritical(String userId, String credentialId, String positionId, String orderId,
                                String symbol, String type, String message) {
@@ -81,7 +82,12 @@ public class IncidentService {
         incident.setLastNotificationAttemptAt(java.time.LocalDateTime.now());
         boolean anyChannelSucceeded = false;
         try {
-            User user = userRepo.findById(incident.getUserId()).orElse(null);
+            // Some safety checks only know the credential. Its owner is who must be told.
+            if (incident.getUserId() == null && incident.getCredentialId() != null) {
+                var owner = brokerCredentialRepo.findById(incident.getCredentialId());
+                if (owner.isPresent()) incident.setUserId(owner.get().getUserId());
+            }
+            User user = incident.getUserId() == null ? null : userRepo.findById(incident.getUserId()).orElse(null);
             if (user == null) {
                 log.warn("Cannot alert user {} for incident type {} — user not found.", incident.getUserId(), incident.getType());
             } else {
@@ -131,6 +137,12 @@ public class IncidentService {
             incident.setNotificationStatus("RETRYING");
         }
         try {
+            // Delivery takes a while; do not undo a "resolved" set in the meantime.
+            var stored = incident.getId() == null ? java.util.Optional.<TradingIncident>empty() : incidentRepo.findById(incident.getId());
+            if (stored.isPresent() && stored.get().getResolvedAt() != null) {
+                incident.setResolvedAt(stored.get().getResolvedAt());
+                incident.setResolution(stored.get().getResolution());
+            }
             incidentRepo.save(incident);
         } catch (Exception e) {
             log.warn("Could not persist delivery status for incident {} (non-fatal -- the incident record itself already exists; only "

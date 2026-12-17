@@ -90,7 +90,7 @@ class PositionSafetyServiceTest {
     private RiskProfile profile;
 
     private static final SymbolRules USDT_RULES =
-        new SymbolRules("BTCUSDT", "BTC", "USDT", BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ZERO, 2, 6, BigDecimal.ZERO, false, false, BigDecimal.ZERO, BigDecimal.ZERO);
+        new SymbolRules("BTCUSDT", "BTC", "USDT", BigDecimal.ONE, new BigDecimal("0.00000001"), BigDecimal.ZERO, BigDecimal.ZERO, 2, 6, BigDecimal.ZERO, false, false, BigDecimal.ZERO, BigDecimal.ZERO);
 
     @BeforeEach
     void setup() {
@@ -1374,5 +1374,35 @@ class PositionSafetyServiceTest {
         verify(adapter, never()).cancelOrder(any(), any(), any(), any(), eq("123"));
         verify(credentialService).audit(any(), any(), any(), eq("FLATTEN_FOREIGN_ORDER_LEFT"), any());
         verify(adapter).placeOrder(any(), any(), any(), any());
+    }
+
+    private static final SymbolRules STEP_RULES = new SymbolRules("BTCUSDT", "BTC", "USDT", new BigDecimal("0.01"),
+        new BigDecimal("0.00001"), new BigDecimal("0.00001"), new BigDecimal("5"), 2, 5, BigDecimal.ZERO, true, false, BigDecimal.ZERO, BigDecimal.ZERO);
+
+    @Test
+    @DisplayName("exitPosition: dust left by a bought-coin fee closes the position without halting or retrying")
+    void routineExitLeavingFeeDust_closesWithoutHalt() {
+        when(adapter.getSymbolRules(any(), any())).thenReturn(STEP_RULES);
+        Position position = openPosition(0.000999, 60000, 0.06);
+        position.setQuantity(new BigDecimal("0.000999"));
+        when(adapter.placeOrder(any(), any(), any(), any())).thenReturn(fullSuccess(0.00099, 61000, List.of()));
+
+        service.exitPosition(credential, adapter, "key", "secret", position, "max hold time");
+
+        assertThat(position.getStatus()).isEqualTo("NAKED_FLATTENED");
+        assertThat(position.getClosedQuantity()).isEqualByComparingTo("0.00099");
+        assertThat(profile.isTradingHalted()).isFalse();
+        verify(adapter, times(1)).placeOrder(any(), any(), any(), any());
+        // The ledger is expected to net to the dust, not to zero.
+        verify(positionLedgerService).reconcilePositionAgainstLedger("pos1", new BigDecimal("0.000009"), "BTC");
+    }
+
+    @Test
+    @DisplayName("isUnsellable: below step, below minimum quantity or below minimum value")
+    void isUnsellable_coversEveryExchangeMinimum() {
+        BigDecimal price = new BigDecimal("60000");
+        assertThat(PositionSafetyService.isUnsellable(new BigDecimal("0.000009"), STEP_RULES, price)).isTrue();
+        assertThat(PositionSafetyService.isUnsellable(new BigDecimal("0.00005"), STEP_RULES, price)).isTrue(); // 3 USDT
+        assertThat(PositionSafetyService.isUnsellable(new BigDecimal("0.001"), STEP_RULES, price)).isFalse();
     }
 }

@@ -12,4 +12,6 @@ public interface ExecutionContextRepository extends MongoRepository<ExecutionCon
     List<ExecutionContext> findBySignalIdOrderByCreatedAtDesc(String signalId);
 
     List<ExecutionContext> findByPositionId(String positionId);
+
+    List<ExecutionContext> findByClientOrderId(String clientOrderId);
 }

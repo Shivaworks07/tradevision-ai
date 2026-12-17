@@ -2,6 +2,7 @@ import { Component, computed, inject, OnInit, signal, ChangeDetectionStrategy } 
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
+import { Observable } from 'rxjs';
 import { BrokerService, BrokerCredentialResponse, AssetBalance, RiskProfile, ExecutedOrder } from '../../services/broker.service';
 
 /**
@@ -126,7 +127,22 @@ export class BrokerSettingsComponent implements OnInit {
   liveConfirmToken = '';
   awaitingLiveConfirm = false;
 
-  ngOnInit() { this.refreshList(); }
+  // Key change form
+  rotateApiKeyValue = '';
+  rotateApiSecret = '';
+  // Live canary
+  canarySymbol = 'BTCUSDT';
+  canary = signal<{ symbol: string; status: string; failureReason?: string } | null>(null);
+  // Alert webhook
+  alertWebhookUrl = '';
+
+  ngOnInit() {
+    this.refreshList();
+    this.broker.profile().subscribe({
+      next: (r: any) => this.alertWebhookUrl = r?.data?.alertWebhookUrl || '',
+      error: () => { /* the field stays empty; saving still works */ }
+    });
+  }
 
   private show(type: 'ok' | 'error', text: string) {
     this.message.set({ type, text });
@@ -166,6 +182,9 @@ export class BrokerSettingsComponent implements OnInit {
     this.loadBalance(c.id);
     this.loadRiskProfile(c.id);
     this.loadHistory();
+    this.rotateApiKeyValue = ''; this.rotateApiSecret = '';
+    this.canary.set(null);
+    if (c.mode === 'LIVE') this.loadCanary(c.id);
   }
 
   removeCredential(c: BrokerCredentialResponse) {
@@ -344,16 +363,29 @@ export class BrokerSettingsComponent implements OnInit {
     });
   }
 
+  /** Sends a verification code, asks for it, and passes it on. Every LIVE change needs one. */
+  private withOtp(request: Observable<any>, then: (code: string) => void) {
+    request.subscribe({
+      next: (r: any) => {
+        const code = prompt(r.message || 'Enter the verification code we sent you.')?.trim();
+        if (code) then(code);
+      },
+      error: (e) => this.show('error', e?.error?.message || 'Could not send a verification code.')
+    });
+  }
+
   confirmLive() {
     if (!this.liveConfirmToken) return;
     if (!confirm('Final confirmation: this saves a LIVE credential that trades with real money. Proceed?')) return;
-    this.broker.confirmLiveConnect(this.liveConfirmToken).subscribe({
-      next: (r: any) => {
-        this.awaitingLiveConfirm = false; this.liveConfirmToken = '';
-        this.liveConnectApiKey = ''; this.liveConnectApiSecret = '';
-        this.show('ok', r.message); this.refreshList();
-      },
-      error: (e) => this.show('error', e?.error?.message || 'LIVE connect confirmation failed.')
+    this.withOtp(this.broker.requestLiveConnectOtp(), code => {
+      this.broker.confirmLiveConnect(this.liveConfirmToken, code).subscribe({
+        next: (r: any) => {
+          this.awaitingLiveConfirm = false; this.liveConfirmToken = '';
+          this.liveConnectApiKey = ''; this.liveConnectApiSecret = '';
+          this.show('ok', r.message); this.refreshList();
+        },
+        error: (e) => this.show('error', e?.error?.message || 'LIVE connect confirmation failed.')
+      });
     });
   }
 
@@ -361,9 +393,65 @@ export class BrokerSettingsComponent implements OnInit {
     const c = this.selected();
     if (!c) return;
     if (!confirm('This is the SECOND, separate unlock required before auto-trade will place LIVE orders. Continue?')) return;
-    this.broker.authorizeLiveAutoTrade(c.id).subscribe({
-      next: (r: any) => { this.show('ok', r.message); this.riskProfile.set(r.data); },
-      error: (e) => this.show('error', e?.error?.message || 'Authorization failed.')
+    this.withOtp(this.broker.requestLiveAutoTradeOtp(c.id), code => {
+      this.broker.authorizeLiveAutoTrade(c.id, code).subscribe({
+        next: (r: any) => { this.show('ok', r.message); this.riskProfile.set(r.data); },
+        error: (e) => this.show('error', e?.error?.message || 'Authorization failed.')
+      });
+    });
+  }
+
+  runCanary() {
+    const c = this.selected();
+    const symbol = this.canarySymbol.trim().toUpperCase();
+    if (!c || !symbol) return;
+    if (!confirm(`This places one small REAL order on ${symbol} with real money. Continue?`)) return;
+    this.broker.startLiveCanary(c.id, symbol).subscribe({
+      next: (r: any) => { this.canary.set(r.data); this.show('ok', r.message); },
+      error: (e) => this.show('error', e?.error?.message || 'Canary order failed.')
+    });
+  }
+
+  loadCanary(credentialId: string) {
+    this.broker.liveCanaryStatus(credentialId).subscribe({
+      next: (r: any) => this.canary.set(r.data || null),
+      error: (e) => this.show('error', e?.error?.message || 'Could not load the canary status.')
+    });
+  }
+
+  changeKey() {
+    const c = this.selected();
+    const key = this.rotateApiKeyValue.trim(), secret = this.rotateApiSecret.trim();
+    if (!c || !key || !secret) { this.show('error', 'Enter the new API key and secret.'); return; }
+    const done = (r: any) => {
+      this.rotateApiKeyValue = ''; this.rotateApiSecret = '';
+      this.show('ok', r.message || 'API key changed.');
+      this.selected.set(null); this.refreshList();
+    };
+    const failed = (e: any) => this.show('error', e?.error?.message || 'Could not change the key.');
+    if (c.mode !== 'LIVE') { this.broker.rotateKey(c.id, key, secret).subscribe({ next: done, error: failed }); return; }
+    this.broker.requestLiveKeyRotation(c.id, key, secret).subscribe({
+      next: (r: any) => this.withOtp(this.broker.requestKeyRotationOtp(c.id), code =>
+        this.broker.confirmLiveKeyRotation(c.id, r.data.confirmToken, code).subscribe({ next: done, error: failed })),
+      error: failed
+    });
+  }
+
+  revokeAll() {
+    if (!confirm('Emergency: this halts all auto-trading, disconnects every broker key and signs you out everywhere. Continue?')) return;
+    this.broker.emergencyRevokeAll('Emergency revoke from settings UI').subscribe({
+      next: (r: any) => { alert(r.message); this.leaveAfterRevoke(); },
+      error: (e) => this.show('error', e?.error?.message || 'Emergency revoke failed. Delete the key on Binance.')
+    });
+  }
+
+  /** The session no longer exists on the server, so reload from the start. */
+  leaveAfterRevoke() { window.location.assign('/'); }
+
+  saveAlertWebhook() {
+    this.broker.saveAlertWebhook(this.alertWebhookUrl.trim()).subscribe({
+      next: (r: any) => this.show(r.success ? 'ok' : 'error', r.message),
+      error: (e) => this.show('error', e?.error?.message || 'Could not save the webhook.')
     });
   }
 

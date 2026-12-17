@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { PositionService, PositionSummary } from '../../services/position.service';
+import { PositionService, PositionSummary, TradingIncident } from '../../services/position.service';
 import { BrokerService, BrokerCredentialResponse } from '../../services/broker.service';
 import { environment } from '../../../environments/environment';
 
@@ -27,6 +27,8 @@ export class PositionsComponent implements OnInit, OnDestroy {
   currentPrices: Record<string, number | undefined> = {};
   loading = false;
   criticalIncidentCount = 0;
+  incidents: TradingIncident[] = [];
+  incidentNotes: Record<string, string> = {};
   actionInFlight: Record<string, boolean> = {};
   toast: { text: string; err: boolean } | null = null;
 
@@ -83,7 +85,10 @@ export class PositionsComponent implements OnInit, OnDestroy {
     });
     // Drives the "🔴 N CRITICAL" indicator so unresolved incidents are visible at a glance.
     this.positionService.unresolvedIncidents(this.selectedCredentialId).subscribe({
-      next: (r: any) => { this.criticalIncidentCount = (r?.data || []).length; },
+      next: (r: any) => {
+        this.incidents = r?.data || [];
+        this.criticalIncidentCount = this.incidents.filter(i => i.severity === 'CRITICAL').length;
+      },
       error: () => { /* non-critical to the page's core function — fails silently */ }
     });
   }
@@ -132,6 +137,16 @@ export class PositionsComponent implements OnInit, OnDestroy {
   // Protection status (fully/partially/unprotected) is read directly from the server's
   // protectionStatus field, since only the server knows the exchange's minQty and can
   // judge whether a residual quantity is actually protectable.
+
+  resolveIncident(incident: TradingIncident) {
+    const note = (this.incidentNotes[incident.id] || '').trim();
+    if (note.length < 5) { this.showToast('Write what you checked or fixed first.', true); return; }
+    this.actionInFlight[incident.id] = true;
+    this.positionService.resolveIncident(incident.id, note).subscribe({
+      next: (r: any) => { this.actionInFlight[incident.id] = false; this.showToast(r?.message || 'Incident resolved.', !r?.success); this.refresh(); },
+      error: (e) => { this.actionInFlight[incident.id] = false; this.showToast(e?.error?.message || 'Could not resolve the incident.', true); }
+    });
+  }
 
   private showToast(text: string, err: boolean) {
     this.toast = { text, err };

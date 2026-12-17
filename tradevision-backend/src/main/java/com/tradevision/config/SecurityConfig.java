@@ -96,7 +96,7 @@ public class SecurityConfig {
                     // Angular static files — MUST be public
                     "/", "/index.html", "/favicon.svg", "/favicon.ico",
                     "/*.js", "/*.css", "/*.map", "/*.json", "/*.txt",
-                    "/assets/**", "/fonts/**", "/icons/**","/app/**", "/landing",
+                    "/assets/**", "/fonts/**", "/icons/**","/app/**", "/landing", "/terms", "/privacy",
                     // API public endpoints
                     "/api/auth/**", "/api/v1/auth/**",
                     "/api/admin/bootstrap",

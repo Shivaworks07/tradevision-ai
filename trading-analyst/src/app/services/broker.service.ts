@@ -143,9 +143,13 @@ export class BrokerService {
   }
 
   // ── Stage 3 (fix): explicit second unlock required before LIVE auto-trading can fire ──
-  authorizeLiveAutoTrade(credentialId: string): Observable<any> {
+  requestLiveAutoTradeOtp(credentialId: string): Observable<any> {
+    return this.http.post(`${this.API}/risk-profile/${credentialId}/authorize-live-autotrade/request-otp`, {});
+  }
+
+  authorizeLiveAutoTrade(credentialId: string, stepUpOtp: string): Observable<any> {
     return this.http.post(`${this.API}/risk-profile/${credentialId}/authorize-live-autotrade`,
-      { confirm: 'I UNDERSTAND THIS ENABLES AUTONOMOUS LIVE TRADING' });
+      { confirm: 'I UNDERSTAND THIS ENABLES AUTONOMOUS LIVE TRADING', stepUpOtp });
   }
 
   revokeLiveAutoTrade(credentialId: string): Observable<any> {
@@ -181,7 +185,51 @@ export class BrokerService {
     return this.http.post(`${this.API}/connect/live/request`, { broker, apiKey, apiSecret, mode: 'LIVE' });
   }
 
-  confirmLiveConnect(confirmToken: string): Observable<any> {
-    return this.http.post(`${this.API}/connect/live/confirm`, { confirmToken });
+  requestLiveConnectOtp(): Observable<any> {
+    return this.http.post(`${this.API}/connect/live/request-otp`, {});
+  }
+
+  confirmLiveConnect(confirmToken: string, stepUpOtp: string): Observable<any> {
+    return this.http.post(`${this.API}/connect/live/confirm`, { confirmToken, stepUpOtp });
+  }
+
+  // ── Live canary: one small real order to prove a LIVE key works end to end ──
+  startLiveCanary(credentialId: string, symbol: string): Observable<any> {
+    return this.http.post(`${this.API}/${credentialId}/live-canary`,
+      { symbol, confirm: 'I CONFIRM THIS PLACES A REAL LIVE ORDER WITH REAL MONEY' });
+  }
+
+  liveCanaryStatus(credentialId: string): Observable<any> {
+    return this.http.get(`${this.API}/${credentialId}/live-canary`);
+  }
+
+  // ── Key change ───────────────────────────────────────────
+  rotateKey(credentialId: string, apiKey: string, apiSecret: string): Observable<any> {
+    return this.http.post(`${this.API}/${credentialId}/rotate-key`, { apiKey, apiSecret });
+  }
+
+  requestLiveKeyRotation(credentialId: string, apiKey: string, apiSecret: string): Observable<any> {
+    return this.http.post(`${this.API}/${credentialId}/rotate-key/request`, { apiKey, apiSecret });
+  }
+
+  requestKeyRotationOtp(credentialId: string): Observable<any> {
+    return this.http.post(`${this.API}/${credentialId}/rotate-key/request-otp`, {});
+  }
+
+  confirmLiveKeyRotation(credentialId: string, confirmToken: string, stepUpOtp: string): Observable<any> {
+    return this.http.post(`${this.API}/${credentialId}/rotate-key/confirm`, { confirmToken, stepUpOtp });
+  }
+
+  // ── Emergency and alerts ─────────────────────────────────
+  emergencyRevokeAll(reason: string): Observable<any> {
+    return this.http.post(`${this.API}/emergency-revoke-all`, { reason });
+  }
+
+  profile(): Observable<any> {
+    return this.http.get(`${environment.apiUrl}/user/profile`);
+  }
+
+  saveAlertWebhook(url: string): Observable<any> {
+    return this.http.put(`${environment.apiUrl}/user/alert-webhook`, { url });
   }
 }

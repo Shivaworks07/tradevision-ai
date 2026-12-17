@@ -48,6 +48,9 @@ class OrderServiceTest {
     @Mock com.tradevision.repository.BrokerCredentialRepository credentialRepo;
     @Mock BrokerCredentialService credentialService;
     @Mock com.tradevision.service.broker.BrokerAdapter adapter;
+    @Mock com.tradevision.repository.ExecutionContextRepository executionContextRepo;
+    @Mock PositionSlotReservationService slotReservationService;
+    @Mock ExposureReservationService exposureReservationService;
     @InjectMocks OrderService service;
 
     @BeforeEach
@@ -381,15 +384,48 @@ class OrderServiceTest {
     }
 
     @Test
-    @DisplayName("recoverUnresolvedEntryOrders: exit orders are not touched")
-    void recoverUnresolved_skipsExitOrders() {
+    @DisplayName("recoverUnresolvedEntryOrders: a stuck stop/target pair is looked up as an order list")
+    void recoverUnresolved_exitOrderList() {
         Order o = unresolvedEntry(OrderStatus.UNKNOWN, 2);
         o.setOrderRole("OCO_EXIT");
         o.setSide("SELL");
+        when(adapter.getOcoStatusByClientOrderId(any(), any(), any(), any())).thenReturn(
+            new com.tradevision.service.broker.dto.OcoStatusInfo("list-9", "EXECUTING", List.of(), "{}"));
 
         service.recoverUnresolvedEntryOrders();
 
-        org.mockito.Mockito.verifyNoInteractions(adapter);
+        assertThat(o.getStatus()).isEqualTo(OrderStatus.ACKNOWLEDGED);
+        assertThat(o.getBrokerOrderId()).isEqualTo("list-9");
+    }
+
+    @Test
+    @DisplayName("recoverUnresolvedEntryOrders: a stuck sell is recovered too")
+    void recoverUnresolved_sellOrder() {
+        Order o = unresolvedEntry(OrderStatus.UNKNOWN, 2);
+        o.setSide("SELL");
+        brokerLookupReturns("FILLED", 1.0);
+
+        service.recoverUnresolvedEntryOrders();
+
+        assertThat(o.getStatus()).isEqualTo(OrderStatus.FILLED);
+    }
+
+    @Test
+    @DisplayName("an unknown buy that turns out never to have existed gives back its slot and exposure")
+    void recoverUnresolved_rejectedBuy_releasesReservations() {
+        Order o = unresolvedEntry(OrderStatus.UNKNOWN, 6);
+        o.setSide("BUY");
+        when(adapter.getOrderStatusByClientOrderId(any(), any(), any(), any(), any()))
+            .thenThrow(new RuntimeException("Binance error -2013: Order does not exist."));
+        var context = new com.tradevision.model.ExecutionContext();
+        context.setSlotReservationId("slot-1");
+        context.setExposureReservationId("exp-1");
+        when(executionContextRepo.findByClientOrderId(o.getClientOrderId())).thenReturn(List.of(context));
+
+        service.recoverUnresolvedEntryOrders();
+
+        org.mockito.Mockito.verify(slotReservationService).release("slot-1");
+        org.mockito.Mockito.verify(exposureReservationService).release("exp-1");
     }
 
     // ── Rejection ─────────────────────────────────────────────────

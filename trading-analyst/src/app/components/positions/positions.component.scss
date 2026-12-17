@@ -34,6 +34,19 @@
   &:hover { border-color: #00D4FF; color: #E8EDF5; }
 }
 
+.incident-card {
+  border-color: #FF3B5C !important;
+  input {
+    flex: 1;
+    min-width: 0;
+    background: #080C18;
+    border: 1px solid #2A3F6A;
+    border-radius: 8px;
+    color: #E8EDF5;
+    padding: 8px 10px;
+  }
+}
+
 .incident-badge {
   color: #FF3B5C !important;
   font-weight: 700 !important;

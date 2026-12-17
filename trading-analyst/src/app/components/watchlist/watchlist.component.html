@@ -49,7 +49,7 @@
             </div>
             @if (item.price) {
               <div class="wlc-price">
-                <div class="wlcp-val">{{priceStr(item.price)}}</div>
+                <div class="wlcp-val">{{priceStr(item.price, item.type)}}</div>
                 <div class="wlcp-chg" [class.pos]="(item.changePct||0)>=0" [class.neg]="(item.changePct||0)<0">
                   {{(item.changePct||0)>=0?'+':''}}{{item.changePct | number:'1.2-2'}}%
                 </div>
@@ -80,9 +80,9 @@
           <!-- Quick levels (crypto only) -->
           @if (!item.loading && item.call && item.call.direction !== 'WAIT') {
             <div class="wlc-levels">
-              <div class="wlcl-row entry"><span>Entry</span><strong>{{priceStr(item.call.entry)}}</strong></div>
-              <div class="wlcl-row sl"><span>SL</span><strong>{{priceStr(item.call.stopLoss)}}</strong></div>
-              <div class="wlcl-row t1"><span>T1</span><strong>{{priceStr(item.call.target1)}}</strong></div>
+              <div class="wlcl-row entry"><span>Entry</span><strong>{{priceStr(item.call.entry, item.type)}}</strong></div>
+              <div class="wlcl-row sl"><span>SL</span><strong>{{priceStr(item.call.stopLoss, item.type)}}</strong></div>
+              <div class="wlcl-row t1"><span>T1</span><strong>{{priceStr(item.call.target1, item.type)}}</strong></div>
               <div class="wlcl-row rr"><span>R:R</span><strong>{{item.call.rrRatio}}</strong></div>
             </div>
           }

@@ -65,6 +65,11 @@ export class IndianMarketComponent implements OnInit, OnDestroy {
   private subs:        Subscription[] = [];
   private searchSubj = new Subject<string>();
 
+  /** LIVE is only claimed when both indices and every listed price are real current data. */
+  anyStale(): boolean {
+    return this.nifty.stale || this.sensex.stale || !this.stocks.length || this.stocks.some(s => s.stale);
+  }
+
   get filtered(): LiveQuote[] {
     if (this.selectedSector === 'All') return this.stocks;
     return this.stocks.filter(s => s.sector === this.selectedSector);

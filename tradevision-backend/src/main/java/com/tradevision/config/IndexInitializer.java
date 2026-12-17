@@ -169,6 +169,8 @@ public class IndexInitializer {
         // survive BrokerAuditLog's own TTL sweep so the hash chain's tamper-detection still works
         // across entries that have since expired.
         ensureIndex(com.tradevision.model.AuditChainCheckpoint.class, "recordTimestamp");
+        allCriticalIndexesOk &= ensureUniquePartialCompoundIndex(com.tradevision.model.BrokerAuditLog.class, "chainKey_unique",
+            new org.bson.Document("chainKey", 1), new org.bson.Document("chainKey", new org.bson.Document("$type", "string")));
         ensureTtlIndex(ApiMetric.class, "recordedAt", Duration.ofDays(7));
         // A candle from more than a day ago is irrelevant for scanner dedup purposes; without
         // this TTL, the collection would grow by one document per credential/symbol/timeframe

@@ -105,10 +105,13 @@ export class WatchlistComponent implements OnInit, OnDestroy {
   }
 
   confColor(c: number): string { return c>=75?'#00FF88':c>=60?'#00D4FF':c>=45?'#FFB800':'#FF3B5C'; }
-  priceStr(p?: number): string {
+  /** The currency comes from the market: Indian stocks are in rupees, crypto in dollars, forex pairs carry none. */
+  priceStr(p: number | undefined, type: WatchItem['type']): string {
     if (p === undefined || p === null || p === 0) return '—';
-    if (p >= 100000) return `₹${(p/100000).toFixed(2)}L`;
-    if (p >= 1000)   return `₹${p.toLocaleString('en-IN',{maximumFractionDigits:2})}`;
-    return `$${p.toLocaleString('en-US',{maximumFractionDigits:4})}`;
+    if (type === 'STOCK') {
+      return p >= 100000 ? `₹${(p/100000).toFixed(2)}L` : `₹${p.toLocaleString('en-IN',{maximumFractionDigits:2})}`;
+    }
+    const value = p.toLocaleString('en-US',{maximumFractionDigits:4});
+    return type === 'CRYPTO' ? `$${value}` : value;
   }
 }

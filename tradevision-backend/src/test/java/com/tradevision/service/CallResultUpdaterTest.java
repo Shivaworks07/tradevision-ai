@@ -121,12 +121,12 @@ class CallResultUpdaterTest {
     @Test
     @DisplayName("updatePendingCalls queries oldest-pending-first (ASC), not newest-first -- a backlog beyond the page size actually drains")
     void updatePendingCalls_queriesOldestPendingFirst() {
-        when(callRepo.findByOutcome_ResultOrderByCalledAtAsc(eq("PENDING"), any()))
+        when(callRepo.findByOutcome_ResultOrderByLastCheckedAtAscCalledAtAsc(eq("PENDING"), any()))
             .thenReturn(java.util.List.of());
 
         updater.updatePendingCalls();
 
-        verify(callRepo).findByOutcome_ResultOrderByCalledAtAsc(eq("PENDING"), any());
+        verify(callRepo).findByOutcome_ResultOrderByLastCheckedAtAscCalledAtAsc(eq("PENDING"), any());
         verify(callRepo, never()).findByOutcome_ResultOrderByCalledAtDesc(any(), any());
     }
 
@@ -215,5 +215,19 @@ class CallResultUpdaterTest {
         assertThat(range).isNotNull();
         assertThat(range.high()).isEqualTo(108.0);
         assertThat(range.low()).isEqualTo(97.0);
+    }
+
+    @Test
+    @DisplayName("updatePendingCalls stamps each call it looks at, so the next run moves on to others")
+    void updatePendingCalls_stampsLastChecked() {
+        var call = new com.tradevision.model.TradeCallRecord();
+        call.setId("c1");
+        when(callRepo.findByOutcome_ResultOrderByLastCheckedAtAscCalledAtAsc(eq("PENDING"), any()))
+            .thenReturn(java.util.List.of(call));
+        when(orderRepo.existsBySignalId("c1")).thenReturn(true);
+
+        updater.updatePendingCalls();
+
+        org.assertj.core.api.Assertions.assertThat(call.getLastCheckedAt()).isNotNull();
     }
 }

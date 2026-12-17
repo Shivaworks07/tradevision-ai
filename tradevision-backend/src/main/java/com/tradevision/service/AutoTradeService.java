@@ -259,7 +259,7 @@ public class AutoTradeService {
         mongoTemplate.updateFirst(
             new org.springframework.data.mongodb.core.query.Query(
                 org.springframework.data.mongodb.core.query.Criteria.where("id").is(profile.getId())),
-            new org.springframework.data.mongodb.core.query.Update().set("tradingHalted", true).set("haltReason", reason),
+            new org.springframework.data.mongodb.core.query.Update().set("tradingHalted", true).inc("safetyStateVersion", 1).set("haltReason", reason),
             RiskProfile.class);
     }
 
@@ -1239,7 +1239,7 @@ public class AutoTradeService {
                         + " consecutive order failures — halted for review.");
                     mongoTemplate.updateFirst(
                         new org.springframework.data.mongodb.core.query.Query(org.springframework.data.mongodb.core.query.Criteria.where("id").is(profile.getId())),
-                        new org.springframework.data.mongodb.core.query.Update().set("tradingHalted", true).set("haltReason", profile.getHaltReason()),
+                        new org.springframework.data.mongodb.core.query.Update().set("tradingHalted", true).inc("safetyStateVersion", 1).set("haltReason", profile.getHaltReason()),
                         RiskProfile.class);
                     credentialService.audit(profile.getUserId(), credential.getId(), credential.getBroker(),
                         "CIRCUIT_BREAKER_TRIPPED", profile.getHaltReason());

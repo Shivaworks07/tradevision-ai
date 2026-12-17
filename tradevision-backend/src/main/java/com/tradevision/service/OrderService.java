@@ -63,6 +63,9 @@ public class OrderService {
      *  instead of only marking it UNKNOWN and stopping there. */
     private final com.tradevision.repository.BrokerCredentialRepository credentialRepo;
     private final BrokerCredentialService credentialService;
+    private final com.tradevision.repository.ExecutionContextRepository executionContextRepo;
+    private final PositionSlotReservationService slotReservationService;
+    private final ExposureReservationService exposureReservationService;
 
     // The explicit legal-transition map. A transition not listed here is a bug in the calling
     // code, not something to silently allow — this is the invariant enforcement a formal OMS is
@@ -661,6 +664,7 @@ public class OrderService {
         });
         order.setStatus(newStatus);
         if (averageFillPrice != null) order.setAverageFillPrice(averageFillPrice);
+        releaseReservationsIfNothingBought(order);
         return order;
     }
 
@@ -841,11 +845,32 @@ public class OrderService {
         LocalDateTime now = LocalDateTime.now();
         for (OrderStatus status : java.util.List.of(OrderStatus.UNKNOWN, OrderStatus.RECONCILIATION_REQUIRED)) {
             for (Order order : orderRepo.findByStatusAndCreatedAtBefore(status, now.minusSeconds(30))) {
-                if (!"BUY".equals(order.getSide()) || "OCO_EXIT".equals(order.getOrderRole())) continue;
+                // Sells and stop orders too: a stuck one blocks resume just as much as a buy.
                 // The exchange's lookup can lag behind a placement that timed out.
                 boolean trustAbsent = order.getCreatedAt().isBefore(now.minus(ABSENT_ORDER_GRACE));
                 attemptBrokerVerification(order, trustAbsent, false);
             }
+        }
+    }
+
+    /**
+     * An entry order with an unknown outcome keeps its trade slot and exposure reserved. Once it is
+     * known to have bought nothing, they have to be given back or new trades stop for good.
+     */
+    void releaseReservationsIfNothingBought(Order order) {
+        if (!"BUY".equals(order.getSide()) || order.getClientOrderId() == null) return;
+        OrderStatus status = order.getStatus();
+        if (status != OrderStatus.REJECTED && status != OrderStatus.CANCELLED && status != OrderStatus.EXPIRED) return;
+        if (order.getFilledQuantity() != null && order.getFilledQuantity().signum() > 0) return;
+        try {
+            for (var context : executionContextRepo.findByClientOrderId(order.getClientOrderId())) {
+                if (context.getPositionId() != null) continue;
+                slotReservationService.release(context.getSlotReservationId());
+                slotReservationService.release(context.getPlanSlotReservationId());
+                exposureReservationService.release(context.getExposureReservationId());
+            }
+        } catch (Exception e) {
+            log.warn("Could not release the reservations of unfilled order {}: {}", order.getId(), e.getMessage());
         }
     }
 
@@ -876,6 +901,14 @@ public class OrderService {
             com.tradevision.service.broker.dto.OrderResult recoveryResult;
             boolean verificationSucceeded;
             try {
+                if ("OCO_EXIT".equals(order.getOrderRole())) {
+                    // A stop/target pair is an order list, looked up by its list id.
+                    var oco = adapter.getOcoStatusByClientOrderId(apiKey, apiSecret, credential.getMode(), order.getClientOrderId());
+                    if (oco == null || oco.orderListId() == null) return; // no answer either way
+                    recoverUnknown(order, new com.tradevision.service.broker.dto.OrderResult(true, oco.orderListId(),
+                        order.getClientOrderId(), "NEW", BigDecimal.ZERO, null, oco.rawResponse(), null, java.util.List.of()), true);
+                    return;
+                }
                 var status = adapter.getOrderStatusByClientOrderId(apiKey, apiSecret, credential.getMode(),
                     order.getSymbol(), order.getClientOrderId());
                 verificationSucceeded = true;
@@ -926,6 +959,7 @@ public class OrderService {
             }
             if (!verificationSucceeded && !flagFailedLookup) return;
             Order recovered = recoverUnknown(order, recoveryResult, verificationSucceeded);
+            releaseReservationsIfNothingBought(recovered);
             log.info("Stuck order {} (clientOrderId={}) resolved via broker verification: now {}.",
                 order.getId(), order.getClientOrderId(), recovered.getStatus());
         } catch (Exception e) {

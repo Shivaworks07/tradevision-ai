@@ -388,7 +388,7 @@ public class ExposureReservationService {
         String reason = "LIVE reservation could not " + failedTo + ": " + detail;
         mongoTemplate.updateFirst(
             new Query(where("credentialId").is(credentialId)),
-            new Update().set("tradingHalted", true).set("haltReason", reason),
+            new Update().set("tradingHalted", true).inc("safetyStateVersion", 1).set("haltReason", reason),
             com.tradevision.model.RiskProfile.class);
         incidentService.raiseCritical(null, credentialId, null, null, symbol, "LIVE_RESERVATION_TRANSACTION_UNAVAILABLE",
             "A LIVE-mode reservation for credential " + credentialId + " (" + symbol + ") could not " + failedTo + ": " + detail

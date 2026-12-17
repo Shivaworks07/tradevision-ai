@@ -1131,7 +1131,7 @@ public class PositionSafetyService {
                             mongoTemplate.updateFirst(
                                 new org.springframework.data.mongodb.core.query.Query(
                                     org.springframework.data.mongodb.core.query.Criteria.where("id").is(profile.getId())),
-                                new org.springframework.data.mongodb.core.query.Update().set("tradingHalted", true).set("haltReason", reason),
+                                new org.springframework.data.mongodb.core.query.Update().set("tradingHalted", true).inc("safetyStateVersion", 1).set("haltReason", reason),
                                 RiskProfile.class);
                         }
                         credentialService.audit(position.getUserId(), credential.getId(), credential.getBroker(),
@@ -1195,7 +1195,7 @@ public class PositionSafetyService {
                     mongoTemplate.updateFirst(
                         new org.springframework.data.mongodb.core.query.Query(
                             org.springframework.data.mongodb.core.query.Criteria.where("id").is(profile.getId())),
-                        new org.springframework.data.mongodb.core.query.Update().set("tradingHalted", true).set("haltReason", reason),
+                        new org.springframework.data.mongodb.core.query.Update().set("tradingHalted", true).inc("safetyStateVersion", 1).set("haltReason", reason),
                         RiskProfile.class);
                 }
                 credentialService.audit(position.getUserId(), credential.getId(), credential.getBroker(),
@@ -1377,7 +1377,7 @@ public class PositionSafetyService {
                     mongoTemplate.updateFirst(
                         new org.springframework.data.mongodb.core.query.Query(
                             org.springframework.data.mongodb.core.query.Criteria.where("id").is(profile.getId())),
-                        new org.springframework.data.mongodb.core.query.Update().set("tradingHalted", true).set("haltReason", reason),
+                        new org.springframework.data.mongodb.core.query.Update().set("tradingHalted", true).inc("safetyStateVersion", 1).set("haltReason", reason),
                         RiskProfile.class);
                 }
                 credentialService.audit(position.getUserId(), credential.getId(), credential.getBroker(),
@@ -1412,7 +1412,7 @@ public class PositionSafetyService {
                 mongoTemplate.updateFirst(
                     new org.springframework.data.mongodb.core.query.Query(
                         org.springframework.data.mongodb.core.query.Criteria.where("id").is(profile.getId())),
-                    new org.springframework.data.mongodb.core.query.Update().set("tradingHalted", true).set("haltReason", reason),
+                    new org.springframework.data.mongodb.core.query.Update().set("tradingHalted", true).inc("safetyStateVersion", 1).set("haltReason", reason),
                     RiskProfile.class);
             }
             credentialService.audit(position.getUserId(), credential.getId(), credential.getBroker(),
@@ -1469,7 +1469,7 @@ public class PositionSafetyService {
             new org.springframework.data.mongodb.core.query.Query(
                 org.springframework.data.mongodb.core.query.Criteria.where("id").is(profile.getId())),
             new org.springframework.data.mongodb.core.query.Update()
-                .set("tradingHalted", true).set("haltReason", haltReason).set("updatedAt", profile.getUpdatedAt()),
+                .set("tradingHalted", true).inc("safetyStateVersion", 1).set("haltReason", haltReason).set("updatedAt", profile.getUpdatedAt()),
             RiskProfile.class);
         // This is the single choke point every emergency-flatten-failure path in this file
         // routes through — the natural place to raise the incident and alert the account

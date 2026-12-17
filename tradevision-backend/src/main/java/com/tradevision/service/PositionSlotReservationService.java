@@ -195,7 +195,7 @@ public class PositionSlotReservationService {
         if (!key.startsWith("plan:")) {
             mongoTemplate.updateFirst(
                 new Query(where("credentialId").is(key)),
-                new Update().set("tradingHalted", true).set("haltReason", "LIVE slot reservation could not " + failedTo + ": " + detail),
+                new Update().set("tradingHalted", true).inc("safetyStateVersion", 1).set("haltReason", "LIVE slot reservation could not " + failedTo + ": " + detail),
                 com.tradevision.model.RiskProfile.class);
         }
         incidentService.raiseCritical(null, key.startsWith("plan:") ? null : key, null, null, null, "LIVE_RESERVATION_TRANSACTION_UNAVAILABLE",

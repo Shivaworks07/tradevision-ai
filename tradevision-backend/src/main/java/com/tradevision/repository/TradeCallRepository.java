@@ -24,7 +24,7 @@ public interface TradeCallRepository extends MongoRepository<TradeCallRecord, St
      * the calls that have been waiting longest, freeing room for the next-oldest ones,
      * instead of repeatedly re-fetching only the most recent page.
      */
-    List<TradeCallRecord> findByOutcome_ResultOrderByCalledAtAsc(String result, Pageable p);
+    List<TradeCallRecord> findByOutcome_ResultOrderByLastCheckedAtAscCalledAtAsc(String result, Pageable p);
     // ── Admin analytics ───────────────────────────────────────
     long countByCalledAtAfter(java.time.LocalDateTime since);
     long countByOutcome_ResultStartingWith(String prefix);

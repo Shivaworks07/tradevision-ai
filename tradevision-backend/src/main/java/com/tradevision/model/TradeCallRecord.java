@@ -80,6 +80,9 @@ public class TradeCallRecord {
     // ── Feature Set (ML training input) ──────────────────────
     private TradeFeatures features = new TradeFeatures();
 
+    /** When the outcome checker last looked at this call, so a backlog is checked in turn. */
+    private LocalDateTime lastCheckedAt;
+
     // ── Outcome (set after resolution) ───────────────────────
     private TradeOutcome outcome = new TradeOutcome();
 

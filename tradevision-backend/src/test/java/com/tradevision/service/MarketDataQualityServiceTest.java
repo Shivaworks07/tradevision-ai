@@ -137,8 +137,8 @@ class MarketDataQualityServiceTest {
     @DisplayName("checkVolumeAnomaly (via isMarketSafeToTrade): the latest candle's volume at 20x the recent average is flagged")
     void volumeAnomaly_detected() {
         List<Candle> candles = cleanCandles(30);
-        Candle last = candles.get(candles.size() - 1);
-        candles.set(candles.size() - 1, new Candle(last.time(), last.open(), last.high(), last.low(), last.close(), 20_000.0)); // avg is 1000
+        Candle last = candles.get(candles.size() - 2); // the last finished candle
+        candles.set(candles.size() - 2, new Candle(last.time(), last.open(), last.high(), last.low(), last.close(), 20_000.0)); // avg is 1000
         when(adapter.getSpread("BTCUSDT", BrokerMode.TESTNET)).thenReturn(new SpreadInfo(BigDecimal.valueOf(100), BigDecimal.valueOf(100.05), 0.05));
 
         var result = service.isMarketSafeToTrade("BTCUSDT", candles, 3600, adapter, BrokerMode.TESTNET);
@@ -241,5 +241,18 @@ class MarketDataQualityServiceTest {
 
         assertThat(result.safe()).isTrue();
         assertThat(result.issues()).noneMatch(i -> i.contains("depth imbalance"));
+    }
+
+    @Test
+    @DisplayName("checkVolumeAnomaly: the candle still forming is not judged on its partial volume")
+    void formingCandle_lowVolumeIgnored() {
+        List<Candle> candles = cleanCandles(30);
+        Candle last = candles.get(candles.size() - 1);
+        candles.set(candles.size() - 1, new Candle(last.time(), last.open(), last.high(), last.low(), last.close(), 5.0));
+        when(adapter.getSpread("BTCUSDT", BrokerMode.TESTNET)).thenReturn(new SpreadInfo(BigDecimal.valueOf(100), BigDecimal.valueOf(100.05), 0.05));
+
+        var result = service.isMarketSafeToTrade("BTCUSDT", candles, 3600, adapter, BrokerMode.TESTNET);
+
+        assertThat(result.issues()).noneMatch(i -> i.contains("Volume anomaly"));
     }
 }

@@ -67,7 +67,7 @@ public class MarketDataQualityService {
         checkMissingCandles(candles, expectedIntervalSeconds, issues);
         checkFreshness(candles, expectedIntervalSeconds, issues);
         checkPriceJumps(candles, issues);
-        checkVolumeAnomaly(candles, issues);
+        checkVolumeAnomaly(candles, expectedIntervalSeconds, issues);
         checkSpread(symbol, adapter, mode, issues);
         checkClockDrift(adapter, issues);
         checkDepthImbalance(symbol, adapter, mode, issues);
@@ -129,7 +129,13 @@ public class MarketDataQualityService {
         }
     }
 
-    private void checkVolumeAnomaly(List<Candle> candles, List<String> issues) {
+    private void checkVolumeAnomaly(List<Candle> all, long expectedIntervalSeconds, List<String> issues) {
+        // A candle still forming holds only part of its volume, so it would look abnormally quiet
+        // for most of every interval. Judge the last finished one.
+        Candle last = all.get(all.size() - 1);
+        boolean forming = last.time() + expectedIntervalSeconds * 1000 > System.currentTimeMillis();
+        List<Candle> candles = forming ? all.subList(0, all.size() - 1) : all;
+        if (candles.size() < 2) return;
         // Average over everything except the most recent candle, so the most recent candle can
         // actually be compared AGAINST that baseline rather than being part of its own baseline.
         List<Candle> history = candles.subList(0, candles.size() - 1);

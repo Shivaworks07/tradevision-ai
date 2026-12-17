@@ -139,6 +139,10 @@ public class OrderExecutionService {
      * Returns this user's order history, paginated across all of their credentials, sorted by
      * creation time descending. Page size is capped at 200 to keep each response bounded.
      */
+    public long historyCount(String userId) {
+        return orderRepo.countByUserId(userId);
+    }
+
     public List<Order> history(String userId, int page, int size) {
         var pageable = org.springframework.data.domain.PageRequest.of(Math.max(0, page), Math.min(Math.max(1, size), 200),
             org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "createdAt"));

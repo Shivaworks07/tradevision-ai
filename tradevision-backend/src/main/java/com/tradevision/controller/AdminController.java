@@ -161,6 +161,8 @@ public class AdminController {
         if (!isAdmin(userId)) return forbidden();
         if (!role.equals("ADMIN") && !role.equals("USER"))
             return ResponseEntity.badRequest().body(ApiResponse.error("Role must be ADMIN or USER"));
+        if (id.equals(userId) && role.equals("USER"))
+            return ResponseEntity.badRequest().body(ApiResponse.error("You cannot remove your own admin role."));
         return userRepo.findById(id).map(u -> {
             u.setRole(role);
             userRepo.save(u);

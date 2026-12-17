@@ -213,6 +213,24 @@ public class TradeCallService {
             userId, symbol.toUpperCase(), PageRequest.of(0, 10)));
     }
 
+    public ApiResponse<?> getHistory(String userId, String market, String result, int page) {
+        var where = org.springframework.data.mongodb.core.query.Criteria.where("userId").is(userId);
+        if (!"ALL".equals(market)) where.and("market").is(market);
+        switch (result) {
+            case "WIN" -> where.and("outcome.result").regex("^HIT_T");
+            case "LOSS" -> where.and("outcome.result").is("HIT_SL");
+            case "PENDING" -> where.and("outcome.result").in("PENDING", null);
+            default -> { }
+        }
+        var query = org.springframework.data.mongodb.core.query.Query.query(where);
+        long total = mongoTemplate.count(query, com.tradevision.model.TradeCallRecord.class);
+        int p = Math.max(0, page);
+        query.with(org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "calledAt"))
+            .skip((long) p * com.tradevision.dto.PageDto.SIZE).limit(com.tradevision.dto.PageDto.SIZE);
+        return ApiResponse.ok("OK", new com.tradevision.dto.PageDto<>(
+            mongoTemplate.find(query, com.tradevision.model.TradeCallRecord.class), p, com.tradevision.dto.PageDto.SIZE, total));
+    }
+
     public ApiResponse<?> getRecentCalls(String userId, int limit) {
         return ApiResponse.ok("OK", callRepo.findByUserIdOrderByCalledAtDesc(
             userId, PageRequest.of(0, Math.min(limit, 100))));

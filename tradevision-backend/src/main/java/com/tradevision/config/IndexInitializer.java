@@ -226,6 +226,7 @@ public class IndexInitializer {
         ensureRawCollectionTtlIndex("otp_initiate_by_ip", "windowStart", Duration.ofSeconds(7200));
         ensureRawCollectionTtlIndex("otp_resend_by_identifier", "windowStart", Duration.ofSeconds(60));
         ensureRawCollectionTtlIndex("otp_verify_by_identifier_ip", "windowStart", Duration.ofSeconds(1800));
+        ensureRawCollectionTtlIndex("admin_login_by_ip", "windowStart", Duration.ofSeconds(1800));
         // AuthController.checkEmail/checkMobile rate-limit collection; AuthController.ACCOUNT_CHECK_IP_WINDOW_SECONDS
         // is 3600s, so 2x that here.
         ensureRawCollectionTtlIndex("account_check_by_ip", "windowStart", Duration.ofSeconds(7200));

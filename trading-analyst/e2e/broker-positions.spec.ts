@@ -17,9 +17,9 @@ async function mockApi(page: Page, overrides: Record<string, unknown> = {}): Pro
     '/user/profile': user,
     '/broker/list': [credential],
     '/broker/c1/balance': [],
-    '/broker/orders/history': [],
+    '/broker/orders/history': { items: [], total: 0 },
     '/broker/risk-profile/c1': { autoTradeEnabled: true, enabledSymbols: ['BTCUSDT'], tradingHalted: true, haltReason: 'Max drawdown reached' },
-    '/positions/c1': [],
+    '/positions/c1': { items: [], total: 0 },
     '/positions/credential/c1/incidents': [],
     ...overrides
   };

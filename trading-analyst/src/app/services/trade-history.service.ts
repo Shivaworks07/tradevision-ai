@@ -112,6 +112,13 @@ export class TradeHistoryService {
       .pipe(catchError(() => of({ data: [] })));
   }
 
+  /** One page (20) of the track record. */
+  getHistory(market: string, result: string, page: number): Observable<any> {
+    if (!this.authSvc.isLoggedIn) return of({ data: { items: [], total: 0 } });
+    return this.http.get<any>(`${this.API}/history?market=${market}&result=${result}&page=${page}`)
+      .pipe(catchError(() => of({ data: { items: [], total: 0 } })));
+  }
+
   // Mark a call result (HIT_T1, HIT_T2, HIT_T3, HIT_SL)
   updateResult(callId: string, result: string, exitPrice: number): Observable<any> {
     return this.http.post(`${this.API}/result`, { id: callId, callId, result, exitPrice })

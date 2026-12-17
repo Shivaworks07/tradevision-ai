@@ -1,0 +1,197 @@
+<div class="panel">
+  <header>
+    <strong>TradeVision Admin</strong>
+    <span class="me">{{ auth.currentUser()?.email }}</span>
+    <a routerLink="/app">Trading app</a>
+    <button type="button" (click)="logout()">Logout</button>
+  </header>
+  <nav>
+    @for (t of tabs; track t.id) {
+      <button type="button" [class.on]="tab === t.id" (click)="open(t.id)">{{ t.label }}</button>
+    }
+  </nav>
+
+  @if (error) { <div class="msg err" role="alert">{{ error }}</div> }
+
+  @if (tab === 'overview') { <app-admin></app-admin> }
+
+  @if (tab === 'users') {
+    <section>
+      @if (stats) {
+        <div class="cards">
+          <div><b>{{ stats.registered }}</b><span>Registered</span></div>
+          <div><b>{{ stats.verified }}</b><span>Verified</span></div>
+          <div><b>{{ stats.loggedIn }}</b><span>Logged in</span></div>
+          <div><b>{{ stats.activeNow }}</b><span>Active now (15 min)</span></div>
+          <div><b>{{ stats.activeToday }}</b><span>Active today</span></div>
+          <div><b>{{ stats.blocked }}</b><span>Blocked</span></div>
+        </div>
+      }
+      <form class="bar" (ngSubmit)="load(0)">
+        <input name="search" [(ngModel)]="search" placeholder="Search name, email or mobile" aria-label="Search users">
+        <select name="filter" [(ngModel)]="userFilter" (ngModelChange)="load(0)" aria-label="Show">
+          <option value="ALL">All users</option>
+          <option value="LOGGED_IN">Logged in</option>
+          <option value="ACTIVE">Active now</option>
+          <option value="BLOCKED">Blocked</option>
+          <option value="ADMIN">Admins</option>
+        </select>
+        <button type="submit">Search</button>
+      </form>
+
+      @if (notice) { <div class="msg" role="status">{{ notice }}</div> }
+      @if (detail; as d) {
+        <div class="detail">
+          <div class="bar">
+            <strong>{{ d.account.user.firstName }} {{ d.account.user.lastName }}</strong>
+            <button type="button" (click)="closeUser()">Close</button>
+          </div>
+          <dl>
+            <dt>Email</dt><dd>{{ d.account.user.email || '—' }}</dd>
+            <dt>Mobile</dt><dd>{{ d.account.user.mobile || '—' }}</dd>
+            <dt>User id</dt><dd>{{ d.account.user.id }}</dd>
+            <dt>Role</dt><dd>{{ d.account.user.role }}</dd>
+            <dt>Verified</dt><dd>{{ d.account.user.verified ? 'Yes' : 'No' }}</dd>
+            <dt>Registered</dt><dd>{{ d.account.user.createdAt | date:'medium' }}</dd>
+            <dt>Last login</dt><dd>{{ (d.account.user.lastLogin | date:'medium') || 'Never' }}</dd>
+            <dt>Last seen</dt><dd>{{ (d.lastSeen | date:'medium') || 'Not in the last 7 days' }}</dd>
+            <dt>Trading platform</dt><dd>{{ d.tradingPlatform || '—' }}</dd>
+            <dt>Watchlist</dt><dd>{{ d.favoriteStocks?.length || 0 }} stocks, {{ d.favoriteCryptos?.length || 0 }} crypto, {{ d.favoriteForex?.length || 0 }} forex</dd>
+            <dt>Positions</dt><dd>{{ d.openPositions }} open, {{ d.closedPositions }} closed</dd>
+            <dt>Orders / signals</dt><dd>{{ d.orders }} / {{ d.signals }}</dd>
+            <dt>Open incidents</dt><dd>{{ d.openIncidents }}</dd>
+            <dt>Broker connections</dt>
+            <dd>
+              @for (c of d.connections; track $index) {
+                <div>{{ c.broker }} {{ c.mode }} · {{ c.active ? 'active' : 'removed' }} · auto-trade {{ c.autoTrade ? 'on' : 'off' }}
+                  @if (c.halted) { · halted: {{ c.haltReason }} }
+                </div>
+              } @empty { None }
+            </dd>
+          </dl>
+          <div class="bar">
+            <button type="button" [disabled]="busy" (click)="signOutUser()">Sign out everywhere</button>
+            @if (d.account.blocked) {
+              <button type="button" [disabled]="busy" (click)="setBlocked(false)">Unblock</button>
+            } @else if (d.account.user.role !== 'ADMIN') {
+              <button type="button" class="danger" [disabled]="busy" (click)="setBlocked(true)">Block user</button>
+            }
+          </div>
+        </div>
+      }
+
+      @if (list) {
+        <div class="scroll"><table>
+          <thead><tr><th>Name</th><th>Email / mobile</th><th>Status</th><th>Registered</th><th>Last login</th></tr></thead>
+          <tbody>
+            @for (row of list.items; track row.user.id) {
+              <tr class="click" tabindex="0" (click)="showUser(row.user.id)" (keyup.enter)="showUser(row.user.id)">
+                <td>{{ row.user.firstName }} {{ row.user.lastName }} @if (row.user.role === 'ADMIN') { <em>admin</em> }</td>
+                <td>{{ who(row.user) }}</td>
+                <td>{{ row.blocked ? 'Blocked' : row.activeNow ? 'Active now' : row.loggedIn ? 'Logged in' : 'Logged out' }}</td>
+                <td>{{ row.user.createdAt | date:'dd MMM yy' }}</td>
+                <td>{{ row.user.lastLogin | date:'dd MMM, HH:mm' }}</td>
+              </tr>
+            } @empty { <tr><td colspan="5">No users match.</td></tr> }
+          </tbody>
+        </table></div>
+      }
+    </section>
+  }
+
+  @if (tab === 'api') {
+    <section>
+      <div class="bar">
+        <select [(ngModel)]="hours" (ngModelChange)="load(0)" aria-label="Period">
+          <option [ngValue]="1">Last hour</option>
+          <option [ngValue]="24">Last 24 hours</option>
+          <option [ngValue]="168">Last 7 days</option>
+        </select>
+        <select [(ngModel)]="sort" (ngModelChange)="load(0)" aria-label="Sort by">
+          <option value="p95">Slowest first</option>
+          <option value="calls">Most called</option>
+          <option value="errors">Most errors</option>
+        </select>
+      </div>
+      @if (perf) {
+        <div class="cards">
+          <div><b>{{ perf.requests }}</b><span>Requests</span></div>
+          <div><b>{{ perf.avgMs }} ms</b><span>Average</span></div>
+          <div><b>{{ perf.p95Ms }} ms</b><span>95% answered within</span></div>
+          <div><b>{{ perf.errors }}</b><span>Errors</span></div>
+        </div>
+        @if (perf.truncated) { <div class="msg">Only the newest {{ perf.requests }} requests of this period are counted.</div> }
+      }
+      @if (list) {
+        <div class="scroll"><table>
+          <thead><tr><th>API</th><th>Calls</th><th>Average ms</th><th>p95 ms</th><th>Slowest ms</th><th>Errors</th></tr></thead>
+          <tbody>
+            @for (e of list.items; track e.method + e.endpoint) {
+              <tr><td>{{ e.method }} {{ e.endpoint }}</td><td>{{ e.calls }}</td><td>{{ e.avgMs }}</td><td>{{ e.p95Ms }}</td><td>{{ e.maxMs }}</td><td>{{ e.errors }}</td></tr>
+            } @empty { <tr><td colspan="6">No requests in this period.</td></tr> }
+          </tbody>
+        </table></div>
+      }
+    </section>
+  }
+
+  @if (tab === 'errors' && list) {
+    <section>
+      <div class="scroll"><table>
+        <thead><tr><th>When</th><th>API</th><th>Status</th><th>ms</th><th>User</th></tr></thead>
+        <tbody>
+          @for (e of list.items; track $index) {
+            <tr><td>{{ e.at | date:'dd MMM, HH:mm:ss' }}</td><td>{{ e.method }} {{ e.endpoint }}</td><td>{{ e.status }}</td><td>{{ e.latencyMs }}</td><td>{{ e.user || '—' }}</td></tr>
+          } @empty { <tr><td colspan="5">No errors in the last 7 days.</td></tr> }
+        </tbody>
+      </table></div>
+    </section>
+  }
+
+  @if (tab === 'incidents') {
+    <section>
+      <label class="bar"><input type="checkbox" [(ngModel)]="openOnly" (ngModelChange)="load(0)"> Unresolved only</label>
+      @if (list) {
+        <div class="scroll"><table>
+          <thead><tr><th>When</th><th>Severity</th><th>Type</th><th>Symbol</th><th>User</th><th>What happened</th></tr></thead>
+          <tbody>
+            @for (i of list.items; track i.id) {
+              <tr><td>{{ i.createdAt | date:'dd MMM, HH:mm' }}</td><td>{{ i.severity }}</td><td>{{ i.type }}</td><td>{{ i.symbol || '—' }}</td><td>{{ i.user || '—' }}</td>
+                <td>{{ i.message }} @if (i.resolvedAt) { <em>Resolved: {{ i.resolution }}</em> }</td></tr>
+            } @empty { <tr><td colspan="6">No incidents.</td></tr> }
+          </tbody>
+        </table></div>
+      }
+    </section>
+  }
+
+  @if (tab === 'activity' && list) {
+    <section>
+      <div class="scroll"><table>
+        <thead><tr><th>When</th><th>Admin</th><th>Action</th><th>User</th><th>Note</th></tr></thead>
+        <tbody>
+          @for (a of list.items; track $index) {
+            <tr><td>{{ a.at | date:'dd MMM, HH:mm' }}</td><td>{{ a.admin }}</td><td>{{ a.action }}</td><td>{{ a.target || '—' }}</td><td>{{ a.detail || '' }}</td></tr>
+          } @empty { <tr><td colspan="5">No admin actions yet.</td></tr> }
+        </tbody>
+      </table></div>
+    </section>
+  }
+
+  @if (tab === 'system' && system) {
+    <section>
+      <div class="cards">
+        <div><b>{{ system.databaseUp ? 'Up' : 'DOWN' }}</b><span>Database</span></div>
+        <div><b>{{ uptime(system.uptimeSeconds) }}</b><span>Server running for</span></div>
+        <div><b>{{ system.memoryUsedMb }} / {{ system.memoryMaxMb }} MB</b><span>Memory</span></div>
+        <div><b>{{ system.liveConnections }}</b><span>Live connections</span></div>
+        <div><b>{{ system.autoTradeConnections }}</b><span>Auto-trading on</span></div>
+        <div><b>{{ system.haltedConnections }}</b><span>Halted</span></div>
+        <div><b>{{ system.openPositions }}</b><span>Open positions</span></div>
+        <div><b>{{ system.openIncidents }}</b><span>Open incidents</span></div>
+      </div>
+    </section>
+  }
+
+  @if (list) { <app-pager [page]="list.page" [size]="list.size" [total]="list.total" (pageChange)="load($event)"></app-pager> }
+</div>

@@ -2,7 +2,6 @@ package com.tradevision.config;
 
 import com.tradevision.model.ApiMetric;
 import com.tradevision.service.MetricsService;
-import com.tradevision.util.JwtUtil;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -21,8 +20,10 @@ import java.io.IOException;
 @RequiredArgsConstructor
 public class MetricsFilter extends OncePerRequestFilter {
 
+    /** Set by the sign-in filter once it knows who is calling, from the cookie or the header. */
+    static final String USER_ID_ATTRIBUTE = "tv.userId";
+
     private final MetricsService metricsService;
-    private final JwtUtil jwt;
 
     @Override
     protected void doFilterInternal(HttpServletRequest req,
@@ -48,14 +49,7 @@ public class MetricsFilter extends OncePerRequestFilter {
             m.setLatencyMs(latency);
             m.setError(status >= 400);
 
-            // Extract userId from JWT if present (non-blocking)
-            try {
-                String h = req.getHeader("Authorization");
-                if (h != null && h.startsWith("Bearer ")) {
-                    String tok = h.substring(7);
-                    if (jwt.isValid(tok)) m.setUserId(jwt.getUserId(tok));
-                }
-            } catch (Exception ignored) {}
+            if (req.getAttribute(USER_ID_ATTRIBUTE) instanceof String userId) m.setUserId(userId);
 
             metricsService.recordAsync(m);
         }

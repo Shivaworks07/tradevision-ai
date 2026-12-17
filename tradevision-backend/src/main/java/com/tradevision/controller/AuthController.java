@@ -35,6 +35,7 @@ import java.util.Map;
 public class AuthController {
 
     private final AuthService authService;
+    private final com.tradevision.service.AdminAccountService adminAccountService;
     private final JwtUtil     jwt;
     // Per-IP throttle for OTP requests, so a single IP can't cycle through many identifiers to
     // send unlimited OTP requests. Reuses the same spoofing-aware IP extraction as
@@ -190,6 +191,18 @@ public class AuthController {
         if (!allowOtpGuess(req, httpReq)) return tooManyGuesses();
         req.setPurpose("LOGIN");
         return verifyCode(req, response, httpReq);
+    }
+
+    /** Password sign-in for the admin configured in the environment; everyone else uses a one-time code. */
+    @PostMapping("/admin/login")
+    public ResponseEntity<?> adminLogin(@RequestBody Map<String,String> req, HttpServletRequest httpReq,
+                                        HttpServletResponse response) {
+        if (!distributedRateLimitService.allow("admin_login_by_ip", clientIp(httpReq), 5, 900)) {
+            return ResponseEntity.status(429).body(ApiResponse.error("Too many attempts. Try again in 15 minutes."));
+        }
+        ApiResponse<?> result = adminAccountService.login(req.get("email"), req.get("password"));
+        setCookiesIfTokenResponse(response, result);
+        return ResponseEntity.ok(result);
     }
 
     // ── Token management ──────────────────────────────────────

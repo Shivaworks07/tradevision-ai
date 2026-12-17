@@ -262,6 +262,8 @@
           @if (!loadingFeedback && feedbackItems.length===0) {
             <div class="fb-empty">No feedback yet.</div>
           }
+          <app-pager [page]="feedbackPage" [total]="feedbackTotal"
+                     (pageChange)="loadFeedback(feedbackFilter, feedbackTypeFilter, $event)"></app-pager>
           @if (!loadingFeedback && feedbackItems.length>0) {
             <div class="fb-list">
               @for (f of feedbackItems; track f) {

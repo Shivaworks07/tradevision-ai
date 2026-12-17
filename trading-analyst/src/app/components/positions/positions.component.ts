@@ -12,9 +12,11 @@ import { environment } from '../../../environments/environment';
  * needing to check the exchange directly. Also exposes the two safe manual
  * interventions an operator may need: Emergency Flatten and Reconcile Now.
  */
+import { PagerComponent } from '../../shared/pager.component';
+
 @Component({
     selector: 'app-positions',
-    imports: [CommonModule, FormsModule],
+    imports: [CommonModule, FormsModule, PagerComponent],
     templateUrl: './positions.component.html',
     changeDetection: ChangeDetectionStrategy.Eager,
     styleUrl: './positions.component.scss'
@@ -64,21 +66,34 @@ export class PositionsComponent implements OnInit, OnDestroy {
     if (this.priceRefreshHandle) clearInterval(this.priceRefreshHandle);
   }
 
+  page = 0;
+  total = 0;
+
   onCredentialChange() {
+    this.page = 0;
     this.refresh();
   }
 
   onStatusFilterChange() {
+    this.page = 0;
+    this.refresh();
+  }
+
+  goToPage(page: number) {
+    this.page = page;
     this.refresh();
   }
 
   refresh() {
     if (!this.selectedCredentialId) return;
     this.loading = true;
-    this.positionService.list(this.selectedCredentialId, this.statusFilter).subscribe({
+    this.positionService.list(this.selectedCredentialId, this.statusFilter, this.page).subscribe({
       next: (r: any) => {
-        this.positions = r?.data || [];
+        this.positions = r?.data?.items || [];
+        this.total = r?.data?.total || 0;
         this.loading = false;
+        // Closing the last record of the last page leaves it empty; step back.
+        if (!this.positions.length && this.page > 0) { this.goToPage(this.page - 1); return; }
         this.refreshPrices();
       },
       error: () => { this.loading = false; this.showToast('Could not load positions.', true); }

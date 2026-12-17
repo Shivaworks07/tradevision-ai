@@ -96,7 +96,7 @@
                 (click)="filterMarket=f.value; applyFilters()">{{f.label}}</button>
               }
             </div>
-            <span class="trf-count">{{filteredCalls.length}} signals</span>
+            <span class="trf-count">{{total}} signals</span>
           </div>
           <!-- Track Record Table -->
           <div class="section-title">Recent Signals — Track Record</div>
@@ -123,6 +123,7 @@
               </div>
             }
           </div>
+          <app-pager [page]="page" [total]="total" (pageChange)="applyFilters($event)"></app-pager>
           <!-- Trust section -->
           @if (allTimeStats && allTimeStats.total >= 10) {
             <div class="trust-section">

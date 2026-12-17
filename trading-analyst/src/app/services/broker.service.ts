@@ -104,9 +104,9 @@ export class BrokerService {
     });
   }
 
-  history(): Observable<any> {
-    return this.http.get(`${this.API}/orders/history`).pipe(
-      tap((r: any) => { if (r.success) this.orderHistory.set(r.data); })
+  history(page = 0): Observable<any> {
+    return this.http.get(`${this.API}/orders/history?page=${page}&size=20`).pipe(
+      tap((r: any) => { if (r.success) this.orderHistory.set(r.data?.items || []); })
     );
   }
 

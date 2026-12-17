@@ -239,7 +239,12 @@ public class AuthService {
         user.setFailedOtpAttempts(0);
         user = userRepo.save(user);
 
-        // Issue tokens
+        if (user.isBlocked()) return ApiResponse.error("This account is disabled. Contact support.");
+        return issueSession(user);
+    }
+
+    /** Starts a session for an account whose identity has already been proved. */
+    ApiResponse<?> issueSession(User user) {
         String accessToken  = jwt.generateToken(
             user.getEmail() != null ? user.getEmail() : user.getMobile(),
             user.getId(), user.getTokenVersion());
@@ -260,6 +265,7 @@ public class AuthService {
             var userOpt = userRepo.findById(userId);
             if (userOpt.isEmpty()) return ApiResponse.error("User not found.");
             User user = userOpt.get();
+            if (user.isBlocked()) return ApiResponse.error("This account is disabled. Contact support.");
             String presentedHash = jwt.hashToken(refreshToken);
             if (!presentedHash.equals(user.getRefreshTokenHash())) {
                 // Refresh-token reuse detection (full context in
@@ -453,6 +459,7 @@ public class AuthService {
         dto.setFavoriteStocks(u.getFavoriteStocks()); dto.setFavoriteCryptos(u.getFavoriteCryptos());
         dto.setFavoriteForex(u.getFavoriteForex());
         dto.setAlertWebhookUrl(u.getAlertWebhookUrl());
+        dto.setRole(u.getRole());
         return dto;
     }
 }

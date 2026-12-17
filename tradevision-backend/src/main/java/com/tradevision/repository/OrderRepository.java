@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Optional;
 
 public interface OrderRepository extends MongoRepository<Order, String> {
+    long countByUserId(String userId);
     Optional<Order> findByClientOrderId(String clientOrderId);
     /**
      * Bounded, paginated query letting an operator trace which specific orders a given

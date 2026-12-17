@@ -55,9 +55,9 @@ export class PositionService {
 
   constructor(private http: HttpClient) {}
 
-  list(credentialId: string, status: string = 'ALL'): Observable<any> {
-    return this.http.get(`${this.API}/${credentialId}?status=${status}`).pipe(
-      tap((r: any) => { if (r.success) this.positions.set(r.data); })
+  list(credentialId: string, status: string = 'ALL', page = 0): Observable<any> {
+    return this.http.get(`${this.API}/${credentialId}?status=${status}&page=${page}&size=20`).pipe(
+      tap((r: any) => { if (r.success) this.positions.set(r.data?.items || []); })
     );
   }
 

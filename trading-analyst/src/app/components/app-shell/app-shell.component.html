@@ -151,7 +151,7 @@
   <aside class="drawer" [class.open]="menuOpen">
     <a class="drawer-link" routerLink="/app/settings" (click)="menuOpen=false">⚙ Settings</a>
     @if (isAdmin) {
-      <a class="drawer-link adm" routerLink="/app/admin" (click)="menuOpen=false">🛡 Admin</a>
+      <a class="drawer-link adm" routerLink="/admin" (click)="menuOpen=false">🛡 Admin</a>
     }
     <div class="drawer-brand">
       <tv-icon name="lightning" [size]="18" style="color:#00D4FF"></tv-icon>

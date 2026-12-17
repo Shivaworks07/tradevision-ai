@@ -7,6 +7,7 @@ import { RouterModule } from '@angular/router';
 import { interval, Subscription, timer } from 'rxjs';
 import { switchMap, startWith, retry, catchError } from 'rxjs/operators';
 import { of } from 'rxjs';
+import { PagerComponent } from '../../shared/pager.component';
 
 
 // ── Admin Dashboard Types ─────────────────────────────────
@@ -67,7 +68,7 @@ interface ReconciliationReport {
 
 @Component({
     selector: 'app-admin',
-    imports: [CommonModule, RouterModule],
+    imports: [CommonModule, RouterModule, PagerComponent],
     templateUrl: './admin.component.html',
     changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./admin.component.scss']
@@ -112,6 +113,7 @@ export class AdminComponent implements OnInit, OnDestroy {
       error: () => {}   // catchError above handles all errors
     });
     this.loadOpsHealth();
+    this.loadFeedback();
   }
 
   ngOnDestroy() { this.sub?.unsubscribe(); this.opsSub?.unsubscribe(); }
@@ -212,30 +214,34 @@ export class AdminComponent implements OnInit, OnDestroy {
   adminNote             = '';
   loadingFeedback       = false;
 
-  loadFeedback(status='', type='') {
+  feedbackPage          = 0;
+  feedbackTotal         = 0;
+
+  loadFeedback(status='', type='', page=0) {
+    this.feedbackPage = page;
     this.loadingFeedback = true;
     this.feedbackFilter = status; this.feedbackTypeFilter = type;
     // Uses environment.apiUrl so requests resolve correctly across environments,
     // consistent with the other endpoints in this component.
-    let url = `${environment.apiUrl}/feedback/admin?size=50`;
+    let url = `${environment.apiUrl}/feedback/admin?size=20&page=${page}`;
     if (status) url += `&status=${status}`;
     if (type)   url += `&type=${type}`;
     this.http.get<any>(url).subscribe({
-      next: r => { this.feedbackItems = r?.data?.items || []; this.feedbackStats = r?.data?.stats || {}; this.loadingFeedback = false; },
+      next: r => { this.feedbackItems = r?.data?.items || []; this.feedbackStats = r?.data?.stats || {}; this.feedbackTotal = r?.data?.total || 0; this.loadingFeedback = false; },
       error: () => this.loadingFeedback = false
     });
   }
 
   updateFeedback(id: string, patch: any) {
     this.http.patch<any>(`${environment.apiUrl}/feedback/admin/${id}`, patch).subscribe({
-      next: () => this.loadFeedback(this.feedbackFilter, this.feedbackTypeFilter)
+      next: () => this.loadFeedback(this.feedbackFilter, this.feedbackTypeFilter, this.feedbackPage)
     });
   }
 
   deleteFeedback(id: string) {
     if (!confirm('Delete this feedback?')) return;
     this.http.delete(`${environment.apiUrl}/feedback/admin/${id}`).subscribe({
-      next: () => this.loadFeedback(this.feedbackFilter, this.feedbackTypeFilter)
+      next: () => this.loadFeedback(this.feedbackFilter, this.feedbackTypeFilter, this.feedbackPage)
     });
   }
 

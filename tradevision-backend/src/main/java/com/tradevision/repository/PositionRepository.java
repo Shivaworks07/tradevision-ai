@@ -6,6 +6,10 @@ import org.springframework.data.mongodb.repository.MongoRepository;
 import java.util.List;
 
 public interface PositionRepository extends MongoRepository<Position, String> {
+    java.util.List<Position> findByUserIdAndCredentialIdAndStatus(String userId, String credentialId, String status,
+                                                                   org.springframework.data.domain.Pageable pageable);
+    long countByUserIdAndCredentialId(String userId, String credentialId);
+    long countByUserIdAndCredentialIdAndStatus(String userId, String credentialId, String status);
     List<Position> findByUserIdAndCredentialIdAndStatus(String userId, String credentialId, String status);
     /**
      * Counts open positions across every credential for a user, so a destructive action

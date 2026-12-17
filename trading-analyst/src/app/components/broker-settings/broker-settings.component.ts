@@ -11,9 +11,11 @@ import { BrokerService, BrokerCredentialResponse, AssetBalance, RiskProfile, Exe
  * controls. Nothing here bypasses the backend's safety checks — every button just calls the
  * matching /api/broker/** endpoint and shows whatever it says back, including rejections.
  */
+import { PagerComponent } from '../../shared/pager.component';
+
 @Component({
     selector: 'app-broker-settings',
-    imports: [CommonModule, FormsModule, RouterLink],
+    imports: [CommonModule, FormsModule, RouterLink, PagerComponent],
     templateUrl: './broker-settings.component.html',
     changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./broker-settings.component.scss']
@@ -35,26 +37,20 @@ export class BrokerSettingsComponent implements OnInit {
   loading = signal(false);
   message = signal<{ type: 'ok' | 'error'; text: string } | null>(null);
 
-  // Paged client-side (both endpoints return the full list in one call) so the credential
-  // list and order history stay a fixed, short height no matter how many accumulate, keeping
+  // Credentials and balances are paged here (their endpoints return everything); order history
+  // is paged by the server. Both keep the lists a fixed height, keeping
   // the manual-order/auto-trade sections below reachable without a long scroll.
   readonly credPageSize = 5;
-  readonly ordPageSize = 8;
   readonly balPageSize = 6;
   credPage = signal(0);
   ordPage = signal(0);
+  ordTotal = signal(0);
   balPage = signal(0);
 
   credTotalPages = computed(() => Math.max(1, Math.ceil(this.credentials().length / this.credPageSize)));
   pagedCredentials = computed(() => {
     const start = this.credPage() * this.credPageSize;
     return this.credentials().slice(start, start + this.credPageSize);
-  });
-
-  ordTotalPages = computed(() => Math.max(1, Math.ceil(this.orders().length / this.ordPageSize)));
-  pagedOrders = computed(() => {
-    const start = this.ordPage() * this.ordPageSize;
-    return this.orders().slice(start, start + this.ordPageSize);
   });
 
   // Testnet accounts often carry dozens of near-zero asset balances; paging this list keeps
@@ -68,8 +64,6 @@ export class BrokerSettingsComponent implements OnInit {
 
   credPrevPage() { this.credPage.set(Math.max(0, this.credPage() - 1)); }
   credNextPage() { this.credPage.set(Math.min(this.credTotalPages() - 1, this.credPage() + 1)); }
-  ordPrevPage() { this.ordPage.set(Math.max(0, this.ordPage() - 1)); }
-  ordNextPage() { this.ordPage.set(Math.min(this.ordTotalPages() - 1, this.ordPage() + 1)); }
   balPrevPage() { this.balPage.set(Math.max(0, this.balPage() - 1)); }
   balNextPage() { this.balPage.set(Math.min(this.balTotalPages() - 1, this.balPage() + 1)); }
 
@@ -234,8 +228,12 @@ export class BrokerSettingsComponent implements OnInit {
     });
   }
 
-  loadHistory() {
-    this.broker.history().subscribe({ next: (r: any) => { this.orders.set(r.data || []); this.ordPage.set(0); } });
+  loadHistory(page = 0) {
+    this.broker.history(page).subscribe({ next: (r: any) => {
+      this.orders.set(r.data?.items || []);
+      this.ordPage.set(page);
+      this.ordTotal.set(r.data?.total || 0);
+    } });
   }
 
   placeTestOrder() {

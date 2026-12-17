@@ -78,4 +78,17 @@ public class PositionController {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponse.error(e.getMessage()));
         }
     }
+
+    @PostMapping("/incidents/{incidentId}/resolve")
+    public ResponseEntity<?> resolveIncident(@AuthenticationPrincipal String userId, @PathVariable String incidentId,
+                                             @RequestBody(required = false) java.util.Map<String, String> body) {
+        try {
+            dashboardService.resolveIncident(userId, incidentId, body == null ? null : body.get("note"));
+            return ResponseEntity.ok(ApiResponse.ok("Incident marked resolved.", null));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponse.error(e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.error(e.getMessage()));
+        }
+    }
 }

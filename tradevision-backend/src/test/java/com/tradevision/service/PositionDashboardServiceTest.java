@@ -228,4 +228,32 @@ class PositionDashboardServiceTest {
         assertThat(result.get(0).protectedByOco()).isFalse();
         assertThat(result.get(0).protectedQuantity()).isNull();
     }
+
+    @org.junit.jupiter.api.Test
+    void resolveIncident_needsANote_andStampsResolvedAt() {
+        var incident = new com.tradevision.model.TradingIncident();
+        incident.setId("i1"); incident.setUserId("user1"); incident.setCredentialId("cred1"); incident.setType("POSITION_LEDGER_MISMATCH");
+        org.mockito.Mockito.when(incidentRepo.findById("i1")).thenReturn(java.util.Optional.of(incident));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.resolveIncident("user1", "i1", " "))
+            .isInstanceOf(IllegalStateException.class);
+        org.assertj.core.api.Assertions.assertThat(incident.getResolvedAt()).isNull();
+
+        service.resolveIncident("user1", "i1", "checked on the exchange");
+        org.assertj.core.api.Assertions.assertThat(incident.getResolvedAt()).isNotNull();
+        org.mockito.Mockito.verify(incidentRepo).save(incident);
+    }
+
+    @org.junit.jupiter.api.Test
+    void resolveIncident_refusesSomeoneElsesCredential() {
+        var incident = new com.tradevision.model.TradingIncident();
+        incident.setId("i1"); incident.setCredentialId("cred1");
+        org.mockito.Mockito.when(incidentRepo.findById("i1")).thenReturn(java.util.Optional.of(incident));
+        org.mockito.Mockito.when(credentialService.ownedCredential("intruder", "cred1"))
+            .thenThrow(new IllegalArgumentException("Credential not found."));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.resolveIncident("intruder", "i1", "let me in please"))
+            .isInstanceOf(IllegalArgumentException.class);
+        org.mockito.Mockito.verify(incidentRepo, org.mockito.Mockito.never()).save(org.mockito.ArgumentMatchers.any());
+    }
 }

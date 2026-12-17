@@ -738,7 +738,7 @@ public class RiskProfileService {
     public long emergencyRevokeAll(String userId, String reason) {
         String effectiveReason = reason != null && !reason.isBlank() ? reason : "Emergency account revocation requested by user.";
         long affectedOpenPositions = positionRepo.countByUserIdAndStatusIn(userId,
-            java.util.Set.of("OPEN", "FLATTENING", "NAKED_FLATTENED", "CLOSED_UNVERIFIED_PNL"));
+            java.util.Set.of("OPEN", "FLATTENING"));
         haltAll(userId, effectiveReason);
         credentialService.deactivateAll(userId, effectiveReason);
         userRepo.findById(userId).ifPresent(user -> {

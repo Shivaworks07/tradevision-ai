@@ -197,4 +197,30 @@ public class PositionDashboardService {
         credentialService.ownedCredential(userId, credentialId); // ownership check
         return incidentRepo.findByCredentialIdAndResolvedAtIsNullOrderByCreatedAtDesc(credentialId);
     }
+
+    /**
+     * Marks an incident as dealt with. Until then it blocks resuming auto-trading and deleting or
+     * re-keying the credential, so the person has to say what they checked. Resolving does not
+     * itself resume trading: resume runs its own checks and asks for its own code.
+     */
+    public void resolveIncident(String userId, String incidentId, String note) {
+        String resolution = note == null ? "" : note.trim();
+        if (resolution.length() < 5) {
+            throw new IllegalStateException("Say what you checked or fixed (at least 5 characters).");
+        }
+        if (resolution.length() > 500) resolution = resolution.substring(0, 500);
+        var incident = incidentRepo.findById(incidentId)
+            .orElseThrow(() -> new IllegalArgumentException("Incident not found."));
+        if (incident.getCredentialId() != null) {
+            credentialService.ownedCredential(userId, incident.getCredentialId()); // ownership check
+        } else if (!userId.equals(incident.getUserId())) {
+            throw new IllegalArgumentException("Incident not found.");
+        }
+        if (incident.getResolvedAt() != null) return;
+        incident.setResolvedAt(java.time.LocalDateTime.now());
+        incident.setResolution(resolution);
+        incidentRepo.save(incident);
+        credentialService.audit(userId, incident.getCredentialId(), null, "INCIDENT_RESOLVED",
+            incident.getType() + (incident.getSymbol() != null ? " on " + incident.getSymbol() : "") + " resolved: " + resolution);
+    }
 }

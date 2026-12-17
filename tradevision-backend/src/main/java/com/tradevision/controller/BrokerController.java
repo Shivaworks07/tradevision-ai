@@ -332,10 +332,9 @@ public class BrokerController {
         String reason = body != null ? body.get("reason") : null;
         long affectedOpenPositions = riskProfileService.emergencyRevokeAll(userId, reason);
         String positionWarning = affectedOpenPositions > 0
-            ? " WARNING: " + affectedOpenPositions + " open position(s) across these credentials will no longer be monitored or "
-                + "protected by this application as a result -- deactivation stops reconciliation entirely, not just new trading. "
-                + "If you don't believe your API key itself is compromised, consider the kill switch (halts new trades only, keeps "
-                + "monitoring existing positions) instead of this action next time."
+            ? " NOTE: " + affectedOpenPositions + " open position(s) remain. So they are not left unprotected, this application "
+                + "keeps monitoring them with the stored key, and may sell them, until they close. You can still close them yourself. "
+                + "To stop all use of the key now, delete it on Binance; their stop-loss orders already on Binance stay there."
             : "";
         return ResponseEntity.ok(ApiResponse.ok("All auto-trading halted, every broker credential deactivated, and your current "
             + "session has been revoked -- you will need to log in again. If you believe your Binance API key itself was exposed, "

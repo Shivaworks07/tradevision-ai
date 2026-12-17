@@ -16,4 +16,8 @@ import java.math.BigDecimal;
  * another still-open position's own protective OCO legs on the same symbol would look
  * untracked and risk being cancelled along with genuine stray orders.
  */
-public record OpenOrderInfo(String orderId, String orderListId, String symbol, String side, String status, BigDecimal quantity, BigDecimal price) {}
+public record OpenOrderInfo(String orderId, String orderListId, String symbol, String side, String status, BigDecimal quantity, BigDecimal price, String clientOrderId) {
+    public OpenOrderInfo(String orderId, String orderListId, String symbol, String side, String status, BigDecimal quantity, BigDecimal price) {
+        this(orderId, orderListId, symbol, side, status, quantity, price, null);
+    }
+}

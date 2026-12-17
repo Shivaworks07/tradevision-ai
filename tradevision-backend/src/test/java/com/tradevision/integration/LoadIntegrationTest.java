@@ -71,6 +71,7 @@ class LoadIntegrationTest {
     @Autowired BrokerCredentialRepository credentials;
     @Autowired RiskProfileRepository profiles;
     @Autowired PositionRepository positions;
+    @Autowired OrderRepository orders;
     @Autowired UserRepository users;
     @Autowired JwtUtil jwt;
 
@@ -102,7 +103,18 @@ class LoadIntegrationTest {
         position.setOcoOrderListId(oco.ocoOrderListId());
         position.setProtectedQuantity(QTY);
         position.setOpenedAt(LocalDateTime.now());
+        position.setEntryOrderId("entry-" + UUID.randomUUID());
         positions.save(position);
+
+        Order entry = new Order();
+        entry.setUserId(userId);
+        entry.setCredentialId(credential.getId());
+        entry.setClientOrderId(position.getEntryOrderId());
+        entry.setBrokerOrderId(position.getEntryOrderId());
+        entry.setSymbol("BTCUSDT");
+        entry.setStopLossTriggerPrice(new BigDecimal("49000.00"));
+        entry.setTakeProfitPrice(new BigDecimal("52000.00"));
+        orders.save(entry);
         return credential;
     }
 
@@ -125,7 +137,9 @@ class LoadIntegrationTest {
             EXCHANGE.requests.set(0);
             long reconcile = millisFor(() -> all.forEach(positionMonitor::reconcileCredential));
             long reconcileRequests = EXCHANGE.requests.get();
+            EXCHANGE.requests.set(0);
             long watchdog = millisFor(positionMonitor::watchExitProtection);
+            System.out.printf("LOAD watchdog positions=%d exchangeRequests=%d%n", target, EXCHANGE.requests.get());
             System.out.printf("LOAD monitoring positions=%d exchangeDelayMs=%d reconcileMs=%d exchangeRequests=%d stopWatchdogMs=%d%n",
                 target, LATENCY_MILLIS, reconcile, reconcileRequests, watchdog);
             assertThat(reconcile).isLessThan(target * 2_000L);

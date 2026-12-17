@@ -140,14 +140,14 @@ class StrategyPlanVersionIntegrationTest {
         assertThat(allDone.await(30, TimeUnit.SECONDS)).isTrue();
         executor.shutdown();
 
-        // Not both can have won.
+        // Overlapping writes leave one winner; if one happened to finish before the other read
+        // the plan, both succeed. Either way each success must be its own version -- a lost update
+        // would be two successes but a single increment.
         long successCount = succeeded.stream().filter(Boolean::booleanValue).count();
-        assertThat(successCount).isEqualTo(1);
+        assertThat(successCount).isBetween(1L, 2L);
 
-        // Version incremented exactly once total, not twice (the lost-update symptom this
-        // guards against) -- and not zero (a working update must still increment it).
         StrategyPlan finalState = strategyPlanRepo.findById(planId).orElseThrow();
-        assertThat(finalState.getVersion()).isEqualTo(2L);
+        assertThat(finalState.getVersion()).isEqualTo(1L + successCount);
 
         // Whichever request actually won, its OWN fields are genuinely intact -- not silently
         // overwritten by the other, and not a merge of both (the classic lost-update symptom).
@@ -161,7 +161,7 @@ class StrategyPlanVersionIntegrationTest {
      * update() vs setEnabled() -> no lost update.
      */
     @Test
-    @DisplayName("update() vs setEnabled(): against a REAL MongoDB, a concurrent update() and setEnabled() on the same plan cannot both silently win either -- the same optimistic-lock guarantee holds across these two different write paths, not just within one of them")
+    @DisplayName("update() vs setEnabled(): against a REAL MongoDB, a concurrent update() and setEnabled() on the same plan never lose a write -- the same optimistic-lock guarantee holds across these two different write paths, not just within one of them")
     void updateVsSetEnabled_realMongo_noLostUpdate() throws InterruptedException {
         String planId = setUpCredentialAndPlan("update-vs-enabled-" + System.currentTimeMillis());
 
@@ -201,9 +201,10 @@ class StrategyPlanVersionIntegrationTest {
         assertThat(allDone.await(30, TimeUnit.SECONDS)).isTrue();
         executor.shutdown();
 
-        assertThat(successCount.get()).isEqualTo(1);
+        // Same rule as above: the two may or may not overlap, but no success may be lost.
+        assertThat(successCount.get()).isBetween(1, 2);
         StrategyPlan finalState = strategyPlanRepo.findById(planId).orElseThrow();
-        assertThat(finalState.getVersion()).isEqualTo(2L); // exactly one real write landed
+        assertThat(finalState.getVersion()).isEqualTo(1L + successCount.get());
     }
 
     /**

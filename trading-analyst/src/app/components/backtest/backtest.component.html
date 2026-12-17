@@ -176,8 +176,8 @@
     @if (result) {
       <div class="results-panel">
         <div class="results-tip">
-          {{result.symbol}} · {{result.timeframe}} · {{result.startDate}} → {{result.endDate}} · {{result.totalTrades}} trades ·
-          {{result.coveragePct}}% of candles present in that range
+          {{result.symbol}} · {{result.timeframe}} · {{result.startDate}} → {{result.endDate}} · {{result.totalTrades}} trades
+          @if (result.coveragePct !== null) { · {{result.coveragePct}}% of candles present in that range }
         </div>
         <!-- Tabs -->
         <div class="tabs">

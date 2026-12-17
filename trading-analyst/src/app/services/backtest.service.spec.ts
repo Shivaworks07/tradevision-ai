@@ -189,4 +189,57 @@ describe('BacktestService', () => {
       expect(error).toContain('Could not download all candles');
     });
   });
+
+  it('records a server-signal entry on the candle it filled on, not the signal candle', () => {
+    const flat = (i: number) => candle(i, 100, 101, 99, 100);
+    const candles = Array.from({ length: 302 }, (_, i) => flat(i));
+    const signal = { time: 298, signal: 'BUY', confidence: 70, stopLoss: 95, target1: 110, target2: 120, target3: 130 };
+    const result = (service as any).simulateServerSignals(candles, [signal], baseConfig());
+    expect(result.trades[0].entryTime).toBe(299);
+  });
+
+  describe('stock history', () => {
+    const stock = (o: Partial<BacktestConfig> = {}) => baseConfig({ symbol: 'RELIANCE', market: 'STOCK', timeframe: '1d', ...o });
+    const at = (iso: string) => Date.parse(iso) / 1000;
+
+    it('asks Yahoo for the chosen years, with earlier candles for warm-up', () => {
+      const http = TestBed.inject(HttpTestingController);
+      (service as any).fetchStockHistory('RELIANCE', '1d', '2022', '2023').subscribe();
+      const url = new URL(http.expectOne(() => true).request.url, 'http://x');
+      expect(+url.searchParams.get('period1')!).toBe(at('2022-01-01T00:00:00Z') - 120 * 86400);
+      expect(+url.searchParams.get('period2')!).toBe(at('2024-01-01T00:00:00Z') - 1);
+    });
+
+    it('refuses years Yahoo no longer has intraday candles for', () => {
+      let error = '';
+      (service as any).fetchStockHistory('RELIANCE', '15m', 2022, 2022).subscribe({ error: (e: Error) => error = e.message });
+      expect(error).toContain('about the last 59 days');
+      TestBed.inject(HttpTestingController).verify();
+    });
+
+    it('builds 4h candles from the 1h ones, two per NSE day', () => {
+      const hours = ['09:15', '10:15', '11:15', '12:15', '13:15', '14:15', '15:15'];
+      const hourly = ['2024-03-04', '2024-03-05'].flatMap(d => hours.map((h, i) =>
+        candle(at(`${d}T${h}:00+05:30`), 100 + i, 110 + i, 90 - i, 101 + i)));
+      const bars = (service as any).toFourHour(hourly);
+      expect(bars.length).toBe(4);
+      expect(bars[0]).toEqual({ time: at('2024-03-04T09:15:00+05:30'), open: 100, high: 113, low: 87, close: 104, volume: 4000 });
+      expect(bars[1].time).toBe(at('2024-03-04T13:15:00+05:30'));
+      expect(bars[1].volume).toBe(3000);
+    });
+
+    it('looks for signals from the start year up to the second-last candle', done => {
+      const newYear = at('2024-01-01T00:00:00Z');
+      const candles = Array.from({ length: 80 }, (_, i) => candle(newYear + (i - 60) * 86400, 100, 101, 99, 100));
+      const seen: number[] = [];
+      spyOn(service as any, 'generateSignal').and.callFake(((c: OHLCV[]) => { seen.push(c[c.length - 1].time); return null; }) as any);
+
+      (service as any).runStockStrategy(candles, stock()).subscribe((r: any) => {
+        expect(seen[0]).toBe(newYear);
+        expect(seen[seen.length - 1]).toBe(candles[78].time);
+        expect(r.totalCandles).toBe(20);
+        done();
+      });
+    });
+  });
 });

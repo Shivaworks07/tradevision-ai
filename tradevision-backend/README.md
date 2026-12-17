@@ -8,7 +8,7 @@ Documentation should describe exactly the system that ships — that's the stand
 aims for, not just fixing the specific lines the review named.
 
 ## Stack
-- Java 21 + Spring Boot 3.2.5
+- Java 21 + Spring Boot 4.2.0
 - MongoDB (Atlas in production; local Docker container for development — see SETUP.md)
 - JWT authentication (access + refresh tokens, refresh rotation, per-user tokenVersion for real logout)
 - OTP-based login/registration (email via Brevo, SMS via MSG91 — both real integrations now, not placeholders)

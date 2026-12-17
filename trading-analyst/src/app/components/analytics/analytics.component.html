@@ -53,7 +53,7 @@
         <button [class.active]="activeTab==='smc'"         (click)="activeTab='smc'">SMC & VP</button>
         <button [class.active]="activeTab==='symbol'"      (click)="activeTab='symbol'">By Symbol</button>
         <button [class.active]="activeTab==='calibration'" (click)="activeTab='calibration'">Calibration</button>
-        <button [class.active]="activeTab==='walkforward'" (click)="activeTab='walkforward'">Walk-Forward</button>
+        <button [class.active]="activeTab==='walkforward'" (click)="activeTab='walkforward'">Earlier vs Later</button>
         <button [class.active]="activeTab==='features'"    (click)="activeTab='features'">Feature Importance</button>
         <button [class.active]="activeTab==='export'"      (click)="activeTab='export'">ML Export</button>
         <button [class.active]="activeTab==='correlation'" (click)="activeTab='correlation'">Correlation</button>
@@ -206,47 +206,38 @@
           }
         </div>
       }
-      <!-- Walk-Forward Tab -->
+      <!-- Earlier vs later results -->
       @if (activeTab==='walkforward') {
         <div class="tab-content">
-          <div class="an-title">Walk-Forward Analysis</div>
+          <div class="an-title">Earlier vs Later Results</div>
           <div class="wf-desc">
-            Splits your trade history into training (60%) and test (40%) periods.
-            Checks if the strategy generalizes to new data or is overfit to past patterns.
+            Compares your earlier resolved calls with your later ones. Nothing is re-fitted or re-tested,
+            so this is not walk-forward analysis and cannot show whether a strategy is overfit.
           </div>
-          @if (walkForward) {
+          @if (walkForward?.windows?.[0]; as w) {
             <div class="wf-result">
               <div class="wf-periods">
                 <div class="wf-period train">
-                  <div class="wfp-label">Training Period (60%)</div>
-                  <div class="wfp-dates">{{walkForward.trainPeriod.from | date:'mediumDate'}} → {{walkForward.trainPeriod.to | date:'mediumDate'}}</div>
+                  <div class="wfp-label">Earlier calls</div>
+                  <div class="wfp-dates">{{w.trainFrom | date:'mediumDate'}} → {{w.trainTo | date:'mediumDate'}}</div>
                   <div class="wfp-stats">
-                    <span>{{walkForward.trainPeriod.stats.trades}} trades</span>
-                    <span [style.color]="wrColor(walkForward.trainPeriod.stats.winRate)">{{walkForward.trainPeriod.stats.winRate}}% WR</span>
-                    <span [style.color]="pfColor(walkForward.trainPeriod.stats.profitFactor)">PF {{walkForward.trainPeriod.stats.profitFactor}}</span>
-                    <span>{{walkForward.trainPeriod.stats.avgR >= 0?'+':''}}{{walkForward.trainPeriod.stats.avgR}}R avg</span>
+                    <span>{{w.trainStats.trades}} calls</span>
+                    <span [style.color]="wrColor(w.trainStats.winRate)">{{w.trainStats.winRate}}% WR</span>
                   </div>
                 </div>
                 <div class="wf-arrow">→</div>
                 <div class="wf-period test">
-                  <div class="wfp-label">Test Period (40%)</div>
-                  <div class="wfp-dates">{{walkForward.testPeriod.from | date:'mediumDate'}} → {{walkForward.testPeriod.to | date:'mediumDate'}}</div>
+                  <div class="wfp-label">Later calls</div>
+                  <div class="wfp-dates">{{w.testFrom | date:'mediumDate'}} → {{w.testTo | date:'mediumDate'}}</div>
                   <div class="wfp-stats">
-                    <span>{{walkForward.testPeriod.stats.trades}} trades</span>
-                    <span [style.color]="wrColor(walkForward.testPeriod.stats.winRate)">{{walkForward.testPeriod.stats.winRate}}% WR</span>
-                    <span [style.color]="pfColor(walkForward.testPeriod.stats.profitFactor)">PF {{walkForward.testPeriod.stats.profitFactor}}</span>
-                    <span>{{walkForward.testPeriod.stats.avgR >= 0?'+':''}}{{walkForward.testPeriod.stats.avgR}}R avg</span>
+                    <span>{{w.testStats.trades}} calls</span>
+                    <span [style.color]="wrColor(w.testStats.winRate)">{{w.testStats.winRate}}% WR</span>
                   </div>
                 </div>
               </div>
-              <div class="wf-verdict" [style.border-color]="overfitColor(walkForward.overfitScore)">
-                <div class="wfv-label" [style.color]="overfitColor(walkForward.overfitScore)">Verdict</div>
-                <div class="wfv-text">{{walkForward.overfitScore}}</div>
-              </div>
             </div>
-          }
-          @if (!walkForward?.trainPeriod) {
-            <div class="wf-empty">Need at least 20 resolved calls for walk-forward analysis.</div>
+          } @else {
+            <div class="wf-empty">Need at least 20 resolved calls.</div>
           }
         </div>
       }

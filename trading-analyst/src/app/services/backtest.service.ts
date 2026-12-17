@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, forkJoin, of, map, catchError, switchMap } from 'rxjs';
+import { Observable, of, map, catchError, switchMap, expand, reduce, throwError, EMPTY } from 'rxjs';
 import { TaEngineService, OHLCV, TradeCall } from './ta-engine.service';
 import { SmcEngineService } from './smc-engine.service';
 import { VolumeProfileService } from './volume-profile.service';
@@ -33,6 +33,7 @@ export interface BacktestResult {
   startDate:        string;
   endDate:          string;
   totalCandles:     number;
+  coveragePct:      number;   // candles received / candles the covered span should contain
   totalTrades:      number;
   winningTrades:    number;
   losingTrades:     number;
@@ -64,10 +65,6 @@ export interface BacktestResult {
   regimeStats:      { regime: string; trades: number; winRate: number; avgR: number }[];
   // Monthly stats
   monthlyStats:     { month: string; trades: number; winRate: number; pnlPct: number }[];
-  // Grade
-  grade:            'A+' | 'A' | 'B+' | 'B' | 'C' | 'D' | 'F';
-  gradeColor:       string;
-  gradeReason:      string;
   summary:          string;
 }
 
@@ -117,6 +114,8 @@ export class BacktestService {
   private static readonly FEE_RATE      = 0.001;   // 0.10% taker fee, per side (entry + exit)
   private static readonly SLIPPAGE_RATE = 0.0005;  // 0.05% adverse slippage, per side
 
+  private static readonly LOOKBACK      = 1000;
+
   // Progress callback
   progress = 0;
   progressMessage = '';
@@ -151,15 +150,14 @@ export class BacktestService {
         for (; i < end; i++) {
           this.progress = Math.round((i / total) * 80);
 
-          const historicCandles = candles.slice(0, i + 1);
+          // A fixed window keeps each step the same cost; over the full history a long run would hang.
+          const historicCandles = candles.slice(Math.max(0, i + 1 - BacktestService.LOOKBACK), i + 1);
           const call = this.generateSignal(historicCandles, config);
 
           if (!call || call.direction === 'WAIT') continue;
           if (call.confidence < config.minConfidence) continue;
-          if (config.market === 'CRYPTO' && call.direction === 'SHORT') {
-            const regime = call.regime || '';
-            if (!regime.includes('BEAR') && !regime.includes('POST_BREAKOUT_BEAR')) continue;
-          }
+          // Live crypto trading is long-only spot.
+          if (config.market === 'CRYPTO' && call.direction === 'SHORT') continue;
           if (config.regimeFilter.length > 0 && call.regime) {
             if (!config.regimeFilter.includes(call.regime)) continue;
           }
@@ -175,7 +173,8 @@ export class BacktestService {
           peakEquity = Math.max(peakEquity, equity);
           const drawdown = ((peakEquity - equity) / peakEquity) * 100;
           equityCurve.push({ time: trade.entryTime, equity: +equity.toFixed(3), drawdown: +drawdown.toFixed(2) });
-          i += Math.max(1, Math.floor(trade.holdBars * 0.5));
+          // One position at a time: the next signal is evaluated no earlier than the exit candle.
+          i += Math.max(0, trade.holdBars - 1);
         }
 
         this.progressMessage = `Analyzed ${Math.round(i/total*100)}% of candles... (${trades.length} signals found)`;
@@ -212,54 +211,36 @@ export class BacktestService {
     return of([]);
   }
 
-  // Fetch multiple batches from Binance to get full history
+  // Binance returns at most 1000 candles per request, so page through the whole range. Any
+  // failed page fails the run: a silently shortened history gives a misleading result.
   private fetchCryptoHistory(symbol: string, tf: string, startYear: number, endYear: number): Observable<OHLCV[]> {
     const binanceSymbol = symbol.toUpperCase() + 'USDT';
-    const startTs = new Date(`${startYear}-01-01`).getTime();
-    const endTs   = new Date(`${endYear}-12-31`).getTime();
+    const startTs = Date.UTC(+startYear, 0, 1);
+    const endTs   = Math.min(Date.UTC(+endYear + 1, 0, 1) - 1, Date.now());
 
-    // Batch fetches: Binance allows 1000 candles per request
-    const tfMs: Record<string,number> = {
-      '1m':60000,'5m':300000,'15m':900000,'30m':1800000,
-      '1h':3600000,'4h':14400000,'1d':86400000,'1w':604800000
-    };
-    const candleMs    = tfMs[tf] || 3600000;
-    const batchSize   = 1000;
-    const batchMs     = batchSize * candleMs;
-    const batches: number[] = [];
-
-    let t = startTs;
-    while (t < endTs) {
-      batches.push(t);
-      t += batchMs;
-    }
-
-    // Fetch up to 5 batches max (performance)
-    const maxBatches = Math.min(batches.length, 5);
-    const requests = batches.slice(0, maxBatches).map(startTime =>
-      this.http.get<any[]>(
-        `/binance-spot/api/v3/klines?symbol=${binanceSymbol}&interval=${tf}&startTime=${startTime}&limit=1000`
-      ).pipe(
-        catchError(() => of([])),
-        map((raw: any[]) => raw.map(k => ({
-          time:   Math.floor(k[0] / 1000),
-          open:   parseFloat(k[1]),
-          high:   parseFloat(k[2]),
-          low:    parseFloat(k[3]),
-          close:  parseFloat(k[4]),
-          volume: parseFloat(k[5]),
-        })))
-      )
+    const page = (from: number) => this.http.get<any[]>(
+      `/binance-spot/api/v3/klines?symbol=${binanceSymbol}&interval=${tf}&startTime=${from}&endTime=${endTs}&limit=1000`
+    ).pipe(
+      catchError(() => throwError(() => new Error(
+        `Could not download all candles (failed at ${new Date(from).toISOString().slice(0, 10)}). Try again.`))),
+      map(raw => {
+        if (raw.length) {
+          this.progressMessage = `Downloading ${symbol}: ${new Date(raw[raw.length - 1][0]).toISOString().slice(0, 10)}...`;
+        }
+        return raw;
+      })
     );
 
-    return forkJoin(requests).pipe(
-      map(batches => {
-        const all = batches.flat();
-        // Deduplicate by time
-        const seen = new Set<number>();
-        return all.filter(c => { if (seen.has(c.time)) return false; seen.add(c.time); return true; })
-                  .sort((a, b) => a.time - b.time);
-      })
+    return page(startTs).pipe(
+      expand(raw => raw.length === 1000 && raw[999][0] < endTs ? page(raw[999][0] + 1) : EMPTY),
+      reduce((all, raw) => all.concat(raw.map(k => ({
+        time:   Math.floor(k[0] / 1000),
+        open:   parseFloat(k[1]),
+        high:   parseFloat(k[2]),
+        low:    parseFloat(k[3]),
+        close:  parseFloat(k[4]),
+        volume: parseFloat(k[5]),
+      }))), [] as OHLCV[])
     );
   }
 
@@ -347,6 +328,7 @@ export class BacktestService {
     for (let j = entryIdx + 1; j < Math.min(entryIdx + maxHold, candles.length); j++) {
       const c = candles[j];
       holdBars = j - entryIdx;
+      exitTime = c.time; // so an expired trade records the candle it closed on
 
       // Matches what a single live OCO order can actually achieve: if a candle touches both
       // the stop and T1 (the only target a live OCO can capture), the stop is credited — never
@@ -433,9 +415,13 @@ export class BacktestService {
     const stdR    = Math.sqrt(rValues.reduce((a,b)=>a+Math.pow(b-meanR,2),0)/rValues.length);
     const downR   = rValues.filter(r=>r<0);
     const downStd = downR.length ? Math.sqrt(downR.reduce((a,b)=>a+b*b,0)/downR.length) : 0.001;
-    const sharpeRatio  = stdR > 0 ? meanR / stdR * Math.sqrt(252) : 0;
-    const sortinoRatio = downStd > 0 ? meanR / downStd * Math.sqrt(252) : meanR * 10;
-    const calmarRatio  = maxDrawdownPct > 0 ? (totalPnlPct / maxDrawdownPct) : 0;
+    // These are per-trade ratios, so annualise by how many trades a year actually has.
+    const years = Math.max((candles[candles.length - 1].time - candles[0].time) / (365 * 86400), 1 / 365);
+    const annualise = Math.sqrt(trades.length / years);
+    const sharpeRatio  = stdR > 0 ? meanR / stdR * annualise : 0;
+    const sortinoRatio = downStd > 0 ? meanR / downStd * annualise : meanR * 10;
+    const annualReturnPct = (Math.pow(Math.max(0, 1 + totalPnlPct / 100), 1 / Math.max(years, 1)) - 1) * 100;
+    const calmarRatio  = maxDrawdownPct > 0 ? annualReturnPct / maxDrawdownPct : 0;
 
     // Win/loss streaks
     let maxWin=0, maxLoss=0, curWin=0, curLoss=0;
@@ -467,8 +453,6 @@ export class BacktestService {
       .sort(([a],[b])=>a.localeCompare(b))
       .map(([month,s])=>({ month, trades:s.trades, winRate:+(s.wins/s.trades*100).toFixed(1), pnlPct:+s.pnl.toFixed(2) }));
 
-    const { grade, color: gradeColor, reason: gradeReason } = this.gradeStrategy(winRate, profitFactor, sharpeRatio, maxDrawdownPct, expectancy, trades.length);
-
     const startDate = candles.length ? new Date(candles[0].time*1000).toLocaleDateString('en-IN') : '';
     const endDate   = candles.length ? new Date(candles[candles.length-1].time*1000).toLocaleDateString('en-IN') : '';
 
@@ -477,7 +461,7 @@ export class BacktestService {
 
     return {
       symbol: config.symbol, timeframe: config.timeframe,
-      startDate, endDate, totalCandles: candles.length, totalTrades: trades.length,
+      startDate, endDate, totalCandles: candles.length, coveragePct: this.coveragePct(candles, config.timeframe), totalTrades: trades.length,
       winningTrades: wins.length, losingTrades: losses.length,
       winRate: +winRate.toFixed(1),
       totalPnlPct: +totalPnlPct.toFixed(2), totalPnlR: +totalPnlR.toFixed(2),
@@ -489,45 +473,26 @@ export class BacktestService {
       calmarRatio: +calmarRatio.toFixed(2),
       maxWinStreak: maxWin, maxLossStreak: maxLoss, avgHoldBars: +avgHoldBars.toFixed(1),
       equityCurve, trades, regimeStats, monthlyStats,
-      grade, gradeColor, gradeReason,
-      summary: this.buildSummary(config.symbol, config.timeframe, trades.length, winRate, totalPnlPct, profitFactor, maxDrawdownPct, sharpeRatio, grade)
+      summary: this.buildSummary(config.symbol, config.timeframe, trades.length, winRate, totalPnlPct, profitFactor, maxDrawdownPct, sharpeRatio)
     };
   }
 
-  private gradeStrategy(wr: number, pf: number, sharpe: number, dd: number, exp: number, n: number): { grade: BacktestResult['grade']; color: string; reason: string } {
-    let score = 0;
-    if (wr >= 65) score += 3; else if (wr >= 55) score += 2; else if (wr >= 45) score += 1; else score -= 1;
-    if (pf >= 2.0) score += 3; else if (pf >= 1.5) score += 2; else if (pf >= 1.2) score += 1; else score -= 2;
-    if (sharpe >= 2) score += 3; else if (sharpe >= 1) score += 2; else if (sharpe >= 0.5) score += 1; else score -= 1;
-    if (dd <= 5) score += 2; else if (dd <= 15) score += 1; else if (dd <= 25) score -= 0; else score -= 2;
-    if (exp > 0.5) score += 2; else if (exp > 0.2) score += 1; else if (exp < 0) score -= 2;
-    if (n >= 30) score += 1; else if (n < 10) score -= 1;
-
-    const grade: BacktestResult['grade'] =
-      score >= 12 ? 'A+' : score >= 9 ? 'A' : score >= 7 ? 'B+' :
-      score >= 5  ? 'B'  : score >= 3 ? 'C' : score >= 1 ? 'D' : 'F';
-    const colors = { 'A+':'#00FF88', 'A':'#00D4FF', 'B+':'#7B61FF', 'B':'#FFB800', 'C':'#FF9900', 'D':'#FF6B35', 'F':'#FF3B5C' };
-    const reasons: Record<string,string> = {
-      'A+': 'Exceptional — institutional grade. All metrics excellent.',
-      'A':  'Excellent — strong win rate, good risk-adjusted returns.',
-      'B+': 'Very Good — above average, minor improvements possible.',
-      'B':  'Good — profitable with acceptable drawdown.',
-      'C':  'Average — profitable but needs improvement.',
-      'D':  'Below Average — barely profitable, high risk.',
-      'F':  'Failing — avoid. Strategy loses money or has unacceptable drawdown.'
-    };
-    return { grade, color: colors[grade], reason: reasons[grade] };
+  private coveragePct(candles: OHLCV[], tf: string): number {
+    const sec: Record<string, number> = { '15m': 900, '30m': 1800, '1h': 3600, '4h': 14400, '1d': 86400 };
+    if (!sec[tf] || candles.length < 2) return 100;
+    const expected = (candles[candles.length - 1].time - candles[0].time) / sec[tf] + 1;
+    return +Math.min(100, candles.length / expected * 100).toFixed(1);
   }
 
-  private buildSummary(sym: string, tf: string, n: number, wr: number, pnl: number, pf: number, dd: number, sharpe: number, grade: string): string {
-    return `${sym} ${tf} backtest: ${n} trades, ${wr.toFixed(0)}% win rate, ${pnl >= 0 ? '+' : ''}${pnl.toFixed(1)}% P&L, ${pf.toFixed(2)} profit factor, ${dd.toFixed(1)}% max drawdown, Sharpe ${sharpe.toFixed(2)}. Grade: ${grade}. `
+  private buildSummary(sym: string, tf: string, n: number, wr: number, pnl: number, pf: number, dd: number, sharpe: number): string {
+    return `${sym} ${tf} backtest: ${n} trades, ${wr.toFixed(0)}% win rate, ${pnl >= 0 ? '+' : ''}${pnl.toFixed(1)}% P&L, ${pf.toFixed(2)} profit factor, ${dd.toFixed(1)}% max drawdown, Sharpe ${sharpe.toFixed(2)}. `
       + BacktestService.PARITY_DISCLAIMER;
   }
 
   // This backtest runs a different signal-generation engine than live trading (this app's own
   // TypeScript indicator/SMC/regime engines, vs. the Java ServerSignalEngine live trading
   // actually uses), so it can approximate but never guarantee live behavior — appended to
-  // every result's summary so that context is visible wherever a grade is read.
+  // every result's summary.
   private static readonly PARITY_DISCLAIMER =
     'Note: this backtest approximates live trading (fees, slippage, and a single T1-only exit are modeled) '
     + 'but runs a different signal engine than live trading and is not a guarantee of live results -- '
@@ -536,13 +501,12 @@ export class BacktestService {
   private emptyResult(config: BacktestConfig, candles: OHLCV[]): BacktestResult {
     return {
       symbol: config.symbol, timeframe: config.timeframe,
-      startDate: '', endDate: '', totalCandles: candles.length, totalTrades: 0,
+      startDate: '', endDate: '', totalCandles: candles.length, coveragePct: this.coveragePct(candles, config.timeframe), totalTrades: 0,
       winningTrades:0, losingTrades:0, winRate:0, totalPnlPct:0, totalPnlR:0,
       avgWinPct:0, avgLossPct:0, avgWinR:0, avgLossR:0,
       sharpeRatio:0, sortinoRatio:0, profitFactor:0, maxDrawdownPct:0, maxDrawdownR:0,
       expectancy:0, calmarRatio:0, maxWinStreak:0, maxLossStreak:0, avgHoldBars:0,
       equityCurve:[], trades:[], regimeStats:[], monthlyStats:[],
-      grade:'F', gradeColor:'#FF3B5C', gradeReason:'No trades generated.',
       summary: 'No trades generated — try lowering minimum confidence or adjusting config. ' + BacktestService.PARITY_DISCLAIMER
     };
   }

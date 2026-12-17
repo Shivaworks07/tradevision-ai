@@ -117,10 +117,5 @@ for feat, imp in sorted(importance.items(), key=lambda x: -x[1]):
     return Math.max(...(rows||[]).map((r:any) => r.profitFactor || 0), 1);
   }
   pfBar(pf: number, max: number): number { return max > 0 ? Math.min((pf/max)*100, 100) : 0; }
-  overfitColor(s: string): string {
-    if (!s) return '#8895B3';
-    if (s.startsWith('LOW'))      return '#00FF88';
-    if (s.startsWith('MODERATE')) return '#FFB800';
-    return '#FF3B5C';
-  }
+
 }

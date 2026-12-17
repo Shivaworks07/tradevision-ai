@@ -167,21 +167,9 @@
     <!-- Results Panel -->
     @if (result) {
       <div class="results-panel">
-        <!-- What these results mean -->
         <div class="results-tip">
-          💡 <strong>How to read:</strong> Win Rate >55% + Profit Factor >1.5 + Sharpe >1.0 = tradeable strategy.
-          Grade A/B = use it. Grade C = needs tuning. Grade D/F = don't trade.
-        </div>
-        <!-- Grade -->
-        <div class="grade-hero">
-          <div class="grade-badge" [style.color]="result.gradeColor" [style.border-color]="result.gradeColor">
-            {{result.grade}}
-          </div>
-          <div class="grade-info">
-            <div class="gi-label">{{gradeDesc(result.grade)}}</div>
-            <div class="gi-reason">{{result.gradeReason}}</div>
-            <div class="gi-meta">{{result.symbol}} · {{result.timeframe}} · {{result.startDate}} → {{result.endDate}} · {{result.totalTrades}} trades</div>
-          </div>
+          {{result.symbol}} · {{result.timeframe}} · {{result.startDate}} → {{result.endDate}} · {{result.totalTrades}} trades ·
+          {{result.coveragePct}}% of candles present in that range
         </div>
         <!-- Tabs -->
         <div class="tabs">

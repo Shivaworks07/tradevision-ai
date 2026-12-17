@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { BacktestService, BacktestConfig } from './backtest.service';
 import { OHLCV, TradeCall } from './ta-engine.service';
 
@@ -121,6 +121,34 @@ describe('BacktestService', () => {
     it('emptyResult (via a run producing zero trades) always carries the engine-parity disclaimer in its summary', () => {
       const result = (service as any).emptyResult(baseConfig(), []);
       expect(result.summary).toContain('different signal engine than live trading');
+    });
+  });
+
+  describe('history download', () => {
+    const klines = (from: number, n: number) => Array.from({ length: n }, (_, i) =>
+      [from + i * 3600000, '1', '1', '1', '1', '1']);
+
+    it('pages through the whole range instead of stopping after five requests', () => {
+      const http = TestBed.inject(HttpTestingController);
+      let candles: OHLCV[] = [];
+      (service as any).fetchCryptoHistory('BTC', '1h', 2022, 2023).subscribe((c: OHLCV[]) => candles = c);
+      let from = Date.UTC(2022, 0, 1);
+      for (let page = 0; page < 18; page++) {
+        const n = page < 17 ? 1000 : 520; // 17,520 hourly candles in two years
+        http.expectOne(r => r.url.includes(`startTime=`)).flush(klines(from, n));
+        from += n * 3600000;
+      }
+      http.verify();
+      expect(candles.length).toBe(17520);
+    });
+
+    it('fails the run when a page fails, rather than backtesting a shortened history', () => {
+      const http = TestBed.inject(HttpTestingController);
+      let error = '';
+      (service as any).fetchCryptoHistory('BTC', '1h', 2022, 2023).subscribe({ error: (e: Error) => error = e.message });
+      http.expectOne(() => true).flush(klines(Date.UTC(2022, 0, 1), 1000));
+      http.expectOne(() => true).flush('boom', { status: 500, statusText: 'Server Error' });
+      expect(error).toContain('Could not download all candles');
     });
   });
 });

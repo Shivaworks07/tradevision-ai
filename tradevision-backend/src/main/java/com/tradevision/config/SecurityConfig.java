@@ -68,7 +68,7 @@ public class SecurityConfig {
                     // api.coingecko.com is deliberately not here — it is proxied through this
                     // backend (ProxyController's /coingecko-api/**) instead of widening this
                     // policy further; Binance alone stays direct-from-browser, by design.
-                    "connect-src 'self' https://api.binance.com https://fapi.binance.com; " +
+                    "connect-src 'self' https://api.binance.com https://fapi.binance.com wss://stream.binance.com:9443; " +
                     "frame-ancestors 'none'; " +
                     "base-uri 'self'; " +
                     "form-action 'self'"

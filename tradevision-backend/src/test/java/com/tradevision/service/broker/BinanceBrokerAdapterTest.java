@@ -1111,29 +1111,6 @@ class BinanceBrokerAdapterTest {
             .contains("BTCUSDT");
     }
 
-    @Test
-    @DisplayName("createListenKey failure does not leak Binance's own raw response body into the IllegalStateException surfaced to the caller")
-    void createListenKey_noListenKeyReturned_doesNotLeakRawResponseBody() throws Exception {
-        var exchangeHealth = new ExchangeHealthService(org.mockito.Mockito.mock(org.springframework.data.mongodb.core.MongoTemplate.class));
-        var adapter = new BinanceBrokerAdapter(exchangeHealth);
-        var mockHttp = org.mockito.Mockito.mock(org.springframework.web.client.RestTemplate.class);
-        injectMockRestTemplate(adapter, mockHttp);
-        org.mockito.Mockito.when(mockHttp.exchange(
-                org.mockito.Mockito.contains("/api/v3/userDataStream"), org.mockito.Mockito.eq(org.springframework.http.HttpMethod.POST),
-                org.mockito.Mockito.any(), org.mockito.Mockito.eq(String.class)))
-            .thenReturn(org.springframework.http.ResponseEntity.ok("{\"unexpectedField\":\"someInternalUpstreamDetail-xyz789\"}"));
-        org.mockito.Mockito.when(mockHttp.exchange(
-                org.mockito.Mockito.contains("/api/v3/time"), org.mockito.Mockito.eq(org.springframework.http.HttpMethod.GET),
-                org.mockito.Mockito.any(), org.mockito.Mockito.eq(String.class)))
-            .thenReturn(org.springframework.http.ResponseEntity.ok("{\"serverTime\":1}"));
-
-        assertThat(org.junit.jupiter.api.Assertions.assertThrows(IllegalStateException.class,
-                () -> adapter.createListenKey("key", "secret", com.tradevision.model.BrokerMode.TESTNET))
-            .getMessage())
-            .doesNotContain("someInternalUpstreamDetail-xyz789")
-            .doesNotContain("unexpectedField");
-    }
-
     private java.util.List<String> ocoPosts = new java.util.ArrayList<>();
 
     private com.tradevision.service.broker.BrokerAdapter.TrailingOco placeTrailing(boolean refuseTrailing) throws Exception {
@@ -1213,5 +1190,33 @@ class BinanceBrokerAdapterTest {
 
         System.out.println("BENCH 429 Retry-After=5s: caller blocked " + blockedMs + " ms");
         assertThat(blockedMs).isLessThan(2000);
+    }
+
+    @Test
+    @DisplayName("call: a -1021 timestamp rejection resyncs the clock and sends once more")
+    void call_timestampRejected_resyncsAndRetriesOnce() throws Exception {
+        var exchangeHealth = new ExchangeHealthService(org.mockito.Mockito.mock(org.springframework.data.mongodb.core.MongoTemplate.class));
+        var adapter = new BinanceBrokerAdapter(exchangeHealth);
+        var mockHttp = org.mockito.Mockito.mock(org.springframework.web.client.RestTemplate.class);
+        injectMockRestTemplate(adapter, mockHttp);
+        var timeCalls = new java.util.concurrent.atomic.AtomicInteger();
+        var accountCalls = new java.util.concurrent.atomic.AtomicInteger();
+        org.mockito.Mockito.when(mockHttp.exchange(
+                org.mockito.Mockito.anyString(), org.mockito.Mockito.any(org.springframework.http.HttpMethod.class),
+                org.mockito.Mockito.any(), org.mockito.Mockito.eq(String.class)))
+            .thenAnswer(inv -> {
+                if (((String) inv.getArgument(0)).contains("/api/v3/time")) {
+                    timeCalls.incrementAndGet();
+                    return org.springframework.http.ResponseEntity.ok("{\"serverTime\":1}");
+                }
+                if (accountCalls.incrementAndGet() == 1) {
+                    throw binanceError("{\"code\":-1021,\"msg\":\"Timestamp for this request is outside of the recvWindow.\"}");
+                }
+                return org.springframework.http.ResponseEntity.ok("{\"balances\":[]}");
+            });
+
+        assertThat(adapter.getBalance("key", "secret", com.tradevision.model.BrokerMode.TESTNET)).isEmpty();
+        assertThat(accountCalls.get()).isEqualTo(2);
+        assertThat(timeCalls.get()).isEqualTo(2);
     }
 }

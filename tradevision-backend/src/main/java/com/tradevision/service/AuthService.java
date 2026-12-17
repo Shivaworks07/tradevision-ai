@@ -58,18 +58,6 @@ public class AuthService {
         if (isEmail(id) && !EMAIL_PATTERN.matcher(id).matches())
             return ApiResponse.error("Invalid email address.");
 
-        // Rate limit check
-        findUser(id).ifPresent(user -> {
-            if (user.getFailedOtpAttempts() >= MAX_OTP_ATTEMPTS) {
-                LocalDateTime blockUntil = user.getLastFailedOtp() != null
-                    ? user.getLastFailedOtp().plusMinutes(OTP_BLOCK_MINUTES) : LocalDateTime.MIN;
-                if (LocalDateTime.now().isBefore(blockUntil))
-                    throw new RuntimeException("Too many attempts. Try again in " + OTP_BLOCK_MINUTES + " minutes.");
-                user.setFailedOtpAttempts(0);
-                userRepo.save(user);
-            }
-        });
-
         // Send-frequency rate limit, independent of whether this identifier already has a
         // User record — applies even to brand-new signups, not just existing accounts.
         var rateLimit = otpRateLimitService.checkAndRecord(id, purpose);
@@ -235,9 +223,9 @@ public class AuthService {
     // ── Refresh ───────────────────────────────────────────────
     public ApiResponse<?> refreshToken(String refreshToken) {
         try {
-            if (!jwt.isValid(refreshToken) || !jwt.isRefreshToken(refreshToken))
+            if (!jwt.isRefreshToken(refreshToken))
                 return ApiResponse.error("Invalid refresh token.");
-            String userId = jwt.getMobile(refreshToken);
+            String userId = jwt.getRefreshSubject(refreshToken);
             var userOpt = userRepo.findById(userId);
             if (userOpt.isEmpty()) return ApiResponse.error("User not found.");
             User user = userOpt.get();

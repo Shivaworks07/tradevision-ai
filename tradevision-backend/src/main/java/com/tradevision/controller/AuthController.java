@@ -131,8 +131,21 @@ public class AuthController {
         return ResponseEntity.ok(authService.sendOtp(identifier, "LOGIN"));
     }
 
+    // Counted per account AND network, so someone else's wrong guesses cannot lock the owner out.
+    // Kept below the 5 attempts each code allows, so one network cannot use up a code by itself.
+    private boolean allowOtpGuess(OtpVerifyRequest req, HttpServletRequest httpReq) {
+        String identifier = req.getEmail() != null ? req.getEmail() : req.getMobile();
+        String key = (identifier == null ? "" : identifier.trim().toLowerCase()) + "|" + clientIp(httpReq);
+        return distributedRateLimitService.allow("otp_verify_by_identifier_ip", key, 4, 900);
+    }
+
+    private ResponseEntity<?> tooManyGuesses() {
+        return ResponseEntity.status(429).body(ApiResponse.error("Too many attempts. Try again in 15 minutes."));
+    }
+
     @PostMapping("/register/verify")
-    public ResponseEntity<?> verifyRegister(@RequestBody OtpVerifyRequest req, HttpServletResponse response) {
+    public ResponseEntity<?> verifyRegister(@RequestBody OtpVerifyRequest req, HttpServletResponse response, HttpServletRequest httpReq) {
+        if (!allowOtpGuess(req, httpReq)) return tooManyGuesses();
         req.setPurpose("REGISTER");
         ApiResponse<?> result = authService.verifyOtp(req);
         setCookiesIfTokenResponse(response, result);
@@ -140,7 +153,8 @@ public class AuthController {
     }
 
     @PostMapping("/login/verify")
-    public ResponseEntity<?> verifyLogin(@RequestBody OtpVerifyRequest req, HttpServletResponse response) {
+    public ResponseEntity<?> verifyLogin(@RequestBody OtpVerifyRequest req, HttpServletResponse response, HttpServletRequest httpReq) {
+        if (!allowOtpGuess(req, httpReq)) return tooManyGuesses();
         req.setPurpose("LOGIN");
         ApiResponse<?> result = authService.verifyOtp(req);
         setCookiesIfTokenResponse(response, result);

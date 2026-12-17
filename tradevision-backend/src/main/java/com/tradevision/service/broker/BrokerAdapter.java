@@ -191,14 +191,4 @@ public interface BrokerAdapter {
      */
     java.math.BigDecimal getHistoricalPrice(String symbol, long timestampMillis, BrokerMode mode);
 
-    /**
-     * The listen-key lifecycle only -- pure, bounded REST calls (create/keepalive/close), the
-     * part of user-data-stream support that's safe to build and verify without a live streaming
-     * connection. A listen key alone does nothing without a WebSocket client actually connecting
-     * to it and consuming events; that streaming/reconnection/message-parsing layer is separate,
-     * further work this interface does not cover.
-     */
-    String createListenKey(String apiKey, String apiSecret, BrokerMode mode);
-    void keepAliveListenKey(String apiKey, String apiSecret, String listenKey, BrokerMode mode);
-    void closeListenKey(String apiKey, String apiSecret, String listenKey, BrokerMode mode);
 }

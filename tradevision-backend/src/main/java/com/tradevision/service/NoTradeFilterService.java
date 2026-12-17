@@ -278,9 +278,8 @@ public class NoTradeFilterService {
         // conflicting regime/SMC/MTF signals is refused the same as any other direction
         // disagreement above.
         //
-        // This enrichment is additive and non-fatal: a failure here falls back to the
-        // already-verified base signal unchanged, so it never blocks a trade the rest of this
-        // method would otherwise accept, and never substitutes a worse signal for a working one.
+        // A failure here refuses a LIVE trade, which must not go ahead with these checks missing.
+        // PAPER and TESTNET fall back to the verified base signal.
         try {
             var smc = smcEngineService.analyze(closedCandles, signal.getSymbol());
             var regimeState = marketRegimeService.detect(closedCandles, signal.getSymbol());
@@ -299,6 +298,11 @@ public class NoTradeFilterService {
                 serverSignal.entry(), serverSignal.stopLoss(), serverSignal.target1(), serverSignal.target2(), serverSignal.target3(),
                 serverSignal.bullScore(), serverSignal.bearScore(), serverSignal.net(), serverSignal.atrPercent());
         } catch (Exception e) {
+            if (mode == BrokerMode.LIVE) {
+                log.warn("Enrichment failed for {} -- refusing the LIVE trade: {}", signal.getSymbol(), e.getMessage());
+                return FilterResult.noTrade("Could not run the regime/structure/multi-timeframe checks for " + signal.getSymbol()
+                    + " -- refusing a LIVE trade without them.");
+            }
             log.debug("Enrichment (SMC/regime/volume-profile/MTF) failed for {} -- falling back to the unenriched server signal: {}", signal.getSymbol(), e.getMessage());
         }
 

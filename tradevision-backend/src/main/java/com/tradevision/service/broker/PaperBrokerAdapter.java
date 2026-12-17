@@ -31,8 +31,7 @@ import java.util.UUID;
  *   BrokerMode.PAPER specifically rather than BrokerType at all -- see its own updated
  *   adapterForCredential javadoc.
  * - Every TRADING-ACTION method (placeOrder, placeExitOco, cancelOrder, cancelOco, getOcoStatus,
- *   getOrderStatus, getFillsForOrder, getOpenOrders, getAccountPermissions, getBalance,
- *   createListenKey/keepAliveListenKey/closeListenKey) is fully simulated in this class,
+ *   getOrderStatus, getFillsForOrder, getOpenOrders, getAccountPermissions, getBalance) is fully simulated in this class,
  *   in-process -- NEVER an authenticated call to Binance, regardless of what apiKey/apiSecret a
  *   PAPER credential happens to have stored (a PAPER credential does not need real keys at all;
  *   any placeholder value works, since these methods never read apiKey/apiSecret's own values).
@@ -613,26 +612,5 @@ public class PaperBrokerAdapter implements BrokerAdapter {
     @Override
     public BigDecimal getHistoricalPrice(String symbol, long timestampMillis, BrokerMode mode) {
         return realAdapterForMarketData.getHistoricalPrice(symbol, timestampMillis, BrokerMode.LIVE);
-    }
-
-    @Override
-    public String createListenKey(String apiKey, String apiSecret, BrokerMode mode) {
-        // PAPER mode has no real user-data stream to subscribe to -- position/order management
-        // already works entirely through PositionMonitorService's own REST-reconciliation
-        // polling, which works correctly for PAPER since getOrderStatus/getOcoStatus above are
-        // properly simulated. A fake, stable key is returned so callers that merely check for a
-        // non-null value don't misbehave; nothing ever actually uses it to open a connection for
-        // a PAPER credential specifically.
-        return "PAPER-NO-STREAM";
-    }
-
-    @Override
-    public void keepAliveListenKey(String apiKey, String apiSecret, String listenKey, BrokerMode mode) {
-        // No-op -- see createListenKey's own comment.
-    }
-
-    @Override
-    public void closeListenKey(String apiKey, String apiSecret, String listenKey, BrokerMode mode) {
-        // No-op -- see createListenKey's own comment.
     }
 }

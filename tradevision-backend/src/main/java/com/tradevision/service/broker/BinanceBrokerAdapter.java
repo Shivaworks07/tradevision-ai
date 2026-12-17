@@ -1195,40 +1195,6 @@ public class BinanceBrokerAdapter implements BrokerAdapter {
         }
     }
 
-    /**
-     * The listen-key lifecycle for the user-data WebSocket: POST creates/refreshes a key valid
-     * 60 minutes, PUT extends it another 60, DELETE invalidates it; recommended keepalive
-     * cadence is every ~30 minutes, well inside that window. Reuses this class's own existing
-     * signed-request helper (call()) rather than building a separate unsigned code path --
-     * Binance's own documented behavior for USER_STREAM-type endpoints is that a signature is
-     * not required but is harmless if sent, so the existing, already-exercised call() path is
-     * the lower-risk choice over adding new, unverified request-signing logic just for these
-     * three endpoints. See BrokerAdapter's own interface javadoc.
-     */
-    @Override
-    public String createListenKey(String apiKey, String apiSecret, BrokerMode mode) {
-        JsonNode result = call(apiKey, apiSecret, mode, HttpMethod.POST, "/api/v3/userDataStream", "", true); // listen-key creation, not an order -- safe to retry
-        String listenKey = result.path("listenKey").asText(null);
-        if (listenKey == null) {
-            // `result` is Binance's own raw response body -- embedding it verbatim in a
-            // client-facing IllegalStateException message would leak whatever Binance actually
-            // sent back (same reasoning as getSymbolRules' own catch block above).
-            log.error("Binance did not return a listenKey for credential ({}): {}", mode, result);
-            throw new IllegalStateException("Binance did not return a listen key for this credential. Please try again shortly.");
-        }
-        return listenKey;
-    }
-
-    @Override
-    public void keepAliveListenKey(String apiKey, String apiSecret, String listenKey, BrokerMode mode) {
-        call(apiKey, apiSecret, mode, HttpMethod.PUT, "/api/v3/userDataStream", "listenKey=" + listenKey, true);
-    }
-
-    @Override
-    public void closeListenKey(String apiKey, String apiSecret, String listenKey, BrokerMode mode) {
-        call(apiKey, apiSecret, mode, HttpMethod.DELETE, "/api/v3/userDataStream", "listenKey=" + listenKey, true);
-    }
-
     private JsonNode signedGet(String apiKey, String apiSecret, BrokerMode mode, String path, String extraParams) {
         return call(apiKey, apiSecret, mode, HttpMethod.GET, path, extraParams, true);
     }
@@ -1255,8 +1221,15 @@ public class BinanceBrokerAdapter implements BrokerAdapter {
     }
 
     private JsonNode call(String apiKey, String apiSecret, BrokerMode mode, HttpMethod method, String path, String extraParams, boolean idempotent) {
-        return withCircuitBreakerAndRetry(apiKey, path, idempotent,
-            () -> executeCall(apiKey, apiSecret, mode, method, path, extraParams));
+        java.util.function.Supplier<JsonNode> request = () -> executeCall(apiKey, apiSecret, mode, method, path, extraParams);
+        try {
+            return withCircuitBreakerAndRetry(apiKey, path, idempotent, request);
+        } catch (BinanceApiException e) {
+            if (binanceErrorCode(e) != -1021) throw e;
+            // Rejected for its timestamp, so nothing was executed: resync the clock and send once more.
+            offsetCheckedAtByBase.remove(mode == BrokerMode.LIVE ? LIVE_BASE : TESTNET_BASE);
+            return withCircuitBreakerAndRetry(apiKey, path, idempotent, request);
+        }
     }
 
     /**
@@ -1510,9 +1483,11 @@ public class BinanceBrokerAdapter implements BrokerAdapter {
         var checkedAtRef = offsetCheckedAtByBase.computeIfAbsent(base, b -> new AtomicReference<>(Instant.EPOCH));
         if (checkedAtRef.get().isBefore(Instant.now().minusSeconds(300))) {
             try {
+                long sentAt = System.currentTimeMillis();
                 ResponseEntity<String> resp = http.exchange(base + "/api/v3/time", HttpMethod.GET, HttpEntity.EMPTY, String.class);
                 long serverTime = mapper.readTree(resp.getBody()).path("serverTime").asLong(System.currentTimeMillis());
-                offsetRef.set(serverTime - System.currentTimeMillis());
+                // The server read its clock about half way through the round trip.
+                offsetRef.set(serverTime - (sentAt + System.currentTimeMillis()) / 2);
                 checkedAtRef.set(Instant.now());
             } catch (Exception e) {
                 // Leave the previous offset in place — a stale offset is safer than crashing every signed call on a transient failure.

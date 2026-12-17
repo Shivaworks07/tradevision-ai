@@ -62,4 +62,39 @@ public class HistoricalReplayService {
         }
         return results;
     }
+
+    /** Closed candles the autonomous scanner analyzes to discover a signal. */
+    public static final int SCAN_WINDOW = AutonomousScannerService.CANDLE_LIMIT - 1;
+    /** Closed candles live execution analyzes again; its stop and target are the ones ordered. */
+    static final int EXECUTION_WINDOW = NoTradeFilterService.EXECUTION_CANDLE_LIMIT - 1;
+
+    /** A signal live trading would have acted on, at the close of the candle opening at {@code time}. */
+    public record TradableSignal(long time, String signal, double confidence, double stopLoss,
+                                 double target1, double target2, double target3) {}
+
+    /**
+     * The crypto backtest's signal source: the same two-step decision as live autonomous trading.
+     * The scanner's window must say LONG (spot only) with enough confidence, then the shorter
+     * execution window must agree, and that second result supplies the levels. Only candles up to
+     * and including each step are passed to the engine. Default weights are used, because today's
+     * learned weights were trained on outcomes that came after these candles.
+     */
+    public List<TradableSignal> tradableSignals(List<Candle> candles, double minConfidence) {
+        var results = new ArrayList<TradableSignal>();
+        for (int end = SCAN_WINDOW; end <= candles.size(); end++) {
+            var scan = serverSignalEngine.analyze(candles.subList(end - SCAN_WINDOW, end));
+            if (!accepted(scan, minConfidence)) continue;
+            var exec = serverSignalEngine.analyze(candles.subList(end - EXECUTION_WINDOW, end));
+            if (!accepted(exec, minConfidence)) continue;
+            results.add(new TradableSignal(candles.get(end - 1).time(), exec.signalLabel(), exec.confidence(),
+                exec.stopLoss(), exec.target1(), exec.target2(), exec.target3()));
+        }
+        return results;
+    }
+
+    private static boolean accepted(ServerSignalEngine.Signal s, double minConfidence) {
+        return "LONG".equals(s.direction()) && Double.isFinite(s.confidence()) && s.confidence() >= minConfidence
+            && Double.isFinite(s.stopLoss()) && s.stopLoss() > 0
+            && Double.isFinite(s.target1()) && s.target1() > 0;
+    }
 }

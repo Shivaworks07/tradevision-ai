@@ -1,6 +1,7 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, of, map, catchError, switchMap, expand, reduce, throwError, EMPTY } from 'rxjs';
+import { Observable, of, from, map, catchError, switchMap, concatMap, expand, reduce, throwError, EMPTY } from 'rxjs';
+import { environment } from '../../environments/environment';
 import { TaEngineService, OHLCV, TradeCall } from './ta-engine.service';
 import { SmcEngineService } from './smc-engine.service';
 import { VolumeProfileService } from './volume-profile.service';
@@ -68,6 +69,12 @@ export interface BacktestResult {
   summary:          string;
 }
 
+/** A signal the server's live engine would have acted on (POST /api/backtest/signals). */
+export interface ServerSignal {
+  time: number; signal: string; confidence: number;
+  stopLoss: number; target1: number; target2: number; target3: number;
+}
+
 export interface BacktestConfig {
   symbol:         string;       // e.g. BTC, ETH, RELIANCE
   market:         'CRYPTO' | 'STOCK' | 'FOREX';
@@ -83,22 +90,10 @@ export interface BacktestConfig {
 }
 
 /**
- * Simulates a trading strategy against historical candles to estimate how it would have
- * performed. It models execution costs (fees and slippage) and restricts a simulated trade's
- * profit exit to T1 only, since that is all a single live OCO order can ever actually capture
- * (see PositionSafetyService's own OCO placement, which never re-arms a second leg past T1) —
- * T2/T3 are still recorded on each BacktestTrade as context, but never credited to the equity
- * curve or win/loss scoring. Equity updates use real fixed-fractional sizing, scaling by the
- * trade's own R-multiple (risk-defined by stop distance) rather than its raw price-move
- * percentage, since that is what risking a fixed % of equity per trade actually computes.
- *
- * This engine does not share any code with the live `ServerSignalEngine` (a separate Java
- * class) — TaEngineService/SmcEngineService/MarketRegimeService here are an independent
- * TypeScript implementation. True engine parity would mean either porting the full Java
- * decision logic to TypeScript and keeping both in lockstep, or replaying historical candles
- * through the real engine server-side; neither is attempted here. Because of that gap,
- * BacktestResult.summary always carries an explicit disclaimer (see calcMetrics/emptyResult
- * below) so a result is never read as a guarantee of live behavior.
+ * Estimates how a strategy would have performed on historical candles. Crypto signals come from
+ * the server's live engine (HistoricalReplayService); stocks and forex, which are not traded live,
+ * use this app's TypeScript engines. The simulation models fees and slippage, exits only at the
+ * stop or T1 (all a live OCO can capture) and compounds equity by each trade's R-multiple.
  */
 @Injectable({ providedIn: 'root' })
 export class BacktestService {
@@ -116,6 +111,12 @@ export class BacktestService {
 
   private static readonly LOOKBACK      = 1000;
 
+  // Must match HistoricalReplayService.SCAN_WINDOW: the candles the server needs per decision.
+  private static readonly SERVER_WINDOW = 299;
+  private static readonly SERVER_CHUNK  = 2000; // new candles per request (server cap is 2500)
+  private static readonly INTERVAL_MS: Record<string, number> =
+    { '15m': 900_000, '30m': 1_800_000, '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000 };
+
   // Progress callback
   progress = 0;
   progressMessage = '';
@@ -127,10 +128,60 @@ export class BacktestService {
       switchMap(candles => {
         if (candles.length < 100) throw new Error('Not enough historical data — check symbol name');
         this.progressMessage = `Analyzing ${candles.length} candles...`;
+        if (config.market === 'CRYPTO') return this.runServerStrategy(candles, config);
         // Run in async chunks to keep browser responsive
         return this.runStrategyAsync(candles, config);
       })
     );
+  }
+
+  private runServerStrategy(candles: OHLCV[], config: BacktestConfig): Observable<BacktestResult> {
+    const warmup = BacktestService.SERVER_WINDOW - 1;
+    if (candles.length <= warmup + 1) {
+      return throwError(() => new Error('Not enough history for this symbol and timeframe.'));
+    }
+    const starts: number[] = [];
+    for (let s = 0; s + warmup < candles.length; s += BacktestService.SERVER_CHUNK) starts.push(s);
+
+    return from(starts).pipe(
+      concatMap((s, n) => {
+        this.progress = Math.round(n / starts.length * 90);
+        this.progressMessage = `Running the live engine (${n + 1} of ${starts.length})...`;
+        return this.http.post<{ data: ServerSignal[] }>(`${environment.apiUrl}/backtest/signals`, {
+          candles: candles.slice(s, s + warmup + BacktestService.SERVER_CHUNK),
+          minConfidence: config.minConfidence,
+        }).pipe(catchError(() => throwError(() => new Error('The server could not run the backtest. Sign in and try again.'))));
+      }),
+      reduce((all, res) => all.concat(res.data), [] as ServerSignal[]),
+      map(signals => this.simulateServerSignals(candles, signals, config))
+    );
+  }
+
+  private simulateServerSignals(candles: OHLCV[], signals: ServerSignal[], config: BacktestConfig): BacktestResult {
+    const byTime = new Map(signals.map(s => [s.time, s]));
+    const trades: BacktestTrade[] = [];
+    const equityCurve: { time:number; equity:number; drawdown:number }[] = [];
+    let equity = 100, peak = 100;
+    const first = BacktestService.SERVER_WINDOW - 1;
+
+    for (let i = first; i < candles.length - 1; i++) {
+      const s = byTime.get(candles[i].time);
+      if (!s) continue;
+      // The signal is known only at the close, so the market order fills at the next open.
+      const entry = candles[i + 1].open;
+      if (entry <= s.stopLoss || entry >= s.target1) continue;
+      const call = { ...s, direction: 'LONG', entry } as unknown as TradeCall;
+      // Live positions have no time limit by default: held until the stop, T1 or the end of data.
+      const trade = this.simulateTrade(candles, i, call, config, candles.length);
+      if (!trade) continue;
+
+      trades.push(trade);
+      equity *= 1 + (config.riskPerTrade / 100) * trade.pnlR;
+      peak = Math.max(peak, equity);
+      equityCurve.push({ time: trade.entryTime, equity: +equity.toFixed(3), drawdown: +(((peak - equity) / peak) * 100).toFixed(2) });
+      i += Math.max(0, trade.holdBars - 1); // one position at a time
+    }
+    return this.calcMetrics(trades, equityCurve, candles.slice(first), config);
   }
 
   private runStrategyAsync(candles: OHLCV[], config: BacktestConfig): Observable<BacktestResult> {
@@ -215,7 +266,9 @@ export class BacktestService {
   // failed page fails the run: a silently shortened history gives a misleading result.
   private fetchCryptoHistory(symbol: string, tf: string, startYear: number, endYear: number): Observable<OHLCV[]> {
     const binanceSymbol = symbol.toUpperCase() + 'USDT';
-    const startTs = Date.UTC(+startYear, 0, 1);
+    // Extra earlier candles so the first day of the chosen range already has a full window.
+    const startTs = Date.UTC(+startYear, 0, 1)
+      - (BacktestService.SERVER_WINDOW - 1) * (BacktestService.INTERVAL_MS[tf] ?? 0);
     const endTs   = Math.min(Date.UTC(+endYear + 1, 0, 1) - 1, Date.now());
 
     const page = (from: number) => this.http.get<any[]>(
@@ -303,7 +356,8 @@ export class BacktestService {
     } catch { return null; }
   }
 
-  private simulateTrade(candles: OHLCV[], entryIdx: number, call: TradeCall, config: BacktestConfig): BacktestTrade | null {
+  private simulateTrade(candles: OHLCV[], entryIdx: number, call: TradeCall, config: BacktestConfig,
+                        maxHold = 50 /* candles */): BacktestTrade | null {
     const entryCandle = candles[entryIdx];
     const rawEntry = call.entry;
     const sl       = call.stopLoss;
@@ -311,7 +365,6 @@ export class BacktestService {
     const t2       = call.target2;
     const t3       = call.target3;
     const isLong   = call.direction === 'LONG';
-    const maxHold  = 50; // max candles to hold
 
     // Entry pays slippage in the same direction a real market order would: a LONG entry
     // fills slightly worse (higher), a SHORT entry fills slightly lower — matching
@@ -473,7 +526,7 @@ export class BacktestService {
       calmarRatio: +calmarRatio.toFixed(2),
       maxWinStreak: maxWin, maxLossStreak: maxLoss, avgHoldBars: +avgHoldBars.toFixed(1),
       equityCurve, trades, regimeStats, monthlyStats,
-      summary: this.buildSummary(config.symbol, config.timeframe, trades.length, winRate, totalPnlPct, profitFactor, maxDrawdownPct, sharpeRatio)
+      summary: this.buildSummary(config.symbol, config.timeframe, trades.length, winRate, totalPnlPct, profitFactor, maxDrawdownPct, sharpeRatio, config.market)
     };
   }
 
@@ -484,19 +537,18 @@ export class BacktestService {
     return +Math.min(100, candles.length / expected * 100).toFixed(1);
   }
 
-  private buildSummary(sym: string, tf: string, n: number, wr: number, pnl: number, pf: number, dd: number, sharpe: number): string {
+  private buildSummary(sym: string, tf: string, n: number, wr: number, pnl: number, pf: number, dd: number, sharpe: number, market: string): string {
     return `${sym} ${tf} backtest: ${n} trades, ${wr.toFixed(0)}% win rate, ${pnl >= 0 ? '+' : ''}${pnl.toFixed(1)}% P&L, ${pf.toFixed(2)} profit factor, ${dd.toFixed(1)}% max drawdown, Sharpe ${sharpe.toFixed(2)}. `
-      + BacktestService.PARITY_DISCLAIMER;
+      + BacktestService.disclaimer(market);
   }
 
-  // This backtest runs a different signal-generation engine than live trading (this app's own
-  // TypeScript indicator/SMC/regime engines, vs. the Java ServerSignalEngine live trading
-  // actually uses), so it can approximate but never guarantee live behavior — appended to
-  // every result's summary.
-  private static readonly PARITY_DISCLAIMER =
-    'Note: this backtest approximates live trading (fees, slippage, and a single T1-only exit are modeled) '
-    + 'but runs a different signal engine than live trading and is not a guarantee of live results -- '
-    + 'treat it as directional guidance, not a basis alone for authorizing LIVE trading.';
+  private static disclaimer(market: string): string {
+    return (market === 'CRYPTO'
+      ? 'Note: signals come from the live server engine, but live risk limits, spread checks and learned weights '
+        + 'are not replayed, so this is not a guarantee of live results'
+      : 'Note: this market is not traded live and runs a different signal engine than live trading')
+      + ' -- treat it as directional guidance, not a basis alone for authorizing LIVE trading.';
+  }
 
   private emptyResult(config: BacktestConfig, candles: OHLCV[]): BacktestResult {
     return {
@@ -507,7 +559,7 @@ export class BacktestService {
       sharpeRatio:0, sortinoRatio:0, profitFactor:0, maxDrawdownPct:0, maxDrawdownR:0,
       expectancy:0, calmarRatio:0, maxWinStreak:0, maxLossStreak:0, avgHoldBars:0,
       equityCurve:[], trades:[], regimeStats:[], monthlyStats:[],
-      summary: 'No trades generated — try lowering minimum confidence or adjusting config. ' + BacktestService.PARITY_DISCLAIMER
+      summary: 'No trades generated — try lowering minimum confidence or adjusting config. ' + BacktestService.disclaimer(config.market)
     };
   }
 }

@@ -100,4 +100,47 @@ class HistoricalReplayServiceTest {
         // First step threw and was skipped; the second step still produced a real signal.
         assertThat(results).hasSize(1);
     }
+
+    private static ServerSignalEngine.Signal signal(String direction, double confidence, double stop) {
+        return new ServerSignalEngine.Signal(direction, "BUY", confidence, 100, stop, 110, 120, 130, 60, 20, 40);
+    }
+
+    private static List<Candle> series(int n) {
+        return java.util.stream.IntStream.range(0, n)
+            .mapToObj(i -> new Candle(i, 100, 105, 95, 100, 1000)).toList();
+    }
+
+    @Test
+    @DisplayName("tradableSignals: both live windows must agree, levels come from the execution window, and nothing after the step is seen")
+    void tradableSignals_followsLiveTwoStepDecision() {
+        var candles = series(HistoricalReplayService.SCAN_WINDOW + 1);
+        when(serverSignalEngine.analyze(any())).thenAnswer(inv -> {
+            List<Candle> window = inv.getArgument(0);
+            return signal("LONG", 70, window.size() == HistoricalReplayService.SCAN_WINDOW ? 90 : 95);
+        });
+
+        var results = service.tradableSignals(candles, 60);
+
+        assertThat(results).extracting(HistoricalReplayService.TradableSignal::time)
+            .containsExactly((long) HistoricalReplayService.SCAN_WINDOW - 1, (long) HistoricalReplayService.SCAN_WINDOW);
+        assertThat(results).allMatch(r -> r.stopLoss() == 95);
+        var seen = org.mockito.ArgumentCaptor.<List<Candle>>captor();
+        org.mockito.Mockito.verify(serverSignalEngine, org.mockito.Mockito.times(4)).analyze(seen.capture());
+        var windows = seen.getAllValues();
+        assertThat(windows.get(0)).hasSize(299);
+        assertThat(windows.get(1)).hasSize(219);
+        assertThat(windows.get(1).get(218).time()).isEqualTo(windows.get(0).get(298).time()).isEqualTo(298);
+    }
+
+    @Test
+    @DisplayName("tradableSignals: a SHORT, a low confidence, or disagreement by the execution window is not tradable")
+    void tradableSignals_filtersWhatLiveWouldRefuse() {
+        var candles = series(HistoricalReplayService.SCAN_WINDOW);
+        when(serverSignalEngine.analyze(any())).thenReturn(signal("SHORT", 90, 95));
+        assertThat(service.tradableSignals(candles, 60)).isEmpty();
+        when(serverSignalEngine.analyze(any())).thenReturn(signal("LONG", 59, 95));
+        assertThat(service.tradableSignals(candles, 60)).isEmpty();
+        when(serverSignalEngine.analyze(any())).thenReturn(signal("LONG", 70, 95), signal("WAIT", 70, 95));
+        assertThat(service.tradableSignals(candles, 60)).isEmpty();
+    }
 }

@@ -48,6 +48,8 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class NoTradeFilterService {
 
+    /** Candles fetched to recompute the signal that is actually executed; the last (forming) one is dropped. */
+    static final int EXECUTION_CANDLE_LIMIT = 220;
     private static final Logger log = LoggerFactory.getLogger(NoTradeFilterService.class);
 
     private static final double MIN_RR_RATIO = 1.5;
@@ -219,7 +221,7 @@ public class NoTradeFilterService {
             // 220 candles gives ServerSignalEngine's EMA200 real headroom (100 would give it an
             // effective period of only ~99) plus the engine's own lookback needs (divergence/S-R
             // use the trailing ~20).
-            candles = adapter.getRecentCandles(signal.getSymbol(), interval, 220, mode);
+            candles = adapter.getRecentCandles(signal.getSymbol(), interval, EXECUTION_CANDLE_LIMIT, mode);
         } catch (Exception e) {
             // Fails closed: skipping this would also skip ServerSignalEngine's independent
             // direction-agreement check further down, which runs on these same candles. Matches

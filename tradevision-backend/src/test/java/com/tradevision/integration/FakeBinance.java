@@ -24,7 +24,7 @@ class FakeBinance implements AutoCloseable {
     /** Longer than the adapter's 8s read timeout. */
     private static final long LOST_REPLY_MILLIS = 9_500;
 
-    enum Fault { NONE, REPLY_LOST, REQUEST_LOST }
+    enum Fault { NONE, REPLY_LOST, REQUEST_LOST, REFUSED }
 
     volatile Fault nextOrderFault = Fault.NONE;
     volatile Fault nextOcoFault = Fault.NONE;
@@ -128,6 +128,10 @@ class FakeBinance implements AutoCloseable {
         ocoPosts.add(q.get("listClientOrderId"));
         Fault fault = nextOcoFault;
         nextOcoFault = Fault.NONE;
+        if (fault == Fault.REFUSED) {
+            reply(exchange, 400, "{\"code\":-2010,\"msg\":\"Account has insufficient balance for requested action.\"}");
+            return;
+        }
         String listId = null;
         if (fault != Fault.REQUEST_LOST) {
             listId = String.valueOf(ids.incrementAndGet());

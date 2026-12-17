@@ -112,6 +112,18 @@ class ExchangeFaultIntegrationTest {
     }
 
     @Test
+    @DisplayName("Stop-loss refused by the exchange: a confirmed failure, so the position can be closed, not 'unknown'")
+    void ocoRefused() {
+        EXCHANGE.nextOcoFault = FakeBinance.Fault.REFUSED;
+
+        var result = adapter.placeExitOco("key", "secret", BrokerMode.TESTNET, "BTCUSDT", QTY, TAKE_PROFIT, STOP, STOP_LIMIT, clientId());
+
+        assertThat(result.success()).isFalse();
+        assertThat(result.verificationUncertain()).isFalse();
+        assertThat(EXCHANGE.ocos).isEmpty();
+    }
+
+    @Test
     @DisplayName("Application dies after sending a buy: on recovery the position is adopted and protected, without buying again")
     void diedAfterSendingBuy() {
         String userId = "u-" + UUID.randomUUID();

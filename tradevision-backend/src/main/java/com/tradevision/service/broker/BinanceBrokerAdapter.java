@@ -426,9 +426,11 @@ public class BinanceBrokerAdapter implements BrokerAdapter {
      * same way — see OcoOrderResult's own class javadoc for why that distinction matters to its
      * one caller.
      */
-    private OcoOrderResult tryRecoverOcoByListClientOrderId(String apiKey, String apiSecret, BrokerMode mode, String listClientOrderId) {
+    private OcoOrderResult tryRecoverOcoByListClientOrderId(String apiKey, String apiSecret, BrokerMode mode, String listClientOrderId,
+                                                            BinanceApiException refusal) {
         try {
-            String query = "listClientOrderId=" + enc(listClientOrderId);
+            // The lookup parameter is origClientOrderId, even though placement calls it listClientOrderId.
+            String query = "origClientOrderId=" + enc(listClientOrderId);
             JsonNode resp = signedGet(apiKey, apiSecret, mode, "/api/v3/orderList", query);
             if (resp.path("orderListId").isMissingNode()) {
                 // Binance positively confirms: no OCO exists under this client id at all. This
@@ -440,12 +442,12 @@ public class BinanceBrokerAdapter implements BrokerAdapter {
             String orderListId = resp.path("orderListId").asText(null);
             log.info("Recovered OCO state for listClientOrderId {} after a placement-call error: listOrderStatus={}",
                 listClientOrderId, listStatus);
-            // Only reports success when listOrderStatus is genuinely "EXEC_STARTED" (actively
+            // Only reports success when listOrderStatus is genuinely "EXECUTING" (actively
             // protecting), never merely because some OCO record was found. "ALL_DONE" could mean
             // a leg already FILLED (the position may already be partially or fully closed) or
             // REJECTED (protection never actually activated) — both are real failures to report
             // as such, not silently treated as success.
-            if ("EXEC_STARTED".equalsIgnoreCase(listStatus)) {
+            if ("EXECUTING".equalsIgnoreCase(listStatus)) {
                 return new OcoOrderResult(true, orderListId, resp.toString(), null);
             }
             // Not active — but the orderListId is still returned (with success=false) so the
@@ -455,6 +457,11 @@ public class BinanceBrokerAdapter implements BrokerAdapter {
             return new OcoOrderResult(false, orderListId, resp.toString(),
                 "OCO recovered but listOrderStatus=" + listStatus + ", not active protection — needs verification before any flatten.");
         } catch (Exception e) {
+            // Binance refused the placement and has no such list: nothing is protecting the position.
+            if (refusal != null && e instanceof BinanceApiException lookup
+                    && (binanceErrorCode(lookup) == -2013 || String.valueOf(lookup.rawBody).contains("does not exist"))) {
+                return OcoOrderResult.failure(refusal.getMessage(), refusal.rawBody);
+            }
             log.warn("Could not verify OCO state for listClientOrderId {} after a placement-call error: {}", listClientOrderId, e.getMessage());
             // The verification query itself failing is genuinely NOT the same as Binance
             // confirming absence. A real, active OCO might exist that this specific check simply
@@ -690,7 +697,7 @@ public class BinanceBrokerAdapter implements BrokerAdapter {
         // never returns null -- it always returns a genuine result, including the
         // "uncertain" state -- so this simply returns it directly, no null check needed.
         if (listClientOrderId != null && !listClientOrderId.isBlank()) {
-            return tryRecoverOcoByListClientOrderId(apiKey, apiSecret, mode, listClientOrderId);
+            return tryRecoverOcoByListClientOrderId(apiKey, apiSecret, mode, listClientOrderId, isRefusedRequest(e) ? e : null);
         }
         return OcoOrderResult.failure(e.getMessage(), e.rawBody);
     }

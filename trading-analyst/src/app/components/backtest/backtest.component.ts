@@ -17,7 +17,7 @@ export class BacktestComponent implements OnDestroy {
     market:        'CRYPTO',
     timeframe:     '4h',
     startYear:     2021,
-    endYear:       2024,
+    endYear:       new Date().getFullYear(),
     riskPerTrade:  1.0,
     minConfidence: 65,
     useSMC:        true,
@@ -72,7 +72,7 @@ export class BacktestComponent implements OnDestroy {
     'MOTHERSON','BALKRISIND','WHIRLPOOL','RAJESHEXPO','KPRMILL','DIXON',
   ];
   readonly TIMEFRAMES     = ['15m','30m','1h','4h','1d'];
-  readonly YEARS          = [2019,2020,2021,2022,2023,2024];
+  readonly YEARS          = Array.from({ length: new Date().getFullYear() - 2018 }, (_, i) => 2019 + i);
   readonly REGIMES        = ['STRONG_BULL_TREND','BULL_TREND','BEAR_TREND','STRONG_BEAR_TREND','RANGING','BREAKOUT_IMMINENT','POST_BREAKOUT_BULL','HIGH_VOLATILITY'];
 
   symbolInput   = 'BTC';
@@ -155,14 +155,6 @@ export class BacktestComponent implements OnDestroy {
   }
 
   pnlColor(v: number) { return v >= 0 ? '#00FF88' : '#FF3B5C'; }
-
-  gradeDesc(g: string): string {
-    const d: Record<string,string> = {
-      'A+':'🏆 Exceptional','A':'⭐ Excellent','B+':'✅ Very Good',
-      'B':'👍 Good','C':'⚠️ Average','D':'❌ Below Avg','F':'🔴 Failing'
-    };
-    return d[g] || g;
-  }
 
   fmt(s: string): string { return s ? s.replace(/_/g, ' ') : ''; }
 

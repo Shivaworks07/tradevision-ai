@@ -64,11 +64,6 @@
 /* ── Results Panel ────────────────────────────────────────── */
 .results-panel { padding:20px; display:flex; flex-direction:column; gap:16px; }
 
-.grade-hero {
-  display:flex; align-items:center; gap:20px; background:#0F1525; border:1px solid #1E2D4A; border-radius:14px; padding:20px;
-  .grade-badge { font-size:48px; font-weight:900; border:3px solid; border-radius:14px; padding:10px 22px; font-family:'JetBrains Mono',monospace; flex-shrink:0; }
-  .grade-info { .gi-label { font-size:16px; font-weight:700; color:#E8EDF5; } .gi-reason { font-size:12px; color:#8895B3; margin:4px 0; } .gi-meta { font-size:10px; color:#4A5568; font-family:'JetBrains Mono',monospace; } }
-}
 
 .tabs {
   display:flex; gap:4px; flex-wrap:wrap; border-bottom:1px solid #1E2D4A; padding-bottom:0;
@@ -134,7 +129,6 @@
 }
 @media(max-width:600px) {
   .metrics-grid.secondary { grid-template-columns:repeat(2,1fr); }
-  .grade-hero { flex-direction:column; text-align:center; }
 }
 .cfg-presets {
   .cp-label { font-size:9px;color:#4A5568;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px; }

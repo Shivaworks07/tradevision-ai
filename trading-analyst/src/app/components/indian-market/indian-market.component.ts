@@ -1,8 +1,6 @@
 import { FeaturedTradesComponent } from '../featured-trades/featured-trades.component';
 import { Component, OnInit, OnDestroy, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { SkeletonCardComponent } from '../../shared/skeleton.component';
-import { EmptyStateComponent, ErrorStateComponent } from '../../shared/empty-state.component';
 import { FormsModule } from '@angular/forms';
 import { Subscription, of, forkJoin } from 'rxjs';
 import { debounceTime, distinctUntilChanged, switchMap } from 'rxjs/operators';
@@ -22,7 +20,7 @@ import { TradeHistoryService } from '../../services/trade-history.service';
 
 @Component({
     selector: 'app-indian-market',
-    imports: [CommonModule, FeaturedTradesComponent, SkeletonCardComponent, EmptyStateComponent, ErrorStateComponent, FormsModule, AnalysisModalComponent, CallHistoryComponent, StockChartComponent, OptionChainComponent],
+    imports: [CommonModule, FeaturedTradesComponent, FormsModule, AnalysisModalComponent, CallHistoryComponent, StockChartComponent, OptionChainComponent],
     templateUrl: './indian-market.component.html',
     changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./indian-market.component.scss']

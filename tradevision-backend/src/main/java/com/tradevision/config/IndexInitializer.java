@@ -218,6 +218,7 @@ public class IndexInitializer {
         // TTL is set to 2x the collection's own window duration as a safety margin against
         // exactly-on-the-boundary timing, not a tight bound.
         ensureRawCollectionTtlIndex("proxy_rate_limit", "windowStart", Duration.ofSeconds(120));
+        ensureRawCollectionTtlIndex("proxy_rate_limit_user", "windowStart", Duration.ofSeconds(120));
         ensureRawCollectionTtlIndex("bootstrap_rate_limit", "windowStart", Duration.ofSeconds(7200));
         // AuthController's two OTP rate-limit collections (otp_initiate_by_ip, keyed per client
         // IP; otp_resend_by_identifier, keyed per email/mobile), same 2x-window-duration

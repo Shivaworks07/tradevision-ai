@@ -110,6 +110,7 @@ Optional, with safe defaults if left unset:
 SMS_PROVIDER=              # blank = no SMS provider configured; console fallback stays refused in prod regardless
 SPRINGDOC_ENABLED=false    # Swagger UI — stays off in prod unless you explicitly turn it on
 APP_PROXY_TRUST_FORWARDED_FOR=false   # true only if genuinely behind a reverse proxy that sets X-Forwarded-For itself
+OTLP_METRICS_ENABLED=false # push metrics over OTLP too (to OTLP_METRICS_ENDPOINT); Prometheus scraping works either way
 ```
 
 ## Local development: OTPs without a real SMS/email provider

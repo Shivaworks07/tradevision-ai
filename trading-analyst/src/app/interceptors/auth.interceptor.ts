@@ -1,7 +1,7 @@
-import { HttpInterceptorFn, HttpErrorResponse } from '@angular/common/http';
+import { HttpInterceptorFn, HttpErrorResponse, HttpBackend, HttpRequest, HttpResponse } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { Router } from '@angular/router';
-import { catchError, throwError } from 'rxjs';
+import { Observable, catchError, filter, finalize, map, of, shareReplay, switchMap, take, throwError } from 'rxjs';
 import { environment } from '../../environments/environment';
 
 /**
@@ -10,11 +10,13 @@ import { environment } from '../../environments/environment';
  * same-origin production, and essential for a cross-origin local dev server on its own
  * port), and navigates to the login page on a 401.
  *
- * AuthService already does proactive token refresh (doRefresh(), scheduled well before
- * the access token's 30-minute expiry), so this interceptor does not duplicate that with
- * a reactive refresh-and-retry-on-401 flow. A 401 reaching here means the proactive refresh
- * didn't prevent it (clock skew, a revoked token, logged out elsewhere) — logging out is
- * the correct response, not silently retrying.
+ * The access-token cookie lasts 30 minutes and the refresh-token cookie 7 days. AuthService
+ * refreshes on a timer, but a timer does not run while a tab is closed, a laptop sleeps or a
+ * background tab is throttled. So a 401 from this app's own API (the backend's answer to a
+ * request with no valid session) is answered by one refresh, shared by every request that hit
+ * it at the same time, and the request is then sent again. Only when the refresh fails is the
+ * user sent to the sign-in page, and only from a signed-in area (/app, /admin): a visitor on a
+ * public page is left where they are.
  *
  * The backend's CSRF cookie mechanism (SecurityConfig.csrfCookieFilter) (re-)writes the
  * XSRF-TOKEN cookie on every request that reaches it, for Angular's withXsrfConfiguration
@@ -32,8 +34,39 @@ function isCsrfCookieTimingFailure(err: HttpErrorResponse): boolean {
   return err.error === null || err.error === undefined || err.error === '';
 }
 
+/** Auth endpoints answer for themselves; refreshing on their 401 would loop. */
+function isAuthEndpoint(url: string): boolean {
+  return url.startsWith(`${environment.apiUrl}/auth/`);
+}
+
+let refreshInFlight: Observable<boolean> | null = null;
+
+/** One refresh call at a time, sent past the interceptors (HttpBackend) so it cannot recurse. */
+function refreshSession(backend: HttpBackend): Observable<boolean> {
+  if (!refreshInFlight) {
+    const req = new HttpRequest('POST', `${environment.apiUrl}/auth/refresh`, {}, { withCredentials: true });
+    refreshInFlight = backend.handle(req).pipe(
+      filter((e): e is HttpResponse<any> => e instanceof HttpResponse),
+      take(1),
+      map(res => res.body?.success === true),
+      catchError(() => of(false)),
+      finalize(() => { refreshInFlight = null; }),
+      shareReplay(1)
+    );
+  }
+  return refreshInFlight;
+}
+
+function sendToSignIn(router: Router): void {
+  const url = router.url || '';
+  if (url.startsWith('/app') || (url.startsWith('/admin') && !url.startsWith('/admin-login'))) {
+    router.navigate(['/']);
+  }
+}
+
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const router = inject(Router);
+  const backend = inject(HttpBackend);
   const isOwnApi = req.url.startsWith(environment.apiUrl);
 
   let authedReq = req;
@@ -50,15 +83,28 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
         // at all, regardless of HTTP method.
         return next(authedReq).pipe(
           catchError(retryErr => {
-            if (isOwnApi && retryErr?.status === 401) {
-              router.navigate(['/']);
+            if (isOwnApi && retryErr?.status === 401 && !isAuthEndpoint(req.url)) {
+              sendToSignIn(router);
             }
             return throwError(() => retryErr);
           })
         );
       }
-      if (isOwnApi && err?.status === 401) {
-        router.navigate(['/']);
+      if (isOwnApi && err instanceof HttpErrorResponse && err.status === 401 && !isAuthEndpoint(req.url)) {
+        return refreshSession(backend).pipe(
+          switchMap(refreshed => {
+            if (!refreshed) {
+              sendToSignIn(router);
+              return throwError(() => err);
+            }
+            return next(authedReq).pipe(
+              catchError(retryErr => {
+                if (retryErr?.status === 401) sendToSignIn(router);
+                return throwError(() => retryErr);
+              })
+            );
+          })
+        );
       }
       return throwError(() => err);
     })

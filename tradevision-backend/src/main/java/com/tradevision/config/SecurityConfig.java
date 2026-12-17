@@ -56,6 +56,11 @@ public class SecurityConfig {
                 // are called by non-browser clients with no cookie jar at all.
                 .ignoringRequestMatchers("/api/auth/**", "/api/v1/auth/**", "/api/admin/bootstrap", "/api/feedback"))
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            // No anonymous authentication: a caller without a session has no principal at all,
+            // so @AuthenticationPrincipal is null for them. With it on, the principal was the
+            // string "anonymousUser", which every "userId == null" check in the controllers
+            // (the proxies' sign-in check, logout, profile, feedback) silently let through.
+            .anonymous(a -> a.disable())
             // Content Security Policy built to match what this app actually loads rather than a
             // generic template: connect-src explicitly allows the two hosts the frontend calls
             // directly from the browser in production (api.binance.com, fapi.binance.com for
@@ -108,9 +113,11 @@ public class SecurityConfig {
                     "/actuator/health/**",
                     // springdoc/Swagger UI is not used in this deployment, so no
                     // /swagger-ui/**, /v3/api-docs/**, or /webjars/** routes are registered here.
-                    // External API proxies (public - no auth needed)
-                    "/binance-spot/**", "/binance-futures/**",
-                    "/yf-api/**", "/forex-api/**", "/fng-api/**", "/nse-api/**", "/coingecko-api/**"
+                    // Market-data proxies the landing page calls before sign-in. For a caller
+                    // without a session, ProxyController serves only the landing page's own
+                    // fixed requests, from a cache. Binance, NSE and CoinGecko fall under
+                    // .authenticated() below, so none of this can serve as an open proxy.
+                    "/fng-api/**", "/yf-api/**", "/forex-api/**"
                 ).permitAll()
                 .requestMatchers("/actuator/prometheus").access((authentication, context) ->
                     new org.springframework.security.authorization.AuthorizationDecision(
@@ -122,6 +129,11 @@ public class SecurityConfig {
                 // Everything else requires auth
                 .anyRequest().authenticated()
             )
+            // A request with no valid session gets 401 (sign in or refresh), never the default
+            // bodiless 403. The frontend refreshes the session on 401; a 403 stays reserved
+            // for a CSRF failure or a role the caller does not have.
+            .exceptionHandling(e -> e.authenticationEntryPoint(
+                new org.springframework.security.web.authentication.HttpStatusEntryPoint(org.springframework.http.HttpStatus.UNAUTHORIZED)))
             .addFilterBefore(jwtFilter(), UsernamePasswordAuthenticationFilter.class)
             // Spring Security's CsrfToken loading is deferred by default — without forcing it,
             // the XSRF-TOKEN cookie this SPA depends on would not be set until something else

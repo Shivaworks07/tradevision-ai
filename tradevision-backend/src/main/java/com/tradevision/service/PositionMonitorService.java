@@ -47,6 +47,20 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class PositionMonitorService {
 
+    private final java.util.concurrent.ExecutorService watchdogConnections = daemonPool(4, "stop-watchdog-");
+    /** Exchange reads only; nothing that changes state runs on these threads. */
+    final java.util.concurrent.ExecutorService exchangeReads = daemonPool(8, "stop-read-");
+
+    private static java.util.concurrent.ExecutorService daemonPool(int size, String name) {
+        return java.util.concurrent.Executors.newFixedThreadPool(size, Thread.ofPlatform().daemon().name(name, 0).factory());
+    }
+
+    @jakarta.annotation.PreDestroy
+    void shutDownWatchdogPools() {
+        watchdogConnections.shutdown();
+        exchangeReads.shutdown();
+    }
+
     static final Logger log = LoggerFactory.getLogger(PositionMonitorService.class);
     /** Caps how many records recoverStuckProtectionAttempts and recoverOrphanedOcos process per cycle, so a large backlog can't make one recovery pass unbounded. */
     static final int RECOVERY_BATCH_SIZE = 200;
@@ -182,16 +196,31 @@ public class PositionMonitorService {
     @Scheduled(fixedDelay = 10_000, initialDelay = 20_000, scheduler = "watchdogScheduler")
     public void watchExitProtection() {
         if (shutdownState.isShuttingDown()) return;
+        // Connections are independent (each has its own locks), so a slow one does not delay the rest.
+        List<java.util.concurrent.Future<?>> running = new java.util.ArrayList<>();
         for (BrokerCredential credential : credentialRepo.findAll()) {
             if (!credential.isActive() && !positionRepo.existsByCredentialIdAndStatusIn(credential.getId(), java.util.Set.of("OPEN"))) {
                 continue;
             }
             if (shutdownState.isShuttingDown()) return;
+            running.add(watchdogConnections.submit(() -> {
             try {
+                if (shutdownState.isShuttingDown()) return;
                 watchExitProtectionForCredential(credential);
             } catch (Exception e) {
                 log.warn("Exit-protection watchdog pass failed for credential {} (non-fatal -- the next 10s tick retries, and the "
                     + "60s main reconciliation pass remains the authoritative backstop regardless): {}", credential.getId(), e.getMessage());
+            }
+            }));
+        }
+        for (java.util.concurrent.Future<?> task : running) {
+            try {
+                task.get();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            } catch (java.util.concurrent.ExecutionException e) {
+                log.warn("Exit-protection watchdog task failed: {}", e.getCause() != null ? e.getCause().getMessage() : e.getMessage());
             }
         }
     }

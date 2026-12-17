@@ -246,6 +246,8 @@
             <!-- Testcontainers 1.19 asks Docker for API 1.32, which current engines refuse, and the
                  integration tests were then silently skipped. -->
             <api.version>1.44</api.version>
+            <!-- Without this the JDK's test HTTP server adds ~40ms to every reply (Nagle). -->
+            <sun.net.httpserver.nodelay>true</sun.net.httpserver.nodelay>
           </systemPropertyVariables>
         </configuration>
       </plugin>

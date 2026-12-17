@@ -2992,6 +2992,31 @@ class PositionMonitorServiceTest {
     }
 
     @Test
+    @DisplayName("watchExitProtection: a stop resting below the market costs one status read and a price, with no leg queries")
+    void watchExitProtection_restingAboveStop_skipsTheFullCheck() {
+        Position position = openPosition("BTCUSDT", 1.0);
+        position.setCredentialId("cred1");
+        position.setOcoOrderListId("oco1");
+        position.setEntryOrderId("entry-1");
+        when(credentialRepo.findAll()).thenReturn(List.of(credential));
+        when(positionRepo.findByCredentialIdAndStatus("cred1", "OPEN")).thenReturn(List.of(position));
+        when(credentialService.adapterForCredential(credential)).thenReturn(adapter);
+        when(credentialService.decrypt(credential, true)).thenReturn("key");
+        when(credentialService.decrypt(credential, false)).thenReturn("secret");
+        Order entryOrder = new Order();
+        entryOrder.setStopLossTriggerPrice(BigDecimal.valueOf(95));
+        when(omsOrderRepo.findByCredentialIdAndSymbolAndBrokerOrderId("cred1", "BTCUSDT", "entry-1")).thenReturn(Optional.of(entryOrder));
+        when(adapter.getOcoListStatus("key", "secret", BrokerMode.TESTNET, "oco1")).thenReturn("EXECUTING");
+        when(adapter.getCurrentPrice("BTCUSDT", BrokerMode.TESTNET)).thenReturn(BigDecimal.valueOf(100));
+
+        service.watchExitProtection();
+
+        verify(adapter, never()).getOcoStatus(any(), any(), any(), any());
+        verify(positionSafetyService, never()).emergencyFlatten(any(), any(), any(), any(), any(), any());
+        verify(distributedLockService).release(eq("cred1"), any());
+    }
+
+    @Test
     @DisplayName("watchExitProtection: another instance already holds the distributed lock for this credential -- skips this tick rather than racing it")
     void watchExitProtection_lockHeldElsewhere_skips() {
         Position position = openPosition("BTCUSDT", 1.0);

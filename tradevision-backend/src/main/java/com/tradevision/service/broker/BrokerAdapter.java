@@ -104,6 +104,11 @@ public interface BrokerAdapter {
      */
     OrderStatusInfo getOrderStatusByClientOrderId(String apiKey, String apiSecret, BrokerMode mode, String symbol, String clientOrderId);
 
+    /** Only the list's own status (EXECUTING, ALL_DONE...), for checks that do not need each leg. */
+    default String getOcoListStatus(String apiKey, String apiSecret, BrokerMode mode, String orderListId) {
+        return getOcoStatus(apiKey, apiSecret, mode, orderListId).listStatus();
+    }
+
     /** Ground truth for an OCO pair's state — which leg (if either) filled. */
     OcoStatusInfo getOcoStatus(String apiKey, String apiSecret, BrokerMode mode, String orderListId);
 

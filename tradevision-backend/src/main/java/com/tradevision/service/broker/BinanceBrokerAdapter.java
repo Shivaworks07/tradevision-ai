@@ -748,6 +748,13 @@ public class BinanceBrokerAdapter implements BrokerAdapter {
     }
 
     @Override
+    public String getOcoListStatus(String apiKey, String apiSecret, BrokerMode mode, String orderListId) {
+        // One request, where getOcoStatus also has to query each leg.
+        return signedGet(apiKey, apiSecret, mode, "/api/v3/orderList", "orderListId=" + enc(orderListId))
+            .path("listOrderStatus").asText("UNKNOWN");
+    }
+
+    @Override
     public OcoStatusInfo getOcoStatus(String apiKey, String apiSecret, BrokerMode mode, String orderListId) {
         JsonNode resp = signedGet(apiKey, apiSecret, mode, "/api/v3/orderList", "orderListId=" + enc(orderListId));
         return parseOcoStatusResponse(apiKey, apiSecret, mode, resp, orderListId);

@@ -52,6 +52,69 @@
       </div>
     }
 
+    @if (performance; as perf) {
+      <div class="bs-section perf">
+        <div class="perf-title">Results so far · {{ perf.mode }}</div>
+        @if (perf.closedTrades === 0) {
+          <div class="ss-desc">No closed trades yet. Results appear here once the bot has closed its first position.</div>
+        } @else {
+          <div class="pos-grid">
+            <div class="pos-field">
+              <span class="pf-label">Net profit (after fees)</span>
+              <span class="pf-value" [class.pnl-pos]="perf.netPnl > 0" [class.pnl-neg]="perf.netPnl < 0">
+                {{ perf.netPnl > 0 ? '+' : '' }}{{ perf.netPnl | number:'1.2-2' }} USDT
+                @if (perf.netReturnPct !== null) { ({{ perf.netReturnPct > 0 ? '+' : '' }}{{ perf.netReturnPct }}%) }
+              </span>
+            </div>
+            <div class="pos-field">
+              <span class="pf-label">Win rate</span>
+              <span class="pf-value">{{ perf.winRatePct }}% · {{ perf.wins }}W / {{ perf.losses }}L</span>
+            </div>
+            <div class="pos-field">
+              <span class="pf-label">Average win / average loss</span>
+              <span class="pf-value"><span class="pnl-pos">+{{ perf.avgWin | number:'1.2-2' }}</span> / <span class="pnl-neg">-{{ perf.avgLoss | number:'1.2-2' }}</span></span>
+            </div>
+            <div class="pos-field">
+              <span class="pf-label">Profit factor</span>
+              <span class="pf-value">{{ perf.profitFactor === null ? 'no losses yet' : perf.profitFactor }}</span>
+            </div>
+            <div class="pos-field">
+              <span class="pf-label">Average per trade</span>
+              <span class="pf-value" [class.pnl-pos]="perf.expectancy > 0" [class.pnl-neg]="perf.expectancy < 0">{{ perf.expectancy > 0 ? '+' : '' }}{{ perf.expectancy | number:'1.2-2' }} USDT</span>
+            </div>
+            <div class="pos-field">
+              <span class="pf-label">Worst fall from a peak</span>
+              <span class="pf-value pnl-neg">-{{ perf.maxDrawdown | number:'1.2-2' }} USDT @if (perf.maxDrawdownPct !== null) { ({{ perf.maxDrawdownPct }}%) }</span>
+            </div>
+            <div class="pos-field">
+              <span class="pf-label">Longest losing streak</span>
+              <span class="pf-value">{{ perf.longestLosingStreak }}</span>
+            </div>
+            <div class="pos-field">
+              <span class="pf-label">Fees paid</span>
+              <span class="pf-value">{{ perf.feesPaid | number:'1.2-2' }} USDT</span>
+            </div>
+            @if (btcSinceStartPct !== null) {
+              <div class="pos-field">
+                <span class="pf-label">Holding BTC since {{ perf.firstTradeAt | date:'mediumDate' }}</span>
+                <span class="pf-value" [class.pnl-pos]="btcSinceStartPct > 0" [class.pnl-neg]="btcSinceStartPct < 0">{{ btcSinceStartPct > 0 ? '+' : '' }}{{ btcSinceStartPct }}%</span>
+              </div>
+            }
+          </div>
+          <div class="ss-desc">
+            @if (perf.closedTrades < minTradesToJudge) {
+              {{ perf.closedTrades }} closed trade{{ perf.closedTrades === 1 ? '' : 's' }} so far. Wait for at least {{ minTradesToJudge }} before judging the strategy: with fewer, the result is mostly luck.
+            } @else if (perf.netReturnPct !== null && btcSinceStartPct !== null) {
+              {{ perf.netReturnPct > btcSinceStartPct ? 'The bot is ahead of simply holding BTC over the same period.' : 'Simply holding BTC has done better than the bot over the same period.' }}
+            }
+            @if (perf.openPositions > 0) { {{ perf.openPositions }} open position{{ perf.openPositions === 1 ? '' : 's' }} not yet counted. }
+            @if (perf.unverifiedTrades > 0) { {{ perf.unverifiedTrades }} trade{{ perf.unverifiedTrades === 1 ? '' : 's' }} with unverified P&amp;L included. }
+            @if (perf.excludedTrades > 0) { {{ perf.excludedTrades }} closed trade{{ perf.excludedTrades === 1 ? '' : 's' }} without a recorded P&amp;L left out. }
+          </div>
+        }
+      </div>
+    }
+
     @for (i of incidents; track i.id) {
       <div class="bs-section incident-card">
         <div class="pf-value">{{ i.severity === 'CRITICAL' ? '🔴' : '🟡' }} {{ i.type }} {{ i.symbol || '' }} · {{ i.createdAt | date:'medium' }}</div>

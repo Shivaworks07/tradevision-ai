@@ -55,6 +55,11 @@ export interface BacktestResult {
   expectancy:       number;   // avg R per trade
   calmarRatio:      number;   // annualized return / max drawdown
   // Streaks
+  // Buy-and-hold: the same coin bought at the first candle and sold at the last, same costs
+  buyHoldPnlPct:         number;
+  buyHoldMaxDrawdownPct: number;
+  beatsBuyHold:          boolean;
+  timeInMarketPct:       number;   // share of the candles a position was open
   maxWinStreak:     number;
   maxLossStreak:    number;
   avgHoldBars:      number;
@@ -108,6 +113,9 @@ export class BacktestService {
   // model execution costs consistently, even though their signal-generation engines differ.
   private static readonly FEE_RATE      = 0.001;   // 0.10% taker fee, per side (entry + exit)
   private static readonly SLIPPAGE_RATE = 0.0005;  // 0.05% adverse slippage, per side
+  // Spot trading cannot borrow: like AutoTradeService.sizePosition, a position may use at most
+  // the free balance less a 2% buffer, however tight the stop makes the risk-based size.
+  private static readonly MAX_POSITION_FRACTION = 0.98;
 
   private static readonly LOOKBACK      = 1000;
   private static readonly WARMUP        = 50;
@@ -199,7 +207,7 @@ export class BacktestService {
       trade.entryTime = candles[i + 1].time; // filled on the candle after the signal
 
       trades.push(trade);
-      equity *= 1 + (config.riskPerTrade / 100) * trade.pnlR;
+      equity = BacktestService.applyTrade(equity, trade, config);
       peak = Math.max(peak, equity);
       equityCurve.push({ time: trade.entryTime, equity: +equity.toFixed(3), drawdown: +(((peak - equity) / peak) * 100).toFixed(2) });
       i += Math.max(0, trade.holdBars - 1); // one position at a time
@@ -239,10 +247,7 @@ export class BacktestService {
           if (!trade) continue;
 
           trades.push(trade);
-          // Fixed-fractional position sizing risks riskPerTrade% of equity per trade, sized
-          // by the stop distance — so a completed trade's equity impact is riskPerTrade% times
-          // its R-multiple (pnlR), not its raw price-move percentage.
-          equity *= (1 + (config.riskPerTrade / 100) * trade.pnlR);
+          equity = BacktestService.applyTrade(equity, trade, config);
           peakEquity = Math.max(peakEquity, equity);
           const drawdown = ((peakEquity - equity) / peakEquity) * 100;
           equityCurve.push({ time: trade.entryTime, equity: +equity.toFixed(3), drawdown: +drawdown.toFixed(2) });
@@ -273,6 +278,35 @@ export class BacktestService {
 
       setTimeout(processChunk, 10);
     });
+  }
+
+  /**
+   * Sizes a position as live trading does: risk riskPerTrade% of equity at the stop, so a trade
+   * changes equity by riskPerTrade% times its R-multiple, unless that position would cost more
+   * than the account holds. Then it is capped, and the trade moves equity by its own price move
+   * on the capped size (a tight stop no longer earns or loses more than the money available).
+   */
+  static applyTrade(equity: number, trade: BacktestTrade, config: BacktestConfig): number {
+    const stopPct = Math.abs(trade.entryPrice - trade.stopLoss) / trade.entryPrice;
+    const fraction = stopPct > 0
+      ? Math.min((config.riskPerTrade / 100) / stopPct, BacktestService.MAX_POSITION_FRACTION)
+      : 0;
+    return equity * (1 + fraction * trade.pnlPct / 100);
+  }
+
+  /** Buying at the first candle's open and selling at the last close, paying the same fees and slippage. */
+  static buyAndHold(candles: OHLCV[]): { pnlPct: number; maxDrawdownPct: number } {
+    if (candles.length < 2) return { pnlPct: 0, maxDrawdownPct: 0 };
+    const entry = candles[0].open * (1 + BacktestService.SLIPPAGE_RATE);
+    const exit = candles[candles.length - 1].close * (1 - BacktestService.SLIPPAGE_RATE);
+    const pnlPct = (exit - entry) / entry * 100 - BacktestService.FEE_RATE * 100 * 2;
+    // On closes, like the strategy's own drawdown, which is measured as trades close.
+    let peak = entry, maxDd = 0;
+    for (const c of candles) {
+      peak = Math.max(peak, c.close);
+      maxDd = Math.max(maxDd, (peak - c.close) / peak * 100);
+    }
+    return { pnlPct: +pnlPct.toFixed(2), maxDrawdownPct: +maxDd.toFixed(2) };
   }
 
   private fetchAllCandles(config: BacktestConfig): Observable<OHLCV[]> {
@@ -564,6 +598,9 @@ export class BacktestService {
       .sort(([a],[b])=>a.localeCompare(b))
       .map(([month,s])=>({ month, trades:s.trades, winRate:+(s.wins/s.trades*100).toFixed(1), pnlPct:+s.pnl.toFixed(2) }));
 
+    const hold = BacktestService.buyAndHold(candles);
+    const timeInMarketPct = candles.length ? Math.min(100, trades.reduce((a, t) => a + t.holdBars, 0) / candles.length * 100) : 0;
+
     const startDate = candles.length ? new Date(candles[0].time*1000).toLocaleDateString('en-IN') : '';
     const endDate   = candles.length ? new Date(candles[candles.length-1].time*1000).toLocaleDateString('en-IN') : '';
 
@@ -582,9 +619,12 @@ export class BacktestService {
       profitFactor: +profitFactor.toFixed(2), maxDrawdownPct: +maxDrawdownPct.toFixed(2),
       maxDrawdownR: +maxDrawdownR.toFixed(2), expectancy: +expectancy.toFixed(3),
       calmarRatio: +calmarRatio.toFixed(2),
+      buyHoldPnlPct: hold.pnlPct, buyHoldMaxDrawdownPct: hold.maxDrawdownPct,
+      beatsBuyHold: totalPnlPct > hold.pnlPct, timeInMarketPct: +timeInMarketPct.toFixed(1),
       maxWinStreak: maxWin, maxLossStreak: maxLoss, avgHoldBars: +avgHoldBars.toFixed(1),
       equityCurve, trades, regimeStats, monthlyStats,
       summary: this.buildSummary(config.symbol, config.timeframe, trades.length, winRate, totalPnlPct, profitFactor, maxDrawdownPct, sharpeRatio, config.market)
+        + ' ' + BacktestService.versusHold(totalPnlPct, maxDrawdownPct, hold)
     };
   }
 
@@ -600,6 +640,17 @@ export class BacktestService {
       + BacktestService.disclaimer(market);
   }
 
+  /** Plain-language comparison with simply holding the coin over the same candles. */
+  static versusHold(pnlPct: number, maxDdPct: number, hold: { pnlPct: number; maxDrawdownPct: number }): string {
+    const sign = (v: number) => `${v >= 0 ? '+' : ''}${v.toFixed(1)}%`;
+    const base = `Buying and holding over the same period: ${sign(hold.pnlPct)}, with a ${hold.maxDrawdownPct.toFixed(1)}% worst fall.`;
+    if (pnlPct > hold.pnlPct) return `${base} The strategy did better.`;
+    // Smaller falls only count as a trade-off when they are clearly smaller: under half, and by 5 points or more.
+    return maxDdPct < hold.maxDrawdownPct / 2 && hold.maxDrawdownPct - maxDdPct >= 5
+      ? `${base} Holding would have made more, though the strategy's worst fall was much smaller.`
+      : `${base} The strategy did worse; holding would have been the better choice.`;
+  }
+
   private static disclaimer(market: string): string {
     return (market === 'CRYPTO'
       ? 'Note: signals come from the live server engine, but live risk limits, spread checks and learned weights '
@@ -609,13 +660,16 @@ export class BacktestService {
   }
 
   private emptyResult(config: BacktestConfig, candles: OHLCV[]): BacktestResult {
+    const hold = BacktestService.buyAndHold(candles);
     return {
       symbol: config.symbol, timeframe: config.timeframe,
       startDate: '', endDate: '', totalCandles: candles.length, coveragePct: config.market === 'CRYPTO' ? this.coveragePct(candles, config.timeframe) : null, totalTrades: 0,
       winningTrades:0, losingTrades:0, winRate:0, totalPnlPct:0, totalPnlR:0,
       avgWinPct:0, avgLossPct:0, avgWinR:0, avgLossR:0,
       sharpeRatio:0, sortinoRatio:0, profitFactor:0, maxDrawdownPct:0, maxDrawdownR:0,
-      expectancy:0, calmarRatio:0, maxWinStreak:0, maxLossStreak:0, avgHoldBars:0,
+      expectancy:0, calmarRatio:0,
+      buyHoldPnlPct: hold.pnlPct, buyHoldMaxDrawdownPct: hold.maxDrawdownPct, beatsBuyHold: hold.pnlPct < 0, timeInMarketPct: 0,
+      maxWinStreak:0, maxLossStreak:0, avgHoldBars:0,
       equityCurve:[], trades:[], regimeStats:[], monthlyStats:[],
       summary: 'No trades generated — try lowering minimum confidence or adjusting config. ' + BacktestService.disclaimer(config.market)
     };

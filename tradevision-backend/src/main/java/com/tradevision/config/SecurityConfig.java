@@ -56,6 +56,9 @@ public class SecurityConfig {
                 // are called by non-browser clients with no cookie jar at all.
                 .ignoringRequestMatchers("/api/auth/**", "/api/v1/auth/**", "/api/admin/bootstrap", "/api/feedback"))
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+            // The one place a request's sign-in is kept, shared by jwtFilter (which records it)
+            // and SessionManagementFilter (which checks for it): see jwtFilter.
+            .securityContext(c -> c.securityContextRepository(REQUEST_CONTEXT))
             // No anonymous authentication: a caller without a session has no principal at all,
             // so @AuthenticationPrincipal is null for them. With it on, the principal was the
             // string "anonymousUser", which every "userId == null" check in the controllers
@@ -96,6 +99,10 @@ public class SecurityConfig {
                     "geolocation=(), microphone=(), camera=(), payment=()"))
             )
             .authorizeHttpRequests(auth -> auth
+                // An error page keeps the status of the error that led to it (a refused CSRF
+                // token stays 403). Without this the error dispatch itself was refused, and every
+                // such error reached the browser as a bodiless 401 "not signed in".
+                .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ERROR).permitAll()
                 // Public endpoints
                 .requestMatchers(
                     // Angular static files — MUST be public
@@ -169,6 +176,9 @@ public class SecurityConfig {
      * since the token no longer lives in localStorage, so the header can be present but useless,
      * and an absent-only fallback would never try the cookie for those requests.
      */
+    private static final org.springframework.security.web.context.RequestAttributeSecurityContextRepository REQUEST_CONTEXT =
+        new org.springframework.security.web.context.RequestAttributeSecurityContextRepository();
+
     @Bean
     public OncePerRequestFilter jwtFilter() {
         return new OncePerRequestFilter() {
@@ -179,7 +189,7 @@ public class SecurityConfig {
                 String header = req.getHeader("Authorization");
                 boolean authenticated = false;
                 if (header != null && header.startsWith("Bearer ")) {
-                    authenticated = tryAuthenticate(req, header.substring(7));
+                    authenticated = tryAuthenticate(req, res, header.substring(7));
                 }
                 if (!authenticated && req.getCookies() != null) {
                     for (var cookie : req.getCookies()) {
@@ -188,7 +198,7 @@ public class SecurityConfig {
                         // two classes don't otherwise share a dependency; a mismatch would fail
                         // silently (cookie auth simply wouldn't kick in), so keep this in sync.
                         if ("tv_access_token".equals(cookie.getName()) && !cookie.getValue().isBlank()) {
-                            tryAuthenticate(req, cookie.getValue());
+                            tryAuthenticate(req, res, cookie.getValue());
                             break;
                         }
                     }
@@ -197,7 +207,7 @@ public class SecurityConfig {
             }
 
             /** Returns true only when this token produced a genuinely authenticated SecurityContext. */
-            private boolean tryAuthenticate(HttpServletRequest req, String token) {
+            private boolean tryAuthenticate(HttpServletRequest req, HttpServletResponse res, String token) {
                 try {
                     if (jwt.isValid(token) && !jwt.isRefreshToken(token)) {
                         String userId = jwt.getUserId(token);
@@ -227,6 +237,11 @@ public class SecurityConfig {
                                 var auth = new UsernamePasswordAuthenticationToken(
                                     userId, null, authorities);
                                 SecurityContextHolder.getContext().setAuthentication(auth);
+                                // Recorded where SessionManagementFilter looks. Otherwise it takes
+                                // every request for a fresh sign-in and runs its sign-in steps,
+                                // one of which deletes the XSRF-TOKEN cookie, so the browser's
+                                // next POST/PUT/DELETE had no CSRF token and was refused.
+                                REQUEST_CONTEXT.saveContext(SecurityContextHolder.getContext(), req, res);
                                 // Read by MetricsFilter, so API figures and "active users" know who called.
                                 req.setAttribute(MetricsFilter.USER_ID_ATTRIBUTE, userId);
                                 return true;

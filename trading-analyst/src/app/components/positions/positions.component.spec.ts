@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 import { PositionsComponent } from './positions.component';
@@ -26,5 +26,30 @@ describe('PositionsComponent', () => {
     ask.and.returnValue(true);
     component.closeAll();
     expect(call).toHaveBeenCalledWith('c1');
+  });
+
+  it('loads the results and what holding BTC did since the first trade', () => {
+    const http = TestBed.inject(HttpTestingController);
+    component.selectedCredentialId = 'c1';
+    (component as any).loadPerformance('c1');
+    http.expectOne(r => r.url.endsWith('/positions/credential/c1/performance')).flush({
+      success: true, data: { mode: 'PAPER', closedTrades: 3, netReturnPct: 1.5, firstTradeAt: '2026-12-01T10:00:00' }
+    });
+    expect(component.performance?.closedTrades).toBe(3);
+    const kline = http.expectOne(r => r.url.includes('/api/v3/klines'));
+    expect(kline.request.url).toContain(`startTime=${Date.UTC(2026, 11, 1, 10)}`);
+    kline.flush([[0, '50000', '0', '0', '0', '0']]);
+    http.expectOne(r => r.url.includes('/api/v3/ticker/price')).flush({ price: '55000' });
+    expect(component.btcSinceStartPct).toBe(10);
+    http.verify();
+  });
+
+  it('ignores a late answer for a connection the user has already left', () => {
+    const http = TestBed.inject(HttpTestingController);
+    component.selectedCredentialId = 'c1';
+    (component as any).loadPerformance('c1');
+    component.selectedCredentialId = 'c2';
+    http.expectOne(r => r.url.endsWith('/credential/c1/performance')).flush({ success: true, data: { closedTrades: 9 } });
+    expect(component.performance).toBeNull();
   });
 });

@@ -2,6 +2,7 @@ package com.tradevision.controller;
 
 import com.tradevision.dto.ApiResponse;
 import com.tradevision.service.PositionDashboardService;
+import com.tradevision.service.TradingPerformanceService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -21,6 +22,7 @@ import java.util.UUID;
 public class PositionController {
 
     private final PositionDashboardService dashboardService;
+    private final TradingPerformanceService performanceService;
 
     @GetMapping("/{credentialId}")
     public ResponseEntity<?> list(@AuthenticationPrincipal String userId, @PathVariable String credentialId,
@@ -88,6 +90,16 @@ public class PositionController {
             org.slf4j.LoggerFactory.getLogger(PositionController.class)
                 .error("Manual reconcile failed [{}]: {}", refId, e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ApiResponse.error("Reconcile request failed. Reference ID: " + refId));
+        }
+    }
+
+    /** Net results of this connection's closed positions: profit after fees, win rate, drawdown. */
+    @GetMapping("/credential/{credentialId}/performance")
+    public ResponseEntity<?> performance(@AuthenticationPrincipal String userId, @PathVariable String credentialId) {
+        try {
+            return ResponseEntity.ok(ApiResponse.ok("OK", performanceService.performance(userId, credentialId)));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponse.error(e.getMessage()));
         }
     }
 

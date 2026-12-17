@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { Router } from '@angular/router';
-import { PositionService, PositionSummary, TradingIncident } from '../../services/position.service';
+import { PositionService, PositionSummary, TradingIncident, TradingPerformance } from '../../services/position.service';
 import { BrokerService, BrokerCredentialResponse } from '../../services/broker.service';
 import { environment } from '../../../environments/environment';
 
@@ -33,6 +33,11 @@ export class PositionsComponent implements OnInit, OnDestroy {
   incidentNotes: Record<string, string> = {};
   actionInFlight: Record<string, boolean> = {};
   toast: { text: string; err: boolean } | null = null;
+  performance: TradingPerformance | null = null;
+  btcSinceStartPct: number | null = null;
+  /** Below this many closed trades, results say more about luck than about the strategy. */
+  static readonly MIN_TRADES_TO_JUDGE = 30;
+  readonly minTradesToJudge = PositionsComponent.MIN_TRADES_TO_JUDGE;
 
   private priceRefreshHandle: any;
 
@@ -98,6 +103,7 @@ export class PositionsComponent implements OnInit, OnDestroy {
       },
       error: () => { this.loading = false; this.showToast('Could not load positions.', true); }
     });
+    this.loadPerformance(this.selectedCredentialId);
     // Drives the "🔴 N CRITICAL" indicator so unresolved incidents are visible at a glance.
     this.positionService.unresolvedIncidents(this.selectedCredentialId).subscribe({
       next: (r: any) => {
@@ -105,6 +111,41 @@ export class PositionsComponent implements OnInit, OnDestroy {
         this.criticalIncidentCount = this.incidents.filter(i => i.severity === 'CRITICAL').length;
       },
       error: () => { /* non-critical to the page's core function — fails silently */ }
+    });
+  }
+
+  private loadPerformance(credentialId: string) {
+    this.positionService.performance(credentialId).subscribe({
+      next: (r: any) => {
+        if (credentialId !== this.selectedCredentialId) return; // the user switched connections meanwhile
+        this.performance = r?.data || null;
+        this.btcSinceStartPct = null;
+        if (this.performance?.firstTradeAt) this.loadBtcBenchmark(credentialId, this.performance.firstTradeAt);
+      },
+      error: () => { this.performance = null; }
+    });
+  }
+
+  /** What simply holding BTC did since the first trade: the bar the bot has to beat. */
+  private loadBtcBenchmark(credentialId: string, since: string) {
+    const start = Date.parse(since.endsWith('Z') ? since : since + 'Z');
+    if (!Number.isFinite(start)) return;
+    const base = environment.binanceUrl;
+    this.http.get<any[]>(`${base}/api/v3/klines?symbol=BTCUSDT&interval=1d&startTime=${start}&limit=1`).subscribe({
+      next: k => {
+        const open = parseFloat(k?.[0]?.[1]);
+        if (!(open > 0)) return;
+        this.http.get<{ price: string }>(`${base}/api/v3/ticker/price?symbol=BTCUSDT`).subscribe({
+          next: t => {
+            const now = parseFloat(t.price);
+            if (now > 0 && credentialId === this.selectedCredentialId) {
+              this.btcSinceStartPct = +((now - open) / open * 100).toFixed(2);
+            }
+          },
+          error: () => { /* benchmark is optional */ }
+        });
+      },
+      error: () => { /* benchmark is optional */ }
     });
   }
 

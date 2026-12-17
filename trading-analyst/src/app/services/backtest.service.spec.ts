@@ -97,21 +97,53 @@ describe('BacktestService', () => {
     });
   });
 
-  describe('equity-curve math (private runStrategyAsync, exercised indirectly via the public run() -> processChunk path is async/chunked; the fixed formula itself is verified directly here)', () => {
-    it('a completed trade\'s equity impact is riskPerTrade% * pnlR, not riskPerTrade% * pnlPct', () => {
-      // Directly verifies the corrected formula shape from runStrategyAsync's own processChunk:
-      // equity *= (1 + (riskPerTrade/100) * trade.pnlR).
-      const riskPerTrade = 2; // 2% risk per trade
-      const trade = { pnlR: 1.5, pnlPct: 37 } as any; // a trade whose price-move % is wildly different from its R-multiple
-      const equityBefore = 100;
-      const equityAfterFixed = equityBefore * (1 + (riskPerTrade / 100) * trade.pnlR);
-      const equityAfterOldBuggyFormula = equityBefore * (1 + (trade.pnlPct * (riskPerTrade / 100)) / 100);
-      // The fixed formula scales with the R-multiple (a 1.5R win at 2% risk -> +3% equity)...
-      expect(equityAfterFixed).toBeCloseTo(103, 5);
-      // ...while the old formula scaled with the raw price-move percentage instead, producing an
-      // entirely different (here, much larger and disconnected-from-risk) equity change -- this
-      // assertion documents exactly why the old formula was wrong, not merely different.
-      expect(equityAfterOldBuggyFormula).not.toBeCloseTo(103, 5);
+  describe('position sizing (applyTrade)', () => {
+    it('risks riskPerTrade% at the stop: a 1.5R win at 2% risk adds 3% (wide stop, no cap)', () => {
+      // Stop 10% away: 2% risk needs a position of 20% of equity, well within the balance.
+      const trade = { entryPrice: 100, stopLoss: 90, pnlPct: 15, pnlR: 1.5 } as any;
+      expect(BacktestService.applyTrade(100, trade, baseConfig({ riskPerTrade: 2 }))).toBeCloseTo(103, 6);
+    });
+
+    it('caps the position at the balance, as live spot trading does, when the stop is tight', () => {
+      // Stop 0.5% away: 2% risk would need 400% of equity. Live caps it at 98%, so a +2% move
+      // earns about 1.96%, not the 8% an uncapped 4R would claim.
+      const trade = { entryPrice: 100, stopLoss: 99.5, pnlPct: 2, pnlR: 4 } as any;
+      expect(BacktestService.applyTrade(100, trade, baseConfig({ riskPerTrade: 2 }))).toBeCloseTo(101.96, 6);
+    });
+
+    it('a loss on a capped position is the price move on that capped size', () => {
+      const trade = { entryPrice: 100, stopLoss: 99.5, pnlPct: -0.8, pnlR: -1.6 } as any;
+      expect(BacktestService.applyTrade(100, trade, baseConfig({ riskPerTrade: 2 }))).toBeCloseTo(100 - 0.784, 6);
+    });
+  });
+
+  describe('buy-and-hold comparison', () => {
+    it('buys at the first open and sells at the last close, paying the same fees and slippage', () => {
+      const candles = [candle(0, 100, 101, 99, 100), candle(1, 100, 130, 100, 120), candle(2, 120, 121, 90, 110)];
+      const hold = BacktestService.buyAndHold(candles);
+      const entry = 100 * 1.0005, exit = 110 * 0.9995;
+      expect(hold.pnlPct).toBeCloseTo(+((exit - entry) / entry * 100 - 0.2).toFixed(2), 6);
+      // Worst fall on closes: from 120 down to 110.
+      expect(hold.maxDrawdownPct).toBeCloseTo(8.33, 2);
+    });
+
+    it('every result reports it, and says plainly when holding would have done better', () => {
+      const flat = (i: number) => candle(i, 100, 101, 99, 100);
+      const candles = Array.from({ length: 302 }, (_, i) => flat(i));
+      candles[301] = candle(301, 100, 151, 99, 150); // the coin rises 50% at the end
+      const signal = { time: 298, signal: 'BUY', confidence: 70, stopLoss: 95, target1: 101.5, target2: 120, target3: 130 };
+      const result = (service as any).simulateServerSignals(candles, [signal], baseConfig());
+      expect(result.buyHoldPnlPct).toBeGreaterThan(40);
+      expect(result.beatsBuyHold).toBeFalse();
+      expect(result.summary).toContain('Buying and holding over the same period');
+      expect(result.summary).toContain('holding would have been the better choice');
+      expect(result.timeInMarketPct).toBeGreaterThan(0);
+    });
+
+    it('credits the strategy when it beat holding', () => {
+      expect(BacktestService.versusHold(12, 5, { pnlPct: 4, maxDrawdownPct: 20 })).toContain('The strategy did better.');
+      expect(BacktestService.versusHold(2, 5, { pnlPct: 4, maxDrawdownPct: 20 })).toContain('Holding would have made more, though');
+      expect(BacktestService.versusHold(2, 15, { pnlPct: 4, maxDrawdownPct: 20 })).toContain('holding would have been the better choice');
     });
   });
 

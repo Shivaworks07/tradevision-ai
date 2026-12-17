@@ -214,6 +214,23 @@
                 <div class="mc-sub">Peak-to-trough</div>
               </div>
             </div>
+            <div class="metrics-grid">
+              <div class="mc primary" [style.border-color]="result.beatsBuyHold?'#00FF88':'#FF3B5C'">
+                <div class="mc-label">Buy &amp; Hold {{result.symbol}}</div>
+                <div class="mc-val" [style.color]="pnlColor(result.buyHoldPnlPct)">{{result.buyHoldPnlPct>=0?'+':''}}{{result.buyHoldPnlPct}}%</div>
+                <div class="mc-sub">Same period, same fees · worst fall {{result.buyHoldMaxDrawdownPct}}%</div>
+              </div>
+              <div class="mc primary">
+                <div class="mc-label">Strategy vs Hold</div>
+                <div class="mc-val" [style.color]="result.beatsBuyHold?'#00FF88':'#FF3B5C'">{{result.beatsBuyHold ? 'Better' : 'Worse'}}</div>
+                <div class="mc-sub">{{(result.totalPnlPct - result.buyHoldPnlPct)>=0?'+':''}}{{(result.totalPnlPct - result.buyHoldPnlPct).toFixed(1)}} points</div>
+              </div>
+              <div class="mc primary">
+                <div class="mc-label">Time In Market</div>
+                <div class="mc-val">{{result.timeInMarketPct}}%</div>
+                <div class="mc-sub">Share of candles with a position open</div>
+              </div>
+            </div>
             <div class="metrics-grid secondary">
               <div class="mc"><div class="mc-label">Sharpe Ratio</div><div class="mc-val sm" [style.color]="result.sharpeRatio>=1?'#00FF88':result.sharpeRatio>=0.5?'#FFB800':'#FF3B5C'">{{result.sharpeRatio}}</div></div>
               <div class="mc"><div class="mc-label">Sortino Ratio</div><div class="mc-val sm" [style.color]="result.sortinoRatio>=1.5?'#00FF88':'#FFB800'">{{result.sortinoRatio}}</div></div>

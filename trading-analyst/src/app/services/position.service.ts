@@ -34,6 +34,31 @@ export interface PositionSummary {
   closedAt: string | null;
 }
 
+/** Mirrors TradingPerformanceService.Performance: results of a connection's closed positions. */
+export interface TradingPerformance {
+  mode: 'TESTNET' | 'LIVE' | 'PAPER';
+  startingCapital: number | null;
+  firstTradeAt: string | null;
+  closedTrades: number;
+  wins: number;
+  losses: number;
+  winRatePct: number;
+  netPnl: number;
+  netReturnPct: number | null;
+  avgWin: number;
+  avgLoss: number;
+  profitFactor: number | null;
+  expectancy: number;
+  feesPaid: number;
+  maxDrawdown: number;
+  maxDrawdownPct: number | null;
+  longestLosingStreak: number;
+  openPositions: number;
+  unverifiedTrades: number;
+  excludedTrades: number;
+  equityCurve: { time: string; cumulativePnl: number }[];
+}
+
 export interface TradingIncident {
   id: string;
   type: string;
@@ -71,6 +96,10 @@ export class PositionService {
 
   reconcileNow(credentialId: string): Observable<any> {
     return this.http.post(`${this.API}/credential/${credentialId}/reconcile-now`, {});
+  }
+
+  performance(credentialId: string): Observable<any> {
+    return this.http.get(`${this.API}/credential/${credentialId}/performance`);
   }
 
   // Backs the dashboard's incident indicator.

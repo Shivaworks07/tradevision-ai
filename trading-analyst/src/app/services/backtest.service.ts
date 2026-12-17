@@ -34,7 +34,7 @@ export interface BacktestResult {
   startDate:        string;
   endDate:          string;
   totalCandles:     number;
-  coveragePct:      number;   // candles received / candles the covered span should contain
+  coveragePct:      number | null;   // crypto only: candles received / candles the span should contain
   totalTrades:      number;
   winningTrades:    number;
   losingTrades:     number;
@@ -110,6 +110,11 @@ export class BacktestService {
   private static readonly SLIPPAGE_RATE = 0.0005;  // 0.05% adverse slippage, per side
 
   private static readonly LOOKBACK      = 1000;
+  private static readonly WARMUP        = 50;
+  // Kept a day or two inside Yahoo's limits (60 days up to 30m, 730 days for 1h).
+  private static readonly YAHOO_DAYS_KEPT: Record<string, number> = { '15m': 59, '30m': 59, '1h': 728, '4h': 728 };
+  // Calendar days fetched before the start year, enough for WARMUP candles.
+  private static readonly YAHOO_WARMUP_DAYS: Record<string, number> = { '15m': 7, '30m': 12, '1h': 20, '4h': 60, '1d': 120 };
 
   // Must match HistoricalReplayService.SCAN_WINDOW: the candles the server needs per decision.
   private static readonly SERVER_WINDOW = 299;
@@ -130,9 +135,26 @@ export class BacktestService {
         this.progressMessage = `Analyzing ${candles.length} candles...`;
         if (config.market === 'CRYPTO') return this.runServerStrategy(candles, config);
         // Run in async chunks to keep browser responsive
-        return this.runStrategyAsync(candles, config);
+        return this.runStockStrategy(candles, config);
       })
     );
+  }
+
+  /** Earlier candles only warm up the indicators; trades are taken from the chosen start year on. */
+  private runStockStrategy(candles: OHLCV[], config: BacktestConfig): Observable<BacktestResult> {
+    const rangeStart = Date.UTC(+config.startYear, 0, 1) / 1000;
+    const inRange = candles.findIndex(c => c.time >= rangeStart);
+    // At least WARMUP candles come before the first signal, even when the download could not reach back that far.
+    const first = Math.max(inRange, BacktestService.WARMUP);
+    if (inRange < 0 || first >= candles.length - 1) {
+      return throwError(() => new Error('Not enough history in the chosen years for this symbol and timeframe.'));
+    }
+    return this.runStrategyAsync(candles, config, first).pipe(map(result => {
+      // Say so when the run starts well after the year asked for (short Yahoo history, or a later listing).
+      if (candles[first].time - rangeStart <= 20 * 86400) return result;
+      const from = new Date(candles[first].time * 1000).toLocaleDateString('en-IN');
+      return { ...result, summary: `Data for this run only allows testing from ${from}, not from January ${config.startYear}. ${result.summary}` };
+    }));
   }
 
   private runServerStrategy(candles: OHLCV[], config: BacktestConfig): Observable<BacktestResult> {
@@ -174,6 +196,7 @@ export class BacktestService {
       // Live positions have no time limit by default: held until the stop, T1 or the end of data.
       const trade = this.simulateTrade(candles, i, call, config, candles.length);
       if (!trade) continue;
+      trade.entryTime = candles[i + 1].time; // filled on the candle after the signal
 
       trades.push(trade);
       equity *= 1 + (config.riskPerTrade / 100) * trade.pnlR;
@@ -184,15 +207,14 @@ export class BacktestService {
     return this.calcMetrics(trades, equityCurve, candles.slice(first), config);
   }
 
-  private runStrategyAsync(candles: OHLCV[], config: BacktestConfig): Observable<BacktestResult> {
+  private runStrategyAsync(candles: OHLCV[], config: BacktestConfig, first = BacktestService.WARMUP): Observable<BacktestResult> {
     return new Observable<BacktestResult>(observer => {
       const trades: BacktestTrade[] = [];
-      const warmup    = 50;
       let equity      = 100;
       const equityCurve: { time:number; equity:number; drawdown:number }[] = [];
       let peakEquity  = 100;
-      let i = warmup;
-      const total = candles.length - 10;
+      let i = first;
+      const total = candles.length - 1; // the last candle can only close a trade, not open one
 
       const processChunk = () => {
         const chunkSize = 50; // process 50 candles per frame
@@ -239,7 +261,7 @@ export class BacktestService {
           this.progressMessage = 'Calculating performance metrics...';
           setTimeout(() => {
             try {
-              const result = this.calcMetrics(trades, equityCurve, candles, config);
+              const result = this.calcMetrics(trades, equityCurve, candles.slice(first), config);
               observer.next(result);
               observer.complete();
             } catch(e: any) {
@@ -257,7 +279,7 @@ export class BacktestService {
     if (config.market === 'CRYPTO') {
       return this.fetchCryptoHistory(config.symbol, config.timeframe, config.startYear, config.endYear);
     } else if (config.market === 'STOCK') {
-      return this.fetchStockHistory(config.symbol, config.timeframe);
+      return this.fetchStockHistory(config.symbol, config.timeframe, config.startYear, config.endYear);
     }
     return of([]);
   }
@@ -297,24 +319,60 @@ export class BacktestService {
     );
   }
 
-  private fetchStockHistory(symbol: string, tf: string): Observable<OHLCV[]> {
-    const range = tf === '1d' ? '5y' : '2y';
-    const interval = tf === '4h' ? '1h' : tf; // Yahoo doesn't have 4h
+  private fetchStockHistory(symbol: string, tf: string, startYear: number, endYear: number): Observable<OHLCV[]> {
+    const day = 86400;
+    const now = Math.floor(Date.now() / 1000);
+    const start = Date.UTC(+startYear, 0, 1) / 1000;
+    const end = Math.min(Date.UTC(+endYear + 1, 0, 1) / 1000 - 1, now);
+    if (end <= start) return throwError(() => new Error('The end year must not be before the start year.'));
+
+    // Yahoo keeps only recent intraday candles and rejects requests reaching further back.
+    const kept = BacktestService.YAHOO_DAYS_KEPT[tf];
+    const earliest = kept ? now - kept * day : 0;
+    if (end <= earliest) {
+      return throwError(() => new Error(
+        `Yahoo only keeps about the last ${kept} days of ${tf} candles. Choose a later year or the 1d timeframe.`));
+    }
+    const from = Math.max(start - BacktestService.YAHOO_WARMUP_DAYS[tf] * day, earliest);
+    const interval = tf === '4h' ? '1h' : tf; // Yahoo has no 4h; it is built from 1h below
+
     return this.http.get<any>(
-      `/yf-api/v8/finance/chart/${symbol}.NS?range=${range}&interval=${interval}&events=div&lang=en-US`
+      `/yf-api/v8/finance/chart/${symbol}.NS?period1=${Math.floor(from)}&period2=${end}&interval=${interval}&events=div&lang=en-US`
     ).pipe(
-      catchError(() => of(null)),
+      catchError(() => throwError(() => new Error('Could not download the stock history. Check the symbol and try again.'))),
       map(data => {
         if (!data?.chart?.result?.[0]) return [];
         const r = data.chart.result[0];
         const ts = r.timestamp || [];
         const q  = r.indicators?.quote?.[0] || {};
-        return ts.map((t: number, i: number) => ({
+        const candles: OHLCV[] = ts.map((t: number, i: number) => ({
           time: t, open: q.open?.[i]||0, high: q.high?.[i]||0,
           low: q.low?.[i]||0, close: q.close?.[i]||0, volume: q.volume?.[i]||0,
-        })).filter((c: any) => c.close > 0);
+        })).filter((c: OHLCV) => c.close > 0);
+        return tf === '4h' ? this.toFourHour(candles) : candles;
       })
     );
+  }
+
+  /** NSE trades 9:15 to 15:30, so a day has two 4h candles: from 9:15 and from 13:15. */
+  private toFourHour(hourly: OHLCV[]): OHLCV[] {
+    const out: OHLCV[] = [];
+    let lastKey = '';
+    for (const c of hourly) {
+      const ist = c.time + 19800;
+      const key = `${Math.floor(ist / 86400)}:${Math.floor((ist % 86400 - 33300) / 14400)}`;
+      const bar = out[out.length - 1];
+      if (key !== lastKey) {
+        out.push({ ...c });
+        lastKey = key;
+      } else {
+        bar.high = Math.max(bar.high, c.high);
+        bar.low = Math.min(bar.low, c.low);
+        bar.close = c.close;
+        bar.volume += c.volume;
+      }
+    }
+    return out;
   }
 
   // ── Core strategy runner ──────────────────────────────────
@@ -514,7 +572,7 @@ export class BacktestService {
 
     return {
       symbol: config.symbol, timeframe: config.timeframe,
-      startDate, endDate, totalCandles: candles.length, coveragePct: this.coveragePct(candles, config.timeframe), totalTrades: trades.length,
+      startDate, endDate, totalCandles: candles.length, coveragePct: config.market === 'CRYPTO' ? this.coveragePct(candles, config.timeframe) : null, totalTrades: trades.length,
       winningTrades: wins.length, losingTrades: losses.length,
       winRate: +winRate.toFixed(1),
       totalPnlPct: +totalPnlPct.toFixed(2), totalPnlR: +totalPnlR.toFixed(2),
@@ -553,7 +611,7 @@ export class BacktestService {
   private emptyResult(config: BacktestConfig, candles: OHLCV[]): BacktestResult {
     return {
       symbol: config.symbol, timeframe: config.timeframe,
-      startDate: '', endDate: '', totalCandles: candles.length, coveragePct: this.coveragePct(candles, config.timeframe), totalTrades: 0,
+      startDate: '', endDate: '', totalCandles: candles.length, coveragePct: config.market === 'CRYPTO' ? this.coveragePct(candles, config.timeframe) : null, totalTrades: 0,
       winningTrades:0, losingTrades:0, winRate:0, totalPnlPct:0, totalPnlR:0,
       avgWinPct:0, avgLossPct:0, avgWinR:0, avgLossR:0,
       sharpeRatio:0, sortinoRatio:0, profitFactor:0, maxDrawdownPct:0, maxDrawdownR:0,

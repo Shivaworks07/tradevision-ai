@@ -225,6 +225,12 @@ jobs:
       - name: Integration tests
         working-directory: tradevision-backend
         run: mvn -B test -Dtest='*IntegrationTest' -DfailIfNoTests=false
+      - name: None may be skipped
+        working-directory: tradevision-backend
+        run: |
+          if grep -l '<skipped' target/surefire-reports/TEST-*IntegrationTest.xml; then
+            echo "Integration tests were skipped (is Docker reachable?)"; exit 1
+          fi
 
   frontend-build-and-test:
     name: Frontend — build & test

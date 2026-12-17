@@ -49,6 +49,8 @@ public class User {
     private LocalDateTime refreshTokenExpiry;
     /** Role: USER or ADMIN */
     private String role = "USER";
+    /** Set by an admin: the account cannot sign in or use an existing session. */
+    private boolean blocked = false;
 
     /** Track failed OTP attempts for rate limiting */
     private int    failedOtpAttempts = 0;

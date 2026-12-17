@@ -97,6 +97,7 @@ public class SecurityConfig {
                     "/", "/index.html", "/favicon.svg", "/favicon.ico",
                     "/*.js", "/*.css", "/*.map", "/*.json", "/*.txt",
                     "/assets/**", "/fonts/**", "/icons/**","/app/**", "/landing", "/terms", "/privacy",
+                    "/admin", "/admin/**", "/admin-login",
                     // API public endpoints
                     "/api/auth/**", "/api/v1/auth/**",
                     "/api/admin/bootstrap",
@@ -116,6 +117,8 @@ public class SecurityConfig {
                         metricsTokenMatches(metricsToken, context.getRequest().getHeader("Authorization"))))
                 // OPTIONS preflight always allowed
                 .requestMatchers(org.springframework.http.HttpMethod.OPTIONS, "/**").permitAll()
+                // Each admin endpoint also checks the role itself; this is the second lock.
+                .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 // Everything else requires auth
                 .anyRequest().authenticated()
             )
@@ -164,7 +167,7 @@ public class SecurityConfig {
                 String header = req.getHeader("Authorization");
                 boolean authenticated = false;
                 if (header != null && header.startsWith("Bearer ")) {
-                    authenticated = tryAuthenticate(header.substring(7));
+                    authenticated = tryAuthenticate(req, header.substring(7));
                 }
                 if (!authenticated && req.getCookies() != null) {
                     for (var cookie : req.getCookies()) {
@@ -173,7 +176,7 @@ public class SecurityConfig {
                         // two classes don't otherwise share a dependency; a mismatch would fail
                         // silently (cookie auth simply wouldn't kick in), so keep this in sync.
                         if ("tv_access_token".equals(cookie.getName()) && !cookie.getValue().isBlank()) {
-                            tryAuthenticate(cookie.getValue());
+                            tryAuthenticate(req, cookie.getValue());
                             break;
                         }
                     }
@@ -182,7 +185,7 @@ public class SecurityConfig {
             }
 
             /** Returns true only when this token produced a genuinely authenticated SecurityContext. */
-            private boolean tryAuthenticate(String token) {
+            private boolean tryAuthenticate(HttpServletRequest req, String token) {
                 try {
                     if (jwt.isValid(token) && !jwt.isRefreshToken(token)) {
                         String userId = jwt.getUserId(token);
@@ -196,7 +199,7 @@ public class SecurityConfig {
                             // invalidating outstanding access tokens.
                             var userOpt = userRepo.findById(userId);
                             long tokenVersion = jwt.getTokenVersion(token);
-                            boolean versionOk = userOpt.map(u -> u.getTokenVersion() == tokenVersion).orElse(false);
+                            boolean versionOk = userOpt.map(u -> u.getTokenVersion() == tokenVersion && !u.isBlocked()).orElse(false);
                             if (versionOk) {
                                 // Grants the user's real role as a Spring Security authority.
                                 // management.endpoint.health.roles is set to ADMIN in
@@ -212,6 +215,8 @@ public class SecurityConfig {
                                 var auth = new UsernamePasswordAuthenticationToken(
                                     userId, null, authorities);
                                 SecurityContextHolder.getContext().setAuthentication(auth);
+                                // Read by MetricsFilter, so API figures and "active users" know who called.
+                                req.setAttribute(MetricsFilter.USER_ID_ATTRIBUTE, userId);
                                 return true;
                             }
                         }

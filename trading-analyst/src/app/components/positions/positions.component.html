@@ -77,6 +77,8 @@
       </div>
     }
 
+    <app-pager [page]="page" [total]="total" (pageChange)="goToPage($event)"></app-pager>
+
     @for (p of positions; track p) {
       <div class="pos-card" [class.pos-halted]="p.status !== 'OPEN'">
         <div class="pos-card-head">

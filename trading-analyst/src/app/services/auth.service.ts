@@ -9,6 +9,7 @@ export interface UserDto {
   id: string; firstName: string; lastName: string; mobile: string;
   tradingPlatform: string;
   favoriteStocks:  string[]; favoriteCryptos: string[]; favoriteForex: string[];
+  email?: string; role?: string;
 }
 
 /**
@@ -69,6 +70,13 @@ export class AuthService {
       tap((r: any) => { if (r.success && r.data) this.saveSession(r.data); })
     );
   }
+  /** Password sign-in for the admin account configured on the server. */
+  adminLogin(email: string, password: string): Observable<any> {
+    return this.http.post(`${this.API}/auth/admin/login`, { email, password }, { withCredentials: true }).pipe(
+      tap((r: any) => { if (r.success && r.data) this.saveSession(r.data); })
+    );
+  }
+  get isAdmin(): boolean { return this.currentUser()?.role === 'ADMIN'; }
   resendOtp(email: string, purpose: string): Observable<any> {
     return this.http.post(`${this.API}/auth/otp/resend?email=${encodeURIComponent(email)}&purpose=${purpose}`, {});
   }

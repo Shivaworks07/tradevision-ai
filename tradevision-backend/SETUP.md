@@ -90,6 +90,9 @@ MONGODB_URI=mongodb+srv://<user>:<password>@<cluster>/trade_vision?retryWrites=t
 JWT_SECRET=<openssl rand -base64 48>
 APP_ENCRYPTION_KEY=<openssl rand -base64 32>
 ADMIN_BOOTSTRAP_SECRET=<random string>
+# Admin sign-in at /admin-login (optional). Use an email you own and a long password (12+ characters).
+ADMIN_EMAIL=<your admin email>
+ADMIN_PASSWORD=<long password>
 BREVO_API_KEY=<your Brevo key>
 BREVO_FROM_EMAIL=<your sending address>
 MAIL_ENABLED=true

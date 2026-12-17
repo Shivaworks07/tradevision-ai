@@ -30,13 +30,17 @@ public class PositionController {
                                    // response; callers that need more than the first page must
                                    // page through explicitly.
                                    @RequestParam(required = false, defaultValue = "0") int page,
-                                   @RequestParam(required = false, defaultValue = "50") int size) {
+                                   @RequestParam(required = false, defaultValue = "20") int size) {
         try {
-            return ResponseEntity.ok(ApiResponse.ok("OK", dashboardService.listPositions(userId, credentialId, status, page, size)));
+            var items = dashboardService.listPositions(userId, credentialId, status, page, size);
+            return ResponseEntity.ok(ApiResponse.ok("OK", new PositionPage(items, Math.max(0, page), Math.min(Math.max(1, size), 200),
+                dashboardService.countPositions(userId, credentialId, status))));
         } catch (IllegalArgumentException e) {
             return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponse.error(e.getMessage()));
         }
     }
+
+    public record PositionPage(java.util.List<?> items, int page, int size, long total) {}
 
     @PostMapping("/{positionId}/emergency-flatten")
     public ResponseEntity<?> emergencyFlatten(@AuthenticationPrincipal String userId, @PathVariable String positionId) {

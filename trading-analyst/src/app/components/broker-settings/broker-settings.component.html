@@ -303,7 +303,7 @@
         <div class="bs-section">
           <div class="ss-title">Recent orders</div>
           <div class="bs-orders">
-            @for (o of pagedOrders(); track o) {
+            @for (o of orders(); track o) {
               <div class="ord-row">
                 <span class="ord-side" [class.sell]="o.side === 'SELL'">{{ o.side }}</span>
                 <span>{{ o.quantity }} {{ o.symbol }}</span>
@@ -313,13 +313,7 @@
               </div>
             }
           </div>
-          @if (ordTotalPages() > 1) {
-            <div class="bs-pager">
-              <button class="btn-ghost-sm" [disabled]="ordPage() === 0" (click)="ordPrevPage()">← Prev</button>
-              <span class="bs-pager-info">Page {{ ordPage() + 1 }} of {{ ordTotalPages() }}</span>
-              <button class="btn-ghost-sm" [disabled]="ordPage() >= ordTotalPages() - 1" (click)="ordNextPage()">Next →</button>
-            </div>
-          }
+          <app-pager [page]="ordPage()" [total]="ordTotal()" (pageChange)="loadHistory($event)"></app-pager>
         </div>
       }
     }

@@ -133,7 +133,10 @@ public class FeedbackController {
             "bugs",       feedbackRepo.countByType("BUG"),
             "suggestions",feedbackRepo.countByType("SUGGESTION")
         );
-        return ResponseEntity.ok(ApiResponse.ok("OK", Map.of("items", list, "stats", stats)));
+        long total = !status.isBlank() ? feedbackRepo.countByStatus(status)
+                   : !type.isBlank()   ? feedbackRepo.countByType(type)
+                   : feedbackRepo.count();
+        return ResponseEntity.ok(ApiResponse.ok("OK", Map.of("items", list, "stats", stats, "total", total)));
     }
 
     // ── Admin: update status/priority/note ───────────────────

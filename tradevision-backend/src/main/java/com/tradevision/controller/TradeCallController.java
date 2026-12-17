@@ -51,6 +51,15 @@ public class TradeCallController {
         return ResponseEntity.ok(callService.getRecentCalls(userId, limit));
     }
 
+    /** The track record table, 20 to a page. result: ALL, WIN, LOSS or PENDING. */
+    @GetMapping("/history")
+    public ResponseEntity<?> history(@AuthenticationPrincipal String userId,
+                                     @RequestParam(defaultValue = "ALL") String market,
+                                     @RequestParam(defaultValue = "ALL") String result,
+                                     @RequestParam(defaultValue = "0") int page) {
+        return ResponseEntity.ok(callService.getHistory(userId, market, result, page));
+    }
+
     @PostMapping("/result")
     public ResponseEntity<?> updateResult(@AuthenticationPrincipal String userId, @RequestBody TradeCallResultRequest req) {
         return ResponseEntity.ok(callService.updateResult(userId, req));

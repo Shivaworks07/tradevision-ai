@@ -99,14 +99,23 @@ public class PositionDashboardService {
      * recent page) should page through and filter client-side, or a dedicated filtered query
      * should be added if that need becomes common.
      */
+    private static boolean anyStatus(String status) {
+        return status == null || status.isBlank() || status.equalsIgnoreCase("ALL");
+    }
+
+    public long countPositions(String userId, String credentialId, String status) {
+        return anyStatus(status) ? positionRepo.countByUserIdAndCredentialId(userId, credentialId)
+            : positionRepo.countByUserIdAndCredentialIdAndStatus(userId, credentialId, status.toUpperCase());
+    }
+
     public List<PositionSummaryDto> listPositions(String userId, String credentialId, String statusFilter, int page, int size) {
         BrokerCredential credential = credentialService.ownedCredential(userId, credentialId); // ownership check — throws if not this user's credential
         var pageable = org.springframework.data.domain.PageRequest.of(Math.max(0, page), Math.min(Math.max(1, size), 200),
             org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "openedAt"));
-        List<Position> positions = positionRepo.findByUserIdAndCredentialId(userId, credentialId, pageable);
-        List<Position> filtered = positions.stream()
-            .filter(p -> statusFilter == null || statusFilter.isBlank() || statusFilter.equalsIgnoreCase("ALL") || statusFilter.equalsIgnoreCase(p.getStatus()))
-            .toList();
+        // Filtered in the query, not after it, so every page of a filtered list is full.
+        List<Position> filtered = anyStatus(statusFilter)
+            ? positionRepo.findByUserIdAndCredentialId(userId, credentialId, pageable)
+            : positionRepo.findByUserIdAndCredentialIdAndStatus(userId, credentialId, statusFilter.toUpperCase(), pageable);
 
         // Entry orders are fetched in one batch query for all positions on this page rather
         // than one query per position, then looked up from an in-memory map in toSummary().

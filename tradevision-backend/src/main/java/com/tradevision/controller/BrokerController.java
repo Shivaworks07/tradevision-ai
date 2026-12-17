@@ -161,8 +161,10 @@ public class BrokerController {
                                       // order histories; callers that relied on getting every
                                       // record back in one call need to page through explicitly.
                                       @RequestParam(required = false, defaultValue = "0") int page,
-                                      @RequestParam(required = false, defaultValue = "50") int size) {
-        return ResponseEntity.ok(ApiResponse.ok("OK", orderExecutionService.history(userId, page, size)));
+                                      @RequestParam(required = false, defaultValue = "20") int size) {
+        return ResponseEntity.ok(ApiResponse.ok("OK", new com.tradevision.dto.PageDto<>(
+            orderExecutionService.history(userId, page, size), Math.max(0, page), Math.min(Math.max(1, size), 200),
+            orderExecutionService.historyCount(userId))));
     }
 
     // ── Risk profile / auto-trade configuration ──────────────

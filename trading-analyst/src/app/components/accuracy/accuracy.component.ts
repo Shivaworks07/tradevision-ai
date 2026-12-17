@@ -15,9 +15,11 @@ interface PeriodStats {
   profitFactor: number;
 }
 
+import { PagerComponent } from '../../shared/pager.component';
+
 @Component({
     selector: 'app-accuracy',
-    imports: [CommonModule],
+    imports: [CommonModule, PagerComponent],
     templateUrl: './accuracy.component.html',
     changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./accuracy.component.scss']
@@ -30,8 +32,9 @@ export class AccuracyComponent implements OnInit {
   allCalls: any[] = [];
   periods: PeriodStats[] = [];
   bySignal: { signal: string; total: number; wins: number; winRate: number; avgR: number }[] = [];
-  recentCalls: any[] = [];
   filteredCalls: any[] = [];
+  page = 0;
+  total = 0;
   allTimeStats: PeriodStats | null = null;
 
   // Filters
@@ -51,27 +54,29 @@ export class AccuracyComponent implements OnInit {
     { label:'💱 Forex',   value:'FOREX'  },
   ];
 
-  applyFilters() {
-    this.filteredCalls = this.recentCalls.filter(c => {
-      const mktOk = this.filterMarket === 'ALL' || c.market === this.filterMarket;
-      let resOk = true;
-      if      (this.filterResult === 'WIN')     resOk = c.result?.startsWith('HIT_T');
-      else if (this.filterResult === 'LOSS')    resOk = c.result === 'HIT_SL';
-      else if (this.filterResult === 'PENDING') resOk = !c.result || c.result === 'PENDING';
-      return mktOk && resOk;
+  /** Loads one page of the table from the server, with the chosen filters. */
+  applyFilters(page = 0) {
+    this.page = page;
+    this.history.getHistory(this.filterMarket, this.filterResult, page).subscribe((r: any) => {
+      this.filteredCalls = (r?.data?.items || []).map((c: any) => this.withOutcome(c));
+      this.total = r?.data?.total || 0;
     });
+  }
+
+  private withOutcome(c: any) {
+    return {
+      ...c,
+      result: c.result || c.outcome?.result || 'PENDING',
+      pnlPct: c.pnlPct ?? c.outcome?.pnlPct,
+      pnlR:   c.pnlR   ?? c.outcome?.pnlR,
+    };
   }
 
   ngOnInit() {
     if (!this.auth.isLoggedIn) { this.loading = false; return; }
     this.history.getRecentCalls(200).subscribe({
       next: (r: any) => {
-        this.allCalls  = (r?.data || []).map((c: any) => ({
-          ...c,
-          result: c.result || c.outcome?.result || 'PENDING',
-          pnlPct: c.pnlPct ?? c.outcome?.pnlPct,
-          pnlR:   c.pnlR   ?? c.outcome?.pnlR,
-        }));
+        this.allCalls  = (r?.data || []).map((c: any) => this.withOutcome(c));
         this.compute();
         this.loading = false;
       },
@@ -112,8 +117,6 @@ export class AccuracyComponent implements OnInit {
       return { signal, total: calls.length, wins: wins.length, winRate: Math.round(wins.length/calls.length*100), avgR: +avgR.toFixed(2) };
     }).sort((a,b) => b.total - a.total);
 
-    // Recent calls for the track record table
-    this.recentCalls = this.allCalls.slice(0, 100);
     this.allTimeStats = this.periods.length > 4 ? this.periods[4] : null;
     this.applyFilters();
   }

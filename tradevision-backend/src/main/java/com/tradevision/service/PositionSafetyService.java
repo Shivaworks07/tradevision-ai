@@ -679,11 +679,28 @@ public class PositionSafetyService {
             // actually sold), not quantityToFlatten, is what's recorded as closed -- matching
             // this method's own established "record what was actually sold, not the request"
             // principle already used elsewhere (see finalizeFlatten's own exitQty comment).
-            finalizeFlatten(credential, adapter, position, profile, flatten, executedQty, haltOnSuccess);
+            finalizeFlatten(credential, adapter, position, profile, flatten, executedQty, haltOnSuccess, BigDecimal.ZERO);
             return;
         }
 
         if (flatten.success() && confirmedFilled) {
+            // A remainder the exchange won't accept as an order (the usual result of a fee taken
+            // in the bought coin) is not an unprotected position. Close, and leave the dust.
+            BigDecimal leftover = internalQuantity.subtract(executedQty);
+            com.tradevision.service.broker.dto.SymbolRules dustRules = null;
+            try {
+                dustRules = adapter.getSymbolRules(position.getSymbol(), credential.getMode());
+            } catch (Exception e) {
+                log.warn("Could not load symbol rules to check the remainder of position {}: {}", position.getId(), e.getMessage());
+            }
+            if (dustRules != null && isUnsellable(leftover, dustRules, flatten.fillPrice())) {
+                credentialService.audit(position.getUserId(), credential.getId(), credential.getBroker(), "FLATTEN_DUST_LEFT",
+                    "Sold " + executedQty + " of " + position.getSymbol() + "; " + leftover + " is below the exchange minimum and "
+                        + "stays in the account. Position closed.");
+                finalizeFlatten(credential, adapter, position, profile, flatten, executedQty, haltOnSuccess, leftover);
+                return;
+            }
+
             // Partial flatten: some quantity is now gone, but not all of it. Reduce the position
             // to what's actually left, record the partial P&L, and — critically — this partial
             // amount is STILL unprotected. One retry for the remainder before giving up.
@@ -1044,7 +1061,8 @@ public class PositionSafetyService {
     }
 
     private void finalizeFlatten(BrokerCredential credential, BrokerAdapter adapter, Position position,
-                                  RiskProfile profile, OrderResult flatten, BigDecimal exitQty, boolean haltOnSuccess) {
+                                  RiskProfile profile, OrderResult flatten, BigDecimal exitQty, boolean haltOnSuccess,
+                                  BigDecimal dustLeft) {
         position.setStatus("NAKED_FLATTENED");
         position.setExitPrice(flatten.fillPrice());
         position.setCloseReason("EMERGENCY_FLATTEN");
@@ -1266,7 +1284,7 @@ public class PositionSafetyService {
                 + "commission-unaware comparison.", position.getSymbol(), e.getMessage());
         }
         try {
-            var reconcileResult = positionLedgerService.reconcilePositionAgainstLedger(position.getId(), BigDecimal.ZERO, baseAssetForClosedCheck);
+            var reconcileResult = positionLedgerService.reconcilePositionAgainstLedger(position.getId(), dustLeft, baseAssetForClosedCheck);
             if (!reconcileResult.matches()) {
                 // Needs its own explicit follow-up save since the position was already saved
                 // above with the (possibly wrong) locally-computed quantity (see ReconcileResult.resolvedQuantity).
@@ -1483,6 +1501,24 @@ public class PositionSafetyService {
      * apart.
      */
     public record FillAccountingResult(BigDecimal netBaseQty, BigDecimal baseAssetCommission) {}
+
+    /**
+     * True when {@code quantity} is too small for the exchange to accept as a market sell, so it
+     * can neither be sold nor protected.
+     */
+    static boolean isUnsellable(BigDecimal quantity, com.tradevision.service.broker.dto.SymbolRules rules, BigDecimal price) {
+        if (quantity == null) return false;
+        if (quantity.signum() <= 0) return true;
+        if (rules == null) return false;
+        BigDecimal sellable = quantity;
+        if (rules.stepSize() != null && rules.stepSize().signum() > 0) {
+            sellable = quantity.divide(rules.stepSize(), 0, java.math.RoundingMode.DOWN).multiply(rules.stepSize());
+        }
+        if (sellable.signum() <= 0) return true;
+        if (rules.minQty() != null && sellable.compareTo(rules.minQty()) < 0) return true;
+        return rules.applyMinNotionalToMarket() && rules.minNotional() != null && rules.minNotional().signum() > 0
+            && price != null && price.signum() > 0 && sellable.multiply(price).compareTo(rules.minNotional()) < 0;
+    }
 
     public FillAccountingResult computeNetQuantity(BigDecimal grossQty, List<Fill> fills, String baseAsset) {
         if (fills == null || fills.isEmpty() || baseAsset == null || grossQty == null) {

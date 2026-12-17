@@ -84,6 +84,10 @@ public class Position {
     // codebase). Null means either no OCO has been placed yet, or this position predates this
     // field.
     private BigDecimal protectedQuantity;
+    // Gross executedQty of the entry order as last applied to this position. quantity is net of
+    // any fee taken in the bought coin and shrinks on partial exits, so it can't be compared
+    // with the order's executedQty to detect a later fill.
+    private BigDecimal entryExecutedQuantity;
     private BigDecimal avgEntryPrice;
 
     /**

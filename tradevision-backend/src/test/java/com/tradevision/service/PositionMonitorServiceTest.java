@@ -107,7 +107,7 @@ class PositionMonitorServiceTest {
 
     private static final com.tradevision.service.broker.dto.SymbolRules BTC_RULES =
         new com.tradevision.service.broker.dto.SymbolRules("BTCUSDT", "BTC", "USDT",
-            BigDecimal.ONE, BigDecimal.ONE, BigDecimal.ZERO, BigDecimal.ZERO, 2, 6, BigDecimal.ZERO, false, false, BigDecimal.ZERO, BigDecimal.ZERO);
+            BigDecimal.ONE, new BigDecimal("0.00000001"), BigDecimal.ZERO, BigDecimal.ZERO, 2, 6, BigDecimal.ZERO, false, false, BigDecimal.ZERO, BigDecimal.ZERO);
 
     @BeforeEach
     void setup() {
@@ -1291,7 +1291,7 @@ class PositionMonitorServiceTest {
     }
 
     @Test
-    @DisplayName("reconcileOcoProtectedPosition: a partial exit leaving DUST (remaining quantity below the symbol's own minQty) is marked CLOSED with DUST_REMAINING rather than attempting a doomed re-protection OCO or emergency-flatten")
+    @DisplayName("reconcileOcoProtectedPosition: a partial exit leaving DUST (remaining quantity below the symbol's own minQty) closes as a completed trade rather than attempting a doomed re-protection OCO or emergency-flatten")
     void ocoPartialExit_leavesDust_marksClosedRatherThanAttemptingDoomedReprotection() {
         Position position = openPosition("BTCUSDT", 1.0);
         position.setUserId("user1");
@@ -1304,7 +1304,7 @@ class PositionMonitorServiceTest {
         when(adapter.getOcoStatus(any(), any(), any(), eq("oco1"))).thenReturn(
             new com.tradevision.service.broker.dto.OcoStatusInfo("test-oco-id", "ALL_DONE", List.of(filledLeg), "{}"));
         var rulesWithMinQty = new com.tradevision.service.broker.dto.SymbolRules("BTCUSDT", "BTC", "USDT",
-            BigDecimal.ONE, BigDecimal.ONE, BigDecimal.valueOf(0.01), BigDecimal.ZERO, 2, 6, BigDecimal.ZERO, false, false, BigDecimal.ZERO, BigDecimal.ZERO);
+            BigDecimal.ONE, new BigDecimal("0.00001"), BigDecimal.valueOf(0.01), BigDecimal.ZERO, 2, 6, BigDecimal.ZERO, false, false, BigDecimal.ZERO, BigDecimal.ZERO);
         when(adapter.getSymbolRules("BTCUSDT", BrokerMode.TESTNET)).thenReturn(rulesWithMinQty);
         List<Fill> exitFills = List.of(new Fill(BigDecimal.valueOf(110), BigDecimal.valueOf(0.999), BigDecimal.valueOf(0.02), "USDT"));
         when(adapter.getFillsForOrder(any(), any(), any(), eq("BTCUSDT"), eq("tp1"))).thenReturn(exitFills);
@@ -1312,7 +1312,9 @@ class PositionMonitorServiceTest {
         service.reconcileOcoProtectedPosition(credential, adapter, "key", "secret", position, java.util.Optional.empty(), 1L);
 
         assertThat(position.getStatus()).isEqualTo("CLOSED"); // not left OPEN forever with an untradeable amount
-        assertThat(position.getCloseReason()).isEqualTo("DUST_REMAINING");
+        assertThat(position.getCloseReason()).isEqualTo("TAKE_PROFIT"); // a completed trade, with its result recorded
+        assertThat(position.getClosedQuantity()).isEqualByComparingTo("0.999");
+        verify(positionLedgerService).reconcilePositionAgainstLedger(any(), org.mockito.ArgumentMatchers.argThat(q -> q.compareTo(new BigDecimal("0.001")) == 0), any());
         verify(adapter, org.mockito.Mockito.never()).placeExitOco(any(), any(), any(), any(), any(), any(), any(), any(), any()); // never attempted -- would have failed anyway
         verify(positionSafetyService, org.mockito.Mockito.never()).emergencyFlatten(any(), any(), any(), any(), any(), any()); // never attempted -- would also have failed
     }
@@ -3090,5 +3092,63 @@ class PositionMonitorServiceTest {
         var captor = org.mockito.ArgumentCaptor.forClass(BigDecimal.class);
         verify(riskEngine).enforceDailyLoss(eq(profile), captor.capture());
         assertThat(captor.getValue()).isEqualByComparingTo("31");
+    }
+
+    private Position feeAdjustedPosition(String quantity, String applied) {
+        Position position = openPosition("BTCUSDT", 1.0);
+        position.setUserId("user1");
+        position.setCredentialId("cred1");
+        position.setEntryOrderId("entry-1");
+        position.setQuantity(new BigDecimal(quantity));
+        if (applied != null) position.setEntryExecutedQuantity(new BigDecimal(applied));
+        position.setOcoOrderListId("oco-1");
+        when(positionRepo.findByCredentialIdAndSymbolAndEntryOrderId("cred1", "BTCUSDT", "entry-1")).thenReturn(Optional.of(position));
+        return position;
+    }
+
+    private Order filledEntry() {
+        Order order = new Order();
+        order.setCredentialId("cred1");
+        order.setSymbol("BTCUSDT");
+        order.setBrokerOrderId("entry-1");
+        return order;
+    }
+
+    @Test
+    @DisplayName("syncPositionQuantityIfMismatched: a position smaller than the order only because of the fee keeps its OCO")
+    void syncAfterBaseAssetFee_leavesProtectionAlone() {
+        Position position = feeAdjustedPosition("0.999", "1.0");
+
+        service.syncPositionQuantityIfMismatched(credential, adapter, "key", "secret", filledEntry(), BigDecimal.valueOf(1.0), 1L);
+
+        assertThat(position.getQuantity()).isEqualByComparingTo("0.999");
+        verify(adapter, never()).cancelOco(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("syncPositionQuantityIfMismatched: a partial exit is not undone by the entry order's larger executedQty")
+    void syncAfterPartialExit_doesNotRestoreSoldQuantity() {
+        Position position = feeAdjustedPosition("0.4", "1.0");
+
+        service.syncPositionQuantityIfMismatched(credential, adapter, "key", "secret", filledEntry(), BigDecimal.valueOf(1.0), 1L);
+
+        assertThat(position.getQuantity()).isEqualByComparingTo("0.4");
+        verify(adapter, never()).cancelOco(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("syncPositionQuantityIfMismatched: an older position that already matches the fills net of fee keeps its OCO")
+    void syncLegacyFeePosition_recordsAppliedQuantityOnly() {
+        Position position = feeAdjustedPosition("0.999", null);
+        when(adapter.getSymbolRules("BTCUSDT", BrokerMode.TESTNET)).thenReturn(BTC_RULES);
+        List<Fill> fills = List.of(new Fill(BigDecimal.valueOf(100), BigDecimal.valueOf(1.0), BigDecimal.valueOf(0.001), "BTC"));
+        when(adapter.getFillsForOrder("key", "secret", BrokerMode.TESTNET, "BTCUSDT", "entry-1")).thenReturn(fills);
+        when(positionSafetyService.computeNetQuantity(any(), eq(fills), eq("BTC")))
+            .thenReturn(new PositionSafetyService.FillAccountingResult(BigDecimal.valueOf(0.999), BigDecimal.valueOf(0.001)));
+
+        service.syncPositionQuantityIfMismatched(credential, adapter, "key", "secret", filledEntry(), BigDecimal.valueOf(1.0), 1L);
+
+        assertThat(position.getEntryExecutedQuantity()).isEqualByComparingTo("1.0");
+        verify(adapter, never()).cancelOco(any(), any(), any(), any(), any());
     }
 }

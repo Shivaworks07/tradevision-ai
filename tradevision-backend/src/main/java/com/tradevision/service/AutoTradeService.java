@@ -1459,6 +1459,7 @@ public class AutoTradeService {
             }
         }
         position.setQuantity(netQuantity);
+        position.setEntryExecutedQuantity(filledQty);
 
         // A real fill is confirmed at this exact point (netQuantity finalized, position about to
         // be saved) — the natural place to mark the signal's lifecycle complete.

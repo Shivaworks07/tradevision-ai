@@ -51,15 +51,7 @@ updates:
     schedule:
       interval: "weekly"
 
-  # Keeps the SHA and digest pins fresh.
-  - package-ecosystem: "github-actions"
-    directory: "/"
-    schedule:
-      interval: "weekly"
-  - package-ecosystem: "docker"
-    directory: "/tradevision-backend"
-    schedule:
-      interval: "weekly"
+  # Keeps the image digest pins fresh.
   - package-ecosystem: "docker-compose"
     directory: "/monitoring"
     schedule:

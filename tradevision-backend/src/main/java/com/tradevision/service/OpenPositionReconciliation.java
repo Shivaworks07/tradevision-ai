@@ -135,7 +135,9 @@ final class OpenPositionReconciliation {
                 position.getSymbol(), position.getId(), e.getMessage());
             return;
         }
+        ProtectionOrders.recordPeak(monitor.mongoTemplate, position, currentPrice);
         BigDecimal stopTrigger = entryOrderOpt.get().getStopLossTriggerPrice();
+        if (position.getLockedStopPrice() != null) stopTrigger = stopTrigger.max(position.getLockedStopPrice());
         if (currentPrice.compareTo(stopTrigger) > 0) return; // price is still above the stop trigger -- hasn't triggered, this is the normal resting-OCO case
 
         if (!monitor.distributedLockService.renew(credential.getId(), monitor.instanceId, lockGeneration, java.time.Duration.ofSeconds(90))) {
@@ -698,7 +700,7 @@ final class OpenPositionReconciliation {
                 monitor.log.warn("Could not stamp exchangeCallStartedAt for remainder OCO order {} (non-fatal, additive record only): {}", remainderOmsOrder.getId(), e.getMessage());
             }
         }
-        OcoOrderResult oco = ProtectionOrders.place(adapter, apiKey, apiSecret, credential.getMode(), position,
+        OcoOrderResult oco = ProtectionOrders.place(monitor.mongoTemplate, adapter, apiKey, apiSecret, credential.getMode(), position,
             entryOrder.getTakeProfitPrice(), entryOrder.getStopLossTriggerPrice(), stopLimit, listClientOrderId);
         monitor.resolveProtectionAttempt(protectionAttemptId3, oco.success());
         // The very first thing after the exchange call succeeds, before any other processing —

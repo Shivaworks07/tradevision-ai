@@ -408,7 +408,7 @@ final class EntryReconciliation {
                 monitor.log.warn("Could not stamp exchangeCallStartedAt for OCO resize order {} (non-fatal, additive record only): {}", resizeOmsOrder.getId(), e.getMessage());
             }
         }
-        OcoOrderResult newOco = ProtectionOrders.place(adapter, apiKey, apiSecret, credential.getMode(), position,
+        OcoOrderResult newOco = ProtectionOrders.place(monitor.mongoTemplate, adapter, apiKey, apiSecret, credential.getMode(), position,
             order.getTakeProfitPrice(), order.getStopLossTriggerPrice(), stopLimit, newListClientOrderId);
         monitor.resolveProtectionAttempt(protectionAttemptId1, newOco.success());
         // This is the first thing that happens after the exchange call succeeds, before OMS
@@ -813,7 +813,7 @@ final class EntryReconciliation {
                 monitor.log.warn("Could not stamp exchangeCallStartedAt for late-fill OCO order {} (non-fatal, additive record only): {}", lateFillOmsOrder.getId(), e.getMessage());
             }
         }
-        OcoOrderResult oco = ProtectionOrders.place(adapter, apiKey, apiSecret, credential.getMode(), position,
+        OcoOrderResult oco = ProtectionOrders.place(monitor.mongoTemplate, adapter, apiKey, apiSecret, credential.getMode(), position,
             order.getTakeProfitPrice(), order.getStopLossTriggerPrice(), stopLimit, listClientOrderId);
         monitor.resolveProtectionAttempt(protectionAttemptId2, oco.success());
         // The very first thing after the exchange call succeeds, before any other processing —

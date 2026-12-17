@@ -17,6 +17,9 @@ public class OtpRecord {
     private String purpose;
     private LocalDateTime createdAt;
     private boolean used = false;
+    /** SHA-256 of the random cookie of the browser that asked for this code; only that browser can
+     *  guess at it. Null for step-up codes, which are bound to the logged-in account instead. */
+    private String challengeHash;
     // Tracks failed verification attempts against this specific OTP record, which always
     // exists once sendOtp() has run regardless of whether a User record exists yet (a
     // brand-new signup has no User until verification succeeds, so this can't live on User).

@@ -8,5 +8,5 @@ import java.util.Optional;
 public interface OtpRepository extends MongoRepository<OtpRecord, String> {
     Optional<OtpRecord> findTopByMobileAndPurposeAndUsedFalseOrderByCreatedAtDesc(String mobile, String purpose);
     List<OtpRecord> findByMobileAndPurposeOrderByCreatedAtDesc(String mobile, String purpose);
-    long deleteByMobileAndPurpose(String mobile, String purpose);
+    long deleteByMobileAndPurposeAndChallengeHash(String mobile, String purpose, String challengeHash);
 }

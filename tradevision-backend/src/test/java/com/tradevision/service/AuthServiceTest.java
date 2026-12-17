@@ -1,5 +1,8 @@
 package com.tradevision.service;
 
+import com.tradevision.dto.OtpVerifyRequest;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.anyInt;
 import com.tradevision.model.*;
 import com.tradevision.repository.*;
 import com.tradevision.util.*;
@@ -17,6 +20,18 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
 class AuthServiceTest {
+
+    private static final String CHALLENGE = "browser-challenge";
+    private static final String CHALLENGE_HASH = sha256(CHALLENGE);
+
+    private static String sha256(String v) {
+        try {
+            return java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256")
+                .digest(v.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        } catch (Exception e) { throw new IllegalStateException(e); }
+    }
+
+    @Mock com.tradevision.service.DistributedRateLimitService distributedRateLimitService;
 
     @Mock UserRepository    userRepo;
     @Mock OtpRepository     otpRepo;
@@ -67,7 +82,7 @@ class AuthServiceTest {
     @Test @DisplayName("sendOtp: saves a hashed OTP (never the raw code) and sends via OtpUtil")
     void sendOtp_savesHashedAndSends() {
         when(userRepo.findByMobile(any())).thenReturn(Optional.empty());
-        when(otpRepo.deleteByMobileAndPurpose(any(),any())).thenReturn(0L);
+        when(otpRepo.deleteByMobileAndPurposeAndChallengeHash(any(),any(),any())).thenReturn(0L);
         ArgumentCaptor<OtpRecord> savedCaptor = ArgumentCaptor.forClass(OtpRecord.class);
         when(otpRepo.save(savedCaptor.capture())).thenAnswer(i -> i.getArguments()[0]);
 
@@ -96,7 +111,7 @@ class AuthServiceTest {
     @Test @DisplayName("sendOtp: reports failure honestly when delivery didn't actually happen")
     void sendOtp_reportsFailureWhenDeliveryDidNotHappen() {
         when(userRepo.findByMobile(any())).thenReturn(Optional.empty());
-        when(otpRepo.deleteByMobileAndPurpose(any(),any())).thenReturn(0L);
+        when(otpRepo.deleteByMobileAndPurposeAndChallengeHash(any(),any(),any())).thenReturn(0L);
         when(otpRepo.save(any())).thenAnswer(i -> i.getArguments()[0]);
         // Simulates the real safe-by-default state: no provider configured, console fallback not
         // explicitly enabled — sendSms correctly does nothing and returns false.
@@ -118,6 +133,7 @@ class AuthServiceTest {
         // coincidentally-matching literal string.
         String storedHash = otpUtil.hashOtp("123456", "9000000001", "LOGIN");
         OtpRecord otp = new OtpRecord("9000000001", storedHash, "LOGIN");
+        otp.setChallengeHash(CHALLENGE_HASH);
         when(otpRepo.findByMobileAndPurposeOrderByCreatedAtDesc(any(),any()))
             .thenReturn(List.of(otp));
 
@@ -125,7 +141,7 @@ class AuthServiceTest {
         when(userRepo.findByMobile(any())).thenReturn(Optional.of(user));
         when(userRepo.save(any())).thenAnswer(i -> i.getArguments()[0]);
 
-        var resp = authService.verifyOtp(req);
+        var resp = authService.verifyOtp(req, CHALLENGE);
         assertThat(resp.isSuccess()).isFalse();
         assertThat(resp.getMessage()).containsIgnoringCase("invalid");
     }
@@ -137,12 +153,13 @@ class AuthServiceTest {
 
         String storedHash = otpUtil.hashOtp("654321", "9000000004", "LOGIN");
         OtpRecord otp = new OtpRecord("9000000004", storedHash, "LOGIN");
+        otp.setChallengeHash(CHALLENGE_HASH);
         when(otpRepo.findByMobileAndPurposeOrderByCreatedAtDesc(any(),any()))
             .thenReturn(List.of(otp));
         when(userRepo.findByMobile(any())).thenReturn(Optional.empty());
         when(userRepo.save(any())).thenAnswer(i -> i.getArguments()[0]);
 
-        var resp = authService.verifyOtp(req);
+        var resp = authService.verifyOtp(req, CHALLENGE);
         assertThat(resp.isSuccess()).isTrue();
     }
 
@@ -153,12 +170,13 @@ class AuthServiceTest {
 
         String storedHash = otpUtil.hashOtp("654321", "9000000005", "LOGIN");
         OtpRecord otp = new OtpRecord("9000000005", storedHash, "LOGIN");
+        otp.setChallengeHash(CHALLENGE_HASH);
         when(otpRepo.findByMobileAndPurposeOrderByCreatedAtDesc(any(), any())).thenReturn(List.of(otp));
         // The atomic claim itself fails -- simulating attemptCount already at the limit.
         when(mongoTemplate.updateFirst(any(), any(org.springframework.data.mongodb.core.query.Update.class), eq(OtpRecord.class)))
             .thenReturn(com.mongodb.client.result.UpdateResult.acknowledged(1, 0L, null));
 
-        var resp = authService.verifyOtp(req);
+        var resp = authService.verifyOtp(req, CHALLENGE);
 
         assertThat(resp.isSuccess()).isFalse();
         assertThat(resp.getMessage()).containsIgnoringCase("too many");
@@ -174,12 +192,13 @@ class AuthServiceTest {
 
         String storedHash = otpUtil.hashOtp("111222", "9000000006", "LOGIN");
         OtpRecord otp = new OtpRecord("9000000006", storedHash, "LOGIN");
+        otp.setChallengeHash(CHALLENGE_HASH);
         when(otpRepo.findByMobileAndPurposeOrderByCreatedAtDesc(any(), any())).thenReturn(List.of(otp));
         // The attempt claim succeeds (still under the limit), but the consume-claim right after
         // the hash comparison loses its race -- another concurrent request already deleted it.
         when(mongoTemplate.remove(any(), eq(OtpRecord.class))).thenReturn(com.mongodb.client.result.DeleteResult.acknowledged(0));
 
-        var resp = authService.verifyOtp(req);
+        var resp = authService.verifyOtp(req, CHALLENGE);
 
         assertThat(resp.isSuccess()).isFalse();
         assertThat(resp.getMessage()).containsIgnoringCase("already been used");
@@ -194,7 +213,7 @@ class AuthServiceTest {
         User user = new User(); user.setId("u1"); user.setEmail("trader@example.com");
         when(userRepo.findById("u1")).thenReturn(Optional.of(user));
         when(userRepo.findByMobile(any())).thenReturn(Optional.empty());
-        when(otpRepo.deleteByMobileAndPurpose(any(), any())).thenReturn(0L);
+        when(otpRepo.deleteByMobileAndPurposeAndChallengeHash(any(), any(), any())).thenReturn(0L);
         when(otpRepo.save(any())).thenAnswer(i -> i.getArguments()[0]);
         when(emailService.sendOtp(eq("trader@example.com"), any())).thenReturn(true);
 
@@ -457,5 +476,40 @@ class AuthServiceTest {
         assertThat(resp.isSuccess()).isFalse();
         assertThat(resp.getMessage()).containsIgnoringCase("invalid");
         verify(userRepo, never()).save(any());
+    }
+
+    @Test @DisplayName("verifyOtp: another browser finds no code, so it cannot use up the owner's attempts")
+    void verifyOtp_otherBrowserCannotTouchTheCode() {
+        OtpRecord record = new OtpRecord("9000000009", otpUtil.hashOtp("123456", "9000000009", "LOGIN"), "LOGIN");
+        record.setId("o1");
+        record.setChallengeHash(CHALLENGE_HASH);
+        when(otpRepo.findByMobileAndPurposeOrderByCreatedAtDesc("9000000009", "LOGIN")).thenReturn(java.util.List.of(record));
+        OtpVerifyRequest req = new OtpVerifyRequest();
+        req.setMobile("9000000009");
+        req.setCode("123456");
+        req.setPurpose("LOGIN");
+
+        assertThat(authService.verifyOtp(req, "someone-else").isSuccess()).isFalse();
+        assertThat(authService.verifyOtp(req, null).isSuccess()).isFalse();
+
+        verify(mongoTemplate, never()).updateFirst(any(), any(org.springframework.data.mongodb.core.query.Update.class), eq(OtpRecord.class));
+    }
+
+    @Test @DisplayName("sendOtp: a device that logged in before uses its own allowance and skips the global limit; a forged token does not")
+    void sendOtp_recognizedDeviceHasItsOwnAllowance() {
+        ReflectionTestUtils.setField(authService, "maxUnrecognizedSendsPerHour", 300);
+        when(otpRateLimitService.checkAndRecord(any(), any(), any()))
+            .thenReturn(new OtpRateLimitService.RateLimitResult(true, null));
+        String token = authService.newDeviceToken("9000000010");
+
+        assertThat(authService.sendOtp("9000000010", "LOGIN", CHALLENGE, token).isSuccess()).isTrue();
+        verify(otpRateLimitService).checkAndRecord(eq("9000000010"), eq("LOGIN"), eq(token.substring(0, token.indexOf('.'))));
+        verify(distributedRateLimitService, never()).allow(any(), any(), anyInt(), anyLong());
+
+        // Forged, or issued for a different account: treated as unknown, and the global limit applies.
+        for (String bad : new String[] { token + "x", authService.newDeviceToken("9000000011") }) {
+            assertThat(authService.sendOtp("9000000010", "LOGIN", CHALLENGE, bad).isSuccess()).isFalse();
+        }
+        verify(distributedRateLimitService, times(2)).allow(eq("otp_send_global"), eq("unrecognized"), eq(300), eq(3600L));
     }
 }

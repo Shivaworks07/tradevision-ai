@@ -82,6 +82,12 @@ Real providers are wired: Brevo for email (`EmailService`), MSG91 for SMS (`OtpU
 report genuine success/failure back to the caller — a misconfigured or failed provider now
 returns an honest error instead of silently claiming "OTP sent" for one that never went anywhere.
 
+### Abuse limits
+- A code can only be checked by the browser that requested it (`tv_otp_challenge` cookie), so API clients must keep cookies between the two calls.
+- A browser that has logged in before (`tv_device` cookie) has its own send allowance, which strangers cannot use up.
+- `app.otp.max-unrecognized-sends-per-hour` (default 300) caps codes sent to all other browsers together. Raise it if real sign-up traffic needs more.
+
+
 ## MongoDB collections (not exhaustive — see each model's own @Document annotation)
 - `users` — profiles, favorites, auth state
 - `otp_records` — OTPs (hashed, never stored raw), TTL auto-expire

@@ -86,12 +86,12 @@ class AuthControllerTest {
         req.setEmail("trader@example.com");
         req.setCode("123456");
         ApiResponse<?> result = ApiResponse.ok("Authenticated.", new TokenResponse("acc-token", "ref-token", null));
-        doReturn(result).when(authService).verifyOtp(any());
+        doReturn(result).when(authService).verifyOtp(any(), any());
 
         controller.verifyLogin(req, response, httpRequest);
 
         List<String> cookies = capturedSetCookieHeaders();
-        assertThat(cookies).hasSize(2);
+        assertThat(cookies).hasSize(3); // access, refresh, device
         assertThat(cookies).anySatisfy(c -> {
             assertThat(c).contains("tv_access_token=acc-token");
             assertThat(c).contains("HttpOnly").contains("Secure").contains("SameSite=Strict").contains("Path=/");
@@ -108,7 +108,7 @@ class AuthControllerTest {
         req.setCode("123456");
         TokenResponse tr = new TokenResponse("acc-token", "ref-token", null);
         ApiResponse<?> result = ApiResponse.ok("Authenticated.", tr);
-        doReturn(result).when(authService).verifyOtp(any());
+        doReturn(result).when(authService).verifyOtp(any(), any());
 
         var response2 = controller.verifyLogin(req, response, httpRequest);
 
@@ -123,7 +123,7 @@ class AuthControllerTest {
     void verifyLogin_failure_setsNoCookies() {
         when(distributedRateLimitService.allow(eq("otp_verify_by_identifier_ip"), any(), anyInt(), anyLong())).thenReturn(true);
         OtpVerifyRequest req = new OtpVerifyRequest();
-        doReturn(ApiResponse.error("Invalid OTP.")).when(authService).verifyOtp(any());
+        doReturn(ApiResponse.error("Invalid OTP.")).when(authService).verifyOtp(any(), any());
 
         controller.verifyLogin(req, response, httpRequest);
 
@@ -225,12 +225,12 @@ class AuthControllerTest {
     void initLogin_withinRateLimit_proceedsNormally() {
         when(distributedRateLimitService.allow(eq("otp_initiate_by_ip"), any(), anyInt(), anyLong())).thenReturn(true);
         when(httpRequest.getRemoteAddr()).thenReturn("1.2.3.4");
-        doReturn(ApiResponse.ok("OTP sent.")).when(authService).sendOtp("user@example.com", "LOGIN");
+        doReturn(ApiResponse.ok("OTP sent.")).when(authService).sendOtp(eq("user@example.com"), eq("LOGIN"), anyString(), isNull());
 
-        var result = controller.initLogin(Map.of("email", "user@example.com"), httpRequest);
+        var result = controller.initLogin(Map.of("email", "user@example.com"), httpRequest, response);
 
         assertThat(result.getStatusCode().value()).isEqualTo(200);
-        verify(authService).sendOtp("user@example.com", "LOGIN");
+        verify(authService).sendOtp(eq("user@example.com"), eq("LOGIN"), anyString(), isNull());
     }
 
     @Test
@@ -239,10 +239,10 @@ class AuthControllerTest {
         when(distributedRateLimitService.allow(eq("otp_initiate_by_ip"), any(), anyInt(), anyLong())).thenReturn(false);
         when(httpRequest.getRemoteAddr()).thenReturn("1.2.3.4");
 
-        var result = controller.initLogin(Map.of("email", "user@example.com"), httpRequest);
+        var result = controller.initLogin(Map.of("email", "user@example.com"), httpRequest, response);
 
         assertThat(result.getStatusCode().value()).isEqualTo(429);
-        verify(authService, never()).sendOtp(any(), any());
+        verify(authService, never()).sendOtp(any(), any(), any(), any());
     }
 
     @Test
@@ -251,10 +251,10 @@ class AuthControllerTest {
         when(distributedRateLimitService.allow(eq("otp_initiate_by_ip"), any(), anyInt(), anyLong())).thenReturn(false);
         when(httpRequest.getRemoteAddr()).thenReturn("1.2.3.4");
 
-        var result = controller.initRegister(Map.of("email", "newuser@example.com"), httpRequest);
+        var result = controller.initRegister(Map.of("email", "newuser@example.com"), httpRequest, response);
 
         assertThat(result.getStatusCode().value()).isEqualTo(429);
-        verify(authService, never()).sendOtp(any(), any());
+        verify(authService, never()).sendOtp(any(), any(), any(), any());
     }
 
     /**
@@ -278,15 +278,15 @@ class AuthControllerTest {
         when(httpRequest.getRemoteAddr()).thenReturn("10.0.0.5");
         when(httpRequest.getHeaders("X-Forwarded-For")).thenReturn(java.util.Collections.enumeration(java.util.List.of("203.0.113.10")));
         when(distributedRateLimitService.allow(eq("otp_initiate_by_ip"), eq("203.0.113.10"), anyInt(), anyLong())).thenReturn(true);
-        doReturn(ApiResponse.ok("OTP sent.")).when(authService).sendOtp("user@example.com", "LOGIN");
-        var result1 = controller.initLogin(Map.of("email", "user@example.com"), httpRequest);
+        doReturn(ApiResponse.ok("OTP sent.")).when(authService).sendOtp(eq("user@example.com"), eq("LOGIN"), anyString(), isNull());
+        var result1 = controller.initLogin(Map.of("email", "user@example.com"), httpRequest, response);
         assertThat(result1.getStatusCode().value()).isEqualTo(200);
 
         // Second client, same LB, but this one has already exhausted ITS OWN limit -- it must be
         // rejected independently of the first client's own fresh bucket.
         when(httpRequest.getHeaders("X-Forwarded-For")).thenReturn(java.util.Collections.enumeration(java.util.List.of("203.0.113.20")));
         when(distributedRateLimitService.allow(eq("otp_initiate_by_ip"), eq("203.0.113.20"), anyInt(), anyLong())).thenReturn(false);
-        var result2 = controller.initLogin(Map.of("email", "user2@example.com"), httpRequest);
+        var result2 = controller.initLogin(Map.of("email", "user2@example.com"), httpRequest, response);
         assertThat(result2.getStatusCode().value()).isEqualTo(429);
 
         // Confirms the shared LB IP itself was never used as a rate-limit key for either request.
@@ -308,9 +308,9 @@ class AuthControllerTest {
         when(httpRequest.getRemoteAddr()).thenReturn("203.0.113.99");
         when(httpRequest.getHeaders("X-Forwarded-For")).thenReturn(java.util.Collections.enumeration(java.util.List.of("1.2.3.4")));
         when(distributedRateLimitService.allow(eq("otp_initiate_by_ip"), eq("203.0.113.99"), anyInt(), anyLong())).thenReturn(true);
-        doReturn(ApiResponse.ok("OTP sent.")).when(authService).sendOtp("user@example.com", "LOGIN");
+        doReturn(ApiResponse.ok("OTP sent.")).when(authService).sendOtp(eq("user@example.com"), eq("LOGIN"), anyString(), isNull());
 
-        var result = controller.initLogin(Map.of("email", "user@example.com"), httpRequest);
+        var result = controller.initLogin(Map.of("email", "user@example.com"), httpRequest, response);
 
         assertThat(result.getStatusCode().value()).isEqualTo(200);
         verify(distributedRateLimitService).allow(eq("otp_initiate_by_ip"), eq("203.0.113.99"), anyInt(), anyLong());
@@ -387,23 +387,17 @@ class AuthControllerTest {
         verify(distributedRateLimitService, times(2)).allow(eq("account_check_by_ip"), eq("1.2.3.4"), anyInt(), anyLong());
     }
 
-    /**
-     * Tests for OTP resend's IP-level throttling -- both the per-IP limit (matching
-     * initLogin/initRegister's own established protection) and the per-identifier cooldown this
-     * endpoint specifically needs.
-     */
     @Test
-    @DisplayName("resendOtp: within both the per-IP limit and the per-identifier cooldown, proceeds normally")
-    void resendOtp_withinBothLimits_proceedsNormally() {
+    @DisplayName("resendOtp: within the per-IP limit, proceeds normally")
+    void resendOtp_withinLimit_proceedsNormally() {
         when(distributedRateLimitService.allow(eq("otp_initiate_by_ip"), any(), anyInt(), anyLong())).thenReturn(true);
-        when(distributedRateLimitService.allow(eq("otp_resend_by_identifier"), any(), anyInt(), anyLong())).thenReturn(true);
         when(httpRequest.getRemoteAddr()).thenReturn("1.2.3.4");
-        doReturn(ApiResponse.ok("OTP sent.")).when(authService).sendOtp("user@example.com", "LOGIN");
+        doReturn(ApiResponse.ok("OTP sent.")).when(authService).sendOtp(eq("user@example.com"), eq("LOGIN"), anyString(), isNull());
 
-        var result = controller.resendOtp("user@example.com", null, "LOGIN", httpRequest);
+        var result = controller.resendOtp("user@example.com", null, "LOGIN", httpRequest, response);
 
         assertThat(result.getStatusCode().value()).isEqualTo(200);
-        verify(authService).sendOtp("user@example.com", "LOGIN");
+        verify(authService).sendOtp(eq("user@example.com"), eq("LOGIN"), anyString(), isNull());
     }
 
     @Test
@@ -412,38 +406,33 @@ class AuthControllerTest {
         when(distributedRateLimitService.allow(eq("otp_initiate_by_ip"), any(), anyInt(), anyLong())).thenReturn(false);
         when(httpRequest.getRemoteAddr()).thenReturn("1.2.3.4");
 
-        var result = controller.resendOtp("user@example.com", null, "LOGIN", httpRequest);
+        var result = controller.resendOtp("user@example.com", null, "LOGIN", httpRequest, response);
 
         assertThat(result.getStatusCode().value()).isEqualTo(429);
-        verify(distributedRateLimitService, never()).allow(eq("otp_resend_by_identifier"), any(), anyInt(), anyLong());
-        verify(authService, never()).sendOtp(any(), any());
+        verify(authService, never()).sendOtp(any(), any(), any(), any());
     }
 
     @Test
-    @DisplayName("resendOtp: per-identifier cooldown still active (a resend was just requested for this exact identifier) -- 429, even from a genuinely different, otherwise-unthrottled IP")
-    void resendOtp_perIdentifierCooldownActive_returns429EvenFromFreshIp() {
+    @DisplayName("resendOtp: a step-up purpose cannot be requested from the public endpoint")
+    void resendOtp_refusesOtherPurposes() {
         when(distributedRateLimitService.allow(eq("otp_initiate_by_ip"), any(), anyInt(), anyLong())).thenReturn(true);
-        when(distributedRateLimitService.allow(eq("otp_resend_by_identifier"), eq("user@example.com"), anyInt(), anyLong())).thenReturn(false);
-        when(httpRequest.getRemoteAddr()).thenReturn("5.6.7.8");
 
-        var result = controller.resendOtp("user@example.com", null, "LOGIN", httpRequest);
+        var result = controller.resendOtp("user@example.com", null, "STEP_UP", httpRequest, response);
 
-        assertThat(result.getStatusCode().value()).isEqualTo(429);
-        verify(authService, never()).sendOtp(any(), any());
+        assertThat(result.getStatusCode().value()).isEqualTo(400);
+        verify(authService, never()).sendOtp(any(), any(), any(), any());
     }
 
     @Test
-    @DisplayName("resendOtp: the identifier is normalized (trimmed, lowercased) before being used as the per-identifier rate-limit key, so 'User@Example.com ' and 'user@example.com' share the same cooldown rather than bypassing it via case/whitespace variation")
-    void resendOtp_normalizesIdentifierForRateLimitKey() {
+    @DisplayName("resendOtp: the identifier is normalized (trimmed, lowercased) before the code is requested")
+    void resendOtp_normalizesIdentifier() {
         when(distributedRateLimitService.allow(eq("otp_initiate_by_ip"), any(), anyInt(), anyLong())).thenReturn(true);
-        when(distributedRateLimitService.allow(eq("otp_resend_by_identifier"), any(), anyInt(), anyLong())).thenReturn(true);
         when(httpRequest.getRemoteAddr()).thenReturn("1.2.3.4");
-        doReturn(ApiResponse.ok("OTP sent.")).when(authService).sendOtp(any(), any());
+        doReturn(ApiResponse.ok("OTP sent.")).when(authService).sendOtp(any(), any(), any(), any());
 
-        controller.resendOtp(" User@Example.com ", null, "LOGIN", httpRequest);
+        controller.resendOtp(" User@Example.com ", null, "LOGIN", httpRequest, response);
 
-        verify(distributedRateLimitService).allow(eq("otp_resend_by_identifier"), eq("user@example.com"), anyInt(), anyLong());
-        verify(authService).sendOtp("user@example.com", "LOGIN");
+        verify(authService).sendOtp(eq("user@example.com"), eq("LOGIN"), anyString(), isNull());
     }
 
     @Test
@@ -455,6 +444,6 @@ class AuthControllerTest {
         var result = controller.verifyLogin(req, response, httpRequest);
 
         assertThat(result.getStatusCode().value()).isEqualTo(429);
-        verify(authService, never()).verifyOtp(any());
+        verify(authService, never()).verifyOtp(any(), any());
     }
 }

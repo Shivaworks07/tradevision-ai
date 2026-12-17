@@ -37,7 +37,13 @@ public class OtpRateLimitService {
 
     /** Call before actually sending. If allowed, the attempt is already recorded — no separate "record" call needed. */
     public RateLimitResult checkAndRecord(String identifier, String purpose) {
-        return checkAndRecord(identifier, purpose, 0);
+        return checkAndRecord(identifier, identifier + "|" + purpose, 0);
+    }
+
+    /** A separate allowance for a device that has logged in as this identifier before, so that
+     *  strangers requesting codes cannot use up the owner's. */
+    public RateLimitResult checkAndRecord(String identifier, String purpose, String deviceId) {
+        return checkAndRecord(identifier, identifier + "|" + purpose + "|" + deviceId, 0);
     }
 
     // On a DuplicateKeyException for the first-insert path, re-check against whichever document
@@ -46,11 +52,10 @@ public class OtpRateLimitService {
     // below applies the same conditioned-retry approach for its own read-then-write step.
     // Retry depth is bounded so a pathological repeated-collision case fails safe instead of
     // recursing forever.
-    private RateLimitResult checkAndRecord(String identifier, String purpose, int attempt) {
+    private RateLimitResult checkAndRecord(String identifier, String key, int attempt) {
         if (attempt > 3) {
             return RateLimitResult.reject("Could not process this request right now — try again in a moment.");
         }
-        String key = identifier + "|" + purpose;
         Query byKey = new Query(where("key").is(key));
         OtpRateLimit doc = mongoTemplate.findOne(byKey, OtpRateLimit.class);
 
@@ -68,7 +73,7 @@ public class OtpRateLimitService {
             } catch (DuplicateKeyException e) {
                 // Another concurrent request created the document first — re-check against
                 // what's actually there now (cooldown/window/cap), don't assume we're allowed.
-                return checkAndRecord(identifier, purpose, attempt + 1);
+                return checkAndRecord(identifier, key, attempt + 1);
             }
         }
 
@@ -86,7 +91,7 @@ public class OtpRateLimitService {
             Update reset = new Update().set("windowStart", now).set("sendCount", 1).set("lastSentAt", now);
             OtpRateLimit resetDoc = mongoTemplate.findAndModify(stillStaleWindow, reset, OtpRateLimit.class);
             if (resetDoc == null) {
-                return checkAndRecord(identifier, purpose, attempt + 1);
+                return checkAndRecord(identifier, key, attempt + 1);
             }
             return RateLimitResult.ok();
         }
@@ -106,7 +111,7 @@ public class OtpRateLimitService {
         if (updated == null) {
             // Could be "genuinely at cap" or "lost the race to a concurrent update" — re-check
             // against current state rather than assuming which one it was.
-            return checkAndRecord(identifier, purpose, attempt + 1);
+            return checkAndRecord(identifier, key, attempt + 1);
         }
         return RateLimitResult.ok();
     }

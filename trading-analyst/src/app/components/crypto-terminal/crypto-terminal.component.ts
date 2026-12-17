@@ -115,6 +115,19 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
   candles:    OHLCV[] = [];
   private _tradeCall: TradeCall | null = null;
   private tradeLevelPriceLines: IPriceLine[] = [];
+  private lastAlertSignal = new Map<string, string>();
+
+  /** Alerts when the signal for the same symbol and timeframe has changed since it was last looked at. */
+  private alertOnSignalChange() {
+    const call = this.tradeCall;
+    if (!call) return;
+    const key  = `${this.selectedSymbol}:${this.selectedInterval}`;
+    const prev = this.lastAlertSignal.get(key);
+    this.lastAlertSignal.set(key, call.signal);
+    if (prev && prev !== call.signal && call.direction !== 'WAIT') {
+      this.notif.notifySignalChange(this.selectedSymbol, prev, call.signal, call.confidence, call.entry, 'CRYPTO');
+    }
+  }
   get tradeCall(): TradeCall | null { return this._tradeCall; }
   set tradeCall(v: TradeCall | null) {
     this._tradeCall = v;
@@ -584,6 +597,7 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
           'CRYPTO', smcForTA, undefined, vpForTA, regimeForTA
         );
 
+        this.alertOnSignalChange();
         // Risk Engine
         this.recomputeTradeRisk();
         this.lastUpdated=new Date().toLocaleTimeString('en-IN',{hour12:false,timeZone:'Asia/Kolkata'})+' IST';

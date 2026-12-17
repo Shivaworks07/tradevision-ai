@@ -330,7 +330,7 @@ public class TradeCallService {
         result.put("wins", wins);
         result.put("losses", losses);
         result.put("pending", pending);
-        result.put("winRate", all.isEmpty()?0:Math.round((double)wins/all.size()*1000)/10.0);
+        result.put("winRate", wins+losses==0?0:Math.round((double)wins/(wins+losses)*1000)/10.0);
         result.put("bySegment", bySegment);
         return ApiResponse.ok("OK", result);
     }
@@ -495,7 +495,12 @@ public class TradeCallService {
     }
 
     private String nvl(String s, String def) { return s!=null&&!s.isEmpty()?s:def; }
-    private String csv(String s) { return s!=null?s.replace(",",""):""; }
+    static String csv(String s) {
+        if (s == null) return "";
+        String cell = s.replace(",", "").replace("\r", " ").replace("\n", " ");
+        // A spreadsheet runs a cell that starts with one of these as a formula.
+        return !cell.isEmpty() && "=+-@\t".indexOf(cell.charAt(0)) >= 0 ? "'" + cell : cell;
+    }
 
     private List<Map<String,Object>> groupBy(List<TradeCallRecord> calls, Function<TradeCallRecord,String> keyFn) {
         return calls.stream().collect(Collectors.groupingBy(keyFn)).entrySet().stream().map(e -> {

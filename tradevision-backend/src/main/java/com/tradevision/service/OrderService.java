@@ -89,9 +89,11 @@ public class OrderService {
         Map.entry(OrderStatus.UNKNOWN, EnumSet.of(OrderStatus.ACKNOWLEDGED, OrderStatus.PARTIALLY_FILLED,
             OrderStatus.FILLED, OrderStatus.REJECTED, OrderStatus.RECONCILIATION_REQUIRED, OrderStatus.EXPIRED)),
         Map.entry(OrderStatus.ACKNOWLEDGED, EnumSet.of(OrderStatus.PARTIALLY_FILLED, OrderStatus.FILLED,
-            OrderStatus.CANCEL_PENDING, OrderStatus.UNKNOWN, OrderStatus.EXPIRED)),
+            OrderStatus.CANCEL_PENDING, OrderStatus.UNKNOWN, OrderStatus.EXPIRED,
+            // The exchange can cancel an order this application never asked to cancel.
+            OrderStatus.CANCELLED)),
         Map.entry(OrderStatus.PARTIALLY_FILLED, EnumSet.of(OrderStatus.FILLED, OrderStatus.CANCEL_PENDING,
-            OrderStatus.UNKNOWN, OrderStatus.EXPIRED)),
+            OrderStatus.UNKNOWN, OrderStatus.EXPIRED, OrderStatus.CANCELLED)),
         Map.entry(OrderStatus.CANCEL_PENDING, EnumSet.of(OrderStatus.CANCELLED, OrderStatus.FILLED,
             OrderStatus.PARTIALLY_FILLED, OrderStatus.UNKNOWN)),
         // Terminal states — nothing legally transitions out of these.

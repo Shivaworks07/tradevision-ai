@@ -234,6 +234,10 @@
               <button class="btn-ghost-sm" (click)="haltThis()">Halt this credential</button>
             }
             @if (rp.tradingHalted) {
+              <label class="halt-status">
+                <input type="checkbox" (change)="restartDrawdown = $any($event.target).checked">
+                I withdrew funds: measure drawdown from my current balance
+              </label>
               <button class="btn-primary" (click)="resumeThis()">Resume</button>
             }
           </div>

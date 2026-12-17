@@ -1026,8 +1026,8 @@ public class PositionSafetyService {
         }
         OcoOrderResult oco;
         try {
-            oco = adapter.placeExitOco(apiKey, apiSecret, credential.getMode(), position.getSymbol(),
-                position.getQuantity(), takeProfit, stopTrigger, stopLimit, listClientOrderId);
+            oco = ProtectionOrders.place(adapter, apiKey, apiSecret, credential.getMode(), position,
+                takeProfit, stopTrigger, stopLimit, listClientOrderId);
         } catch (Exception e) {
             log.error("Re-protect attempt after a failed flatten threw for position {} ({}): {}",
                 position.getId(), position.getSymbol(), e.getMessage());

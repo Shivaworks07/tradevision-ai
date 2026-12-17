@@ -88,6 +88,8 @@ public class Position {
     // any fee taken in the bought coin and shrinks on partial exits, so it can't be compared
     // with the order's executedQty to detect a later fill.
     private BigDecimal entryExecutedQuantity;
+    // Set when the exit stop was opened as a trailing stop; the distance below the highest price, in bips.
+    private Integer trailingDeltaBips;
     private BigDecimal avgEntryPrice;
 
     /**

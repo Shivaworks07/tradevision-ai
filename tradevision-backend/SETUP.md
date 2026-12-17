@@ -91,6 +91,8 @@ JWT_SECRET=<openssl rand -base64 48>
 APP_ENCRYPTION_KEY=<openssl rand -base64 32>
 ADMIN_BOOTSTRAP_SECRET=<random string>
 # Admin sign-in at /admin-login (optional). Use an email you own and a long password (12+ characters).
+# Sign-in is two-step: the password, then a code emailed to ADMIN_EMAIL, so email delivery
+# (MAIL_ENABLED, BREVO_*) must work. This account cannot use the plain email-code sign-in.
 ADMIN_EMAIL=<your admin email>
 ADMIN_PASSWORD=<long password>
 BREVO_API_KEY=<your Brevo key>

@@ -47,6 +47,9 @@ class AdminConsoleIntegrationTest {
     @Autowired private AdminAccountService adminAccount;
     @Autowired private TradeCallService calls;
     @Autowired private PositionRepository positions;
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    private com.tradevision.util.OtpUtil otpUtil;
+    @Autowired private com.tradevision.service.AuthService authService;
 
     @BeforeEach
     void clean() {
@@ -96,7 +99,17 @@ class AdminConsoleIntegrationTest {
 
     @Test
     void envAdminSignsInThenBlockingEndsAUsersSession() {
-        assertThat(adminAccount.login("boss@example.com", "correct-horse-battery").isSuccess()).isTrue();
+        org.mockito.Mockito.doReturn("246810").when(otpUtil).generateCode();
+        // Password alone: only a code is sent, no session.
+        var first = adminAccount.login("boss@example.com", "correct-horse-battery", null, "browser-1");
+        assertThat(first.isSuccess()).isTrue();
+        assertThat(first.getData()).isEqualTo(java.util.Map.of("codeRequired", true));
+        assertThat(console.users("boss@", "ADMIN", 0).items()).isEmpty();
+        // The code works only in the browser it was sent to.
+        assertThat(adminAccount.login("boss@example.com", "correct-horse-battery", "246810", "browser-2").isSuccess()).isFalse();
+        assertThat(adminAccount.login("boss@example.com", "correct-horse-battery", "246810", "browser-1").isSuccess()).isTrue();
+        // Single use.
+        assertThat(adminAccount.login("boss@example.com", "correct-horse-battery", "246810", "browser-1").isSuccess()).isFalse();
         var admin = console.users("boss@", "ADMIN", 0).items().get(0);
         assertThat(admin.loggedIn()).isTrue();
 

@@ -76,10 +76,13 @@ public class AuthController {
         ResponseCookie access = ResponseCookie.from(ACCESS_COOKIE, accessToken)
             .httpOnly(true).secure(cookieSecure).sameSite("Strict").path("/")
             .maxAge(jwt.getAccessExpirationMs() / 1000).build();
+        response.addHeader(HttpHeaders.SET_COOKIE, access.toString());
+        // No refresh token: a second tab's concurrent refresh, answered with an access token
+        // only. Its browser already holds the newer refresh cookie, which must not be replaced.
+        if (refreshToken == null) return;
         ResponseCookie refresh = ResponseCookie.from(REFRESH_COOKIE, refreshToken)
             .httpOnly(true).secure(cookieSecure).sameSite("Strict").path("/")
             .maxAge(jwt.getRefreshExpirationMs() / 1000).build();
-        response.addHeader(HttpHeaders.SET_COOKIE, access.toString());
         response.addHeader(HttpHeaders.SET_COOKIE, refresh.toString());
     }
 
@@ -137,6 +140,7 @@ public class AuthController {
     }
 
     private ApiResponse<?> sendCode(String identifier, String purpose, HttpServletRequest req, HttpServletResponse response) {
+        if (adminAccountService.isPasswordAdmin(identifier)) return ApiResponse.error(ADMIN_USES_PASSWORD);
         // Kept if the browser already has one, so resends replace its own earlier code.
         String challenge = cookie(req, CHALLENGE_COOKIE);
         if (challenge == null) challenge = java.util.UUID.randomUUID().toString();
@@ -145,6 +149,9 @@ public class AuthController {
     }
 
     private ResponseEntity<?> verifyCode(OtpVerifyRequest req, HttpServletResponse response, HttpServletRequest httpReq) {
+        if (adminAccountService.isPasswordAdmin(req.getEmail() != null ? req.getEmail() : req.getMobile())) {
+            return ResponseEntity.ok(ApiResponse.error(ADMIN_USES_PASSWORD));
+        }
         ApiResponse<?> result = authService.verifyOtp(req, cookie(httpReq, CHALLENGE_COOKIE));
         if (result.getData() instanceof TokenResponse) {
             String identifier = req.getEmail() != null ? req.getEmail() : req.getMobile();
@@ -193,17 +200,33 @@ public class AuthController {
         return verifyCode(req, response, httpReq);
     }
 
-    /** Password sign-in for the admin configured in the environment; everyone else uses a one-time code. */
+    /**
+     * Sign-in for the admin configured in the environment, in two steps: email and password send
+     * a code to the admin email; email, password and that code start the session. Everyone else
+     * uses a one-time code alone.
+     */
     @PostMapping("/admin/login")
     public ResponseEntity<?> adminLogin(@RequestBody Map<String,String> req, HttpServletRequest httpReq,
                                         HttpServletResponse response) {
-        if (!distributedRateLimitService.allow("admin_login_by_ip", clientIp(httpReq), 5, 900)) {
+        if (!distributedRateLimitService.allow("admin_login_by_ip", clientIp(httpReq), 10, 900)) {
             return ResponseEntity.status(429).body(ApiResponse.error("Too many attempts. Try again in 15 minutes."));
         }
-        ApiResponse<?> result = adminAccountService.login(req.get("email"), req.get("password"));
+        // No account-wide cap: with the emailed code as a second factor a guessed password alone
+        // grants nothing, and such a cap would let anyone lock the real admin out.
+        String code = req.get("code");
+        String challenge = cookie(httpReq, CHALLENGE_COOKIE);
+        if (code == null || code.isBlank()) {
+            // The code is bound to this browser, as for every other sign-in code.
+            if (challenge == null) challenge = java.util.UUID.randomUUID().toString();
+            setCookie(response, CHALLENGE_COOKIE, challenge, java.time.Duration.ofMinutes(30));
+        }
+        ApiResponse<?> result = adminAccountService.login(req.get("email"), req.get("password"), code, challenge);
         setCookiesIfTokenResponse(response, result);
         return ResponseEntity.ok(result);
     }
+
+    /** The password admin signs in only at /admin-login, so the mailbox alone is not enough. */
+    private static final String ADMIN_USES_PASSWORD = "This account signs in at /admin-login.";
 
     // ── Token management ──────────────────────────────────────
     /**

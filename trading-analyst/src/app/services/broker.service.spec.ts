@@ -56,10 +56,10 @@ describe('BrokerService', () => {
   });
 
   it('confirmLiveConnect: posts the exact confirmation token to the confirm endpoint', () => {
-    service.confirmLiveConnect('tok-123').subscribe();
+    service.confirmLiveConnect('tok-123', '123456').subscribe();
     const req = http.expectOne(`${environment.apiUrl}/broker/connect/live/confirm`);
     expect(req.request.method).toBe('POST');
-    expect(req.request.body).toEqual({ confirmToken: 'tok-123' });
+    expect(req.request.body).toEqual({ confirmToken: 'tok-123', stepUpOtp: '123456' });
     req.flush({ success: true });
   });
 
@@ -97,9 +97,9 @@ describe('BrokerService', () => {
 
   // ── LIVE auto-trade authorization (separate ceremony from connecting the credential) ──
   it('authorizeLiveAutoTrade: requires the exact confirmation phrase, never a bare boolean flag', () => {
-    service.authorizeLiveAutoTrade('cred1').subscribe();
+    service.authorizeLiveAutoTrade('cred1', '123456').subscribe();
     const req = http.expectOne(`${environment.apiUrl}/broker/risk-profile/cred1/authorize-live-autotrade`);
-    expect(req.request.body).toEqual({ confirm: 'I UNDERSTAND THIS ENABLES AUTONOMOUS LIVE TRADING' });
+    expect(req.request.body).toEqual({ confirm: 'I UNDERSTAND THIS ENABLES AUTONOMOUS LIVE TRADING', stepUpOtp: '123456' });
     req.flush({ success: true });
   });
 

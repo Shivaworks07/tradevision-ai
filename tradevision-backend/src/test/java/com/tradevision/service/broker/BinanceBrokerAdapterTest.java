@@ -1186,4 +1186,32 @@ class BinanceBrokerAdapterTest {
         assertThat(ocoPosts).hasSize(2);
         assertThat(ocoPosts.get(1)).contains("belowType=STOP_LOSS_LIMIT", "belowStopPrice=95");
     }
+
+    @Test
+    @DisplayName("call: a long 429 wait fails straight away instead of parking the calling thread (which may be the one watching stops)")
+    void call_429WithLongRetryAfter_failsFast() throws Exception {
+        var exchangeHealth = new ExchangeHealthService(org.mockito.Mockito.mock(org.springframework.data.mongodb.core.MongoTemplate.class));
+        var adapter = new BinanceBrokerAdapter(exchangeHealth);
+        var mockHttp = org.mockito.Mockito.mock(org.springframework.web.client.RestTemplate.class);
+        injectMockRestTemplate(adapter, mockHttp);
+        org.springframework.http.HttpHeaders retryHeaders = new org.springframework.http.HttpHeaders();
+        retryHeaders.add("Retry-After", "5");
+        org.mockito.Mockito.when(mockHttp.exchange(
+                org.mockito.Mockito.anyString(), org.mockito.Mockito.any(org.springframework.http.HttpMethod.class),
+                org.mockito.Mockito.any(), org.mockito.Mockito.eq(String.class)))
+            .thenAnswer(inv -> {
+                if (((String) inv.getArgument(0)).contains("/api/v3/time")) {
+                    return org.springframework.http.ResponseEntity.ok("{\"serverTime\":1}");
+                }
+                throw org.springframework.web.client.HttpClientErrorException.create(
+                    org.springframework.http.HttpStatus.TOO_MANY_REQUESTS, "429", retryHeaders, new byte[0], null);
+            });
+
+        long started = System.nanoTime();
+        assertThatThrownByRunning(() -> adapter.getBalance("key", "secret", com.tradevision.model.BrokerMode.TESTNET));
+        long blockedMs = (System.nanoTime() - started) / 1_000_000;
+
+        System.out.println("BENCH 429 Retry-After=5s: caller blocked " + blockedMs + " ms");
+        assertThat(blockedMs).isLessThan(2000);
+    }
 }

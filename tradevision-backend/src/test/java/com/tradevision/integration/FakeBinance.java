@@ -28,6 +28,9 @@ class FakeBinance implements AutoCloseable {
 
     volatile Fault nextOrderFault = Fault.NONE;
     volatile Fault nextOcoFault = Fault.NONE;
+    /** Added to every reply, to stand in for the round trip to the real exchange. */
+    volatile long latencyMillis = 0;
+    final AtomicLong requests = new AtomicLong();
 
     /** Every order or OCO placement request received, whatever happened to it. */
     final List<String> orderPosts = new CopyOnWriteArrayList<>();
@@ -76,6 +79,8 @@ class FakeBinance implements AutoCloseable {
         String method = exchange.getRequestMethod();
         Map<String, String> q = query(exchange.getRequestURI().getRawQuery());
         try {
+            requests.incrementAndGet();
+            if (latencyMillis > 0) Thread.sleep(latencyMillis);
             switch (method + " " + path) {
                 case "GET /api/v3/time" -> reply(exchange, 200, "{\"serverTime\":" + System.currentTimeMillis() + "}");
                 case "GET /api/v3/exchangeInfo" -> reply(exchange, 200, "{\"symbols\":[{\"symbol\":\"BTCUSDT\",\"baseAsset\":\"BTC\","

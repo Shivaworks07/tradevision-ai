@@ -55,6 +55,23 @@ public class PositionController {
         }
     }
 
+    @PostMapping("/credential/{credentialId}/close-all")
+    public ResponseEntity<?> closeAll(@AuthenticationPrincipal String userId, @PathVariable String credentialId) {
+        try {
+            var result = dashboardService.closeAll(userId, credentialId);
+            String message = result.notClosed().isEmpty()
+                ? "Closed " + result.closed() + " of " + result.total() + " position(s)."
+                : "Closed " + result.closed() + " of " + result.total() + ". Still open: " + String.join(", ", result.notClosed())
+                    + ". Check them on your exchange.";
+            if (!result.halted()) message += " Auto-trading could NOT be halted.";
+            return ResponseEntity.ok(ApiResponse.ok(message, result));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponse.error(e.getMessage()));
+        } catch (IllegalStateException e) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(ApiResponse.error(e.getMessage()));
+        }
+    }
+
     @PostMapping("/credential/{credentialId}/reconcile-now")
     public ResponseEntity<?> reconcileNow(@AuthenticationPrincipal String userId, @PathVariable String credentialId) {
         try {

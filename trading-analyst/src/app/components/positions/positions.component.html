@@ -37,6 +37,9 @@
             <option value="CLOSED">Closed</option>
             <option value="ALL">All</option>
           </select>
+          <button class="btn-ghost-sm danger" [disabled]="actionInFlight['__closeAll']" (click)="closeAll()">
+            {{ actionInFlight['__closeAll'] ? 'Closing…' : 'Close all positions' }}
+          </button>
           <button class="btn-ghost-sm" [disabled]="actionInFlight['__reconcile']" (click)="reconcileNow()">
             {{ actionInFlight['__reconcile'] ? 'Reconciling…' : 'Reconcile now' }}
           </button>

@@ -4,7 +4,6 @@ import { RouterModule } from '@angular/router';
 import { AuthService } from '../../services/auth.service';
 import { LiveDataService } from '../../services/live-data.service';
 import { TaEngineService, TradeCall } from '../../services/ta-engine.service';
-import { NotificationService } from '../../services/notification.service';
 import { forkJoin, Subscription, interval } from 'rxjs';
 import { switchMap, startWith } from 'rxjs/operators';
 
@@ -30,7 +29,6 @@ export class WatchlistComponent implements OnInit, OnDestroy {
   auth     = inject(AuthService);
   liveData = inject(LiveDataService);
   ta       = inject(TaEngineService);
-  notif    = inject(NotificationService);
 
   items:   WatchItem[] = [];
   loading  = true;
@@ -80,9 +78,6 @@ export class WatchlistComponent implements OnInit, OnDestroy {
           item.changed   = !!(prevSignal && prevSignal !== item.call.signal);
           if (item.changed) {
             item.prevSignal = prevSignal;
-            if (item.call.direction !== 'WAIT') {
-              this.notif.notifySignalChange(item.symbol, prevSignal!, item.call.signal, item.call.confidence, lastClose, item.type);
-            }
           }
           item.loading   = false;
         });

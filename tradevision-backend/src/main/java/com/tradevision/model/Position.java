@@ -90,6 +90,10 @@ public class Position {
     private BigDecimal entryExecutedQuantity;
     // Set when the exit stop was opened as a trailing stop; the distance below the highest price, in bips.
     private Integer trailingDeltaBips;
+    // Highest price seen by the monitor while a trailing stop was resting (sampled, so never above the real high).
+    private BigDecimal peakPrice;
+    // Set when a re-placed stop is a fixed one holding the level the trail had reached; null otherwise.
+    private BigDecimal lockedStopPrice;
     private BigDecimal avgEntryPrice;
 
     /**

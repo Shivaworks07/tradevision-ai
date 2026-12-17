@@ -65,6 +65,10 @@ export class PositionService {
     return this.http.post(`${this.API}/${positionId}/emergency-flatten`, {});
   }
 
+  closeAll(credentialId: string): Observable<any> {
+    return this.http.post(`${this.API}/credential/${credentialId}/close-all`, {});
+  }
+
   reconcileNow(credentialId: string): Observable<any> {
     return this.http.post(`${this.API}/credential/${credentialId}/reconcile-now`, {});
   }

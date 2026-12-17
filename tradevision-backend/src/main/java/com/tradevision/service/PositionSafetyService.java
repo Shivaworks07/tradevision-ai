@@ -1026,7 +1026,7 @@ public class PositionSafetyService {
         }
         OcoOrderResult oco;
         try {
-            oco = ProtectionOrders.place(adapter, apiKey, apiSecret, credential.getMode(), position,
+            oco = ProtectionOrders.place(mongoTemplate, adapter, apiKey, apiSecret, credential.getMode(), position,
                 takeProfit, stopTrigger, stopLimit, listClientOrderId);
         } catch (Exception e) {
             log.error("Re-protect attempt after a failed flatten threw for position {} ({}): {}",

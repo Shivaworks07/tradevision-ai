@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, OnInit, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
 
 import { RouterModule, Router, NavigationEnd } from '@angular/router';
 import { filter } from 'rxjs/operators';
@@ -7,6 +7,7 @@ import { CurrencyService } from '../../services/currency.service';
 import { IconComponent } from '../../shared/icon.component';
 import { FeedbackComponent } from '../feedback/feedback.component';
 import { NotificationService, NotificationPrefs } from '../../services/notification.service';
+import { SignalAlertService } from '../../services/signal-alert.service';
 
 @Component({
     selector: 'app-shell',
@@ -15,11 +16,12 @@ import { NotificationService, NotificationPrefs } from '../../services/notificat
     changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./app-shell.component.scss']
 })
-export class AppShellComponent implements OnInit {
+export class AppShellComponent implements OnInit, OnDestroy {
   auth     = inject(AuthService);
   currency = inject(CurrencyService);
   router   = inject(Router);
   notif    = inject(NotificationService);
+  private signalAlerts = inject(SignalAlertService);
   get notifPrefs() { return this.notif.prefs(); }
 
   togglePrefArr(key: 'directions'|'markets'|'signalTypes', value: string) {
@@ -69,12 +71,15 @@ export class AppShellComponent implements OnInit {
 
   ngOnInit() {
     if (!this.auth.isLoggedIn) { this.router.navigate(['/']); return; }
-    this.auth.refreshProfile().subscribe();
+    // Once the profile is in, so the first check already knows the watchlist.
+    this.auth.refreshProfile().subscribe(() => this.signalAlerts.start(() => this.router.url.startsWith('/app/crypto')));
     this.router.events
       .pipe(filter(e => e instanceof NavigationEnd))
       .subscribe((e: any) => { this.currentRoute = e.urlAfterRedirects; this.menuOpen = false; });
     this.currentRoute = this.router.url;
   }
+
+  ngOnDestroy() { this.signalAlerts.stop(); }
 
   navigate(route: string) { this.router.navigate([route]); }
   isActive(r: string) { return this.currentRoute.startsWith(r); }

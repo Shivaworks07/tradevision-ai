@@ -66,7 +66,8 @@ WORKDIR /app
 # Review finding ("Docker production issue" — "No Docker HEALTHCHECK"): wget via busybox is
 # usually present on Alpine already, but not guaranteed across every base image variant —
 # installed explicitly rather than assumed.
-RUN apk add --no-cache wget
+# The pinned base image lags behind Alpine's security fixes, so take them here.
+RUN apk upgrade --no-cache && apk add --no-cache wget
 
 # Non-root user for security
 RUN addgroup -S tradevision && adduser -S tradevision -G tradevision

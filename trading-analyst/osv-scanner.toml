@@ -1,0 +1,4 @@
+[[IgnoredVulns]]
+id = "GHSA-c6wh-w8c3-cv3g"
+ignoreUntil = 2027-03-31
+reason = "glob 7 comes only from the karma test runner and is not shipped. The issue needs braces in the root path with an absolute ignore pattern. Fixed only in glob 14, which karma cannot use."

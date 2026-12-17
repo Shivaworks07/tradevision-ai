@@ -47,6 +47,44 @@ public class PositionDashboardService {
     private final PositionSafetyService positionSafetyService;
     private final PositionMonitorService positionMonitorService;
     private final com.tradevision.repository.TradingIncidentRepository incidentRepo;
+    private final RiskProfileService riskProfileService;
+
+    public record CloseAllResult(int total, int closed, java.util.List<String> notClosed, boolean halted) {}
+
+    /**
+     * Stops new trades on this credential, then sells every open position. One failure does not
+     * stop the rest. A position counts as closed only if it is no longer open afterwards.
+     */
+    public CloseAllResult closeAll(String userId, String credentialId) {
+        BrokerCredential credential = credentialService.ownedCredentialForExit(userId, credentialId);
+        boolean halted = false;
+        try {
+            riskProfileService.halt(userId, credentialId, "Halted by \"Close all positions\".");
+            halted = true;
+        } catch (Exception e) {
+            // Selling matters more than the halt, so carry on and report it.
+            log.warn("Close all: could not halt credential {}: {}", credentialId, e.getMessage());
+        }
+        java.util.List<Position> open = positionRepo.findByUserIdAndCredentialIdAndStatus(userId, credentialId, "OPEN");
+        credentialService.audit(userId, credentialId, credential.getBroker(), "CLOSE_ALL_REQUESTED",
+            "User asked to close all " + open.size() + " open position(s).");
+        BrokerAdapter adapter = credentialService.adapterForCredential(credential);
+        String apiKey = credentialService.decrypt(credential, true);
+        String apiSecret = credentialService.decrypt(credential, false);
+        java.util.List<String> notClosed = new java.util.ArrayList<>();
+        for (Position position : open) {
+            try {
+                positionSafetyService.exitPosition(credential, adapter, apiKey, apiSecret, position, "Close all requested by user.");
+                boolean stillOpen = positionRepo.findById(position.getId())
+                    .map(p -> "OPEN".equals(p.getStatus()) || "FLATTENING".equals(p.getStatus())).orElse(false);
+                if (stillOpen) notClosed.add(position.getSymbol());
+            } catch (Exception e) {
+                log.error("Close all: position {} ({}) failed: {}", position.getId(), position.getSymbol(), e.getMessage(), e);
+                notClosed.add(position.getSymbol());
+            }
+        }
+        return new CloseAllResult(open.size(), open.size() - notClosed.size(), notClosed, halted);
+    }
 
     /**
      * Returns one page of positions for a credential, most recently opened first. Pagination

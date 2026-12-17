@@ -371,12 +371,17 @@ jobs:
 
   image:
     name: Docker image (only after every test job passes)
-    needs: [backend-build-and-test, backend-integration-tests, frontend-build-and-test, e2e, secret-scan, recovery-drills]
+    needs: [backend-build-and-test, backend-integration-tests, frontend-build-and-test, e2e, secret-scan, recovery-drills, code-scan]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build
         run: docker build -f tradevision-backend/Dockerfile -t tradevision-backend:${{ github.sha }} .
+      - name: Trivy (high and critical issues that have a fix)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 tradevision-backend:${{ github.sha }}
 
   secret-scan:
     name: Secret scan (full Git history)
@@ -392,6 +397,22 @@ jobs:
           echo "a65b5253807a68ac0cafa4414031fd740aeb55f54fb7e55f386acb52e6a840eb  gitleaks_8.28.0_linux_x64.tar.gz" | sha256sum -c
           tar xzf gitleaks_8.28.0_linux_x64.tar.gz gitleaks
           ./gitleaks git "$GITHUB_WORKSPACE" --redact=100 --no-banner --verbose
+
+  code-scan:
+    name: Code and dependency scan (Semgrep, OSV-Scanner)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Semgrep (static analysis, high severity fails the build)
+        run: |
+          pipx install semgrep==1.189.0
+          semgrep scan --metrics=off --error --severity ERROR --config p/java --config p/typescript \
+            --exclude node_modules --exclude target --exclude dist
+      - name: OSV-Scanner (known advisories in shipped dependencies)
+        run: |
+          # go install verifies the module against the public Go checksum database.
+          GOTOOLCHAIN=auto go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.7.1
+          "$(go env GOPATH)/bin/osv-scanner" scan source -r .
 
   recovery-drills:
     name: Recovery drills — backup/restore, hard kill, database outage

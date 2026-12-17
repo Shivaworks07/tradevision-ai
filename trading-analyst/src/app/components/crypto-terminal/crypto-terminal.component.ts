@@ -21,6 +21,7 @@ import { NotificationService } from '../../services/notification.service';
 import { AnalysisModalComponent } from '../analysis-modal/analysis-modal.component';
 import { CallHistoryComponent } from '../call-history/call-history.component';
 import { FearGreedComponent } from '../fear-greed/fear-greed.component';
+import { SignalAlertService } from '../../services/signal-alert.service';
 
 interface CoinResult { id:string; symbol:string; name:string; thumb?:string; market_cap_rank?:number; }
 
@@ -38,6 +39,7 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
 
   private liveData = inject(LiveDataService);
   private ta       = inject(TaEngineService);
+  private signalAlerts = inject(SignalAlertService);
   currency         = inject(CurrencyService);
   private notif    = inject(NotificationService);
   private cdr      = inject(ChangeDetectorRef);
@@ -119,6 +121,7 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
 
   /** Alerts when the signal for the same symbol and timeframe has changed since it was last looked at. */
   private alertOnSignalChange() {
+    this.signalAlerts.follow({ symbol: this.selectedSymbol, binance: this.selectedBinance, interval: this.selectedInterval });
     const call = this.tradeCall;
     if (!call) return;
     const key  = `${this.selectedSymbol}:${this.selectedInterval}`;

@@ -27,6 +27,16 @@ public class SecurityConfig {
     private final JwtUtil jwt;
     private final UserRepository userRepo;
 
+    @org.springframework.beans.factory.annotation.Value("${app.metrics.token:}")
+    private String metricsToken;
+
+    /** Constant-time check; a blank configured token allows nobody. */
+    static boolean metricsTokenMatches(String configured, String authorizationHeader) {
+        if (configured == null || configured.isBlank() || authorizationHeader == null) return false;
+        return java.security.MessageDigest.isEqual(("Bearer " + configured).getBytes(java.nio.charset.StandardCharsets.UTF_8),
+            authorizationHeader.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    }
+
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         return http
@@ -101,6 +111,9 @@ public class SecurityConfig {
                     "/binance-spot/**", "/binance-futures/**",
                     "/yf-api/**", "/forex-api/**", "/fng-api/**", "/nse-api/**", "/coingecko-api/**"
                 ).permitAll()
+                .requestMatchers("/actuator/prometheus").access((authentication, context) ->
+                    new org.springframework.security.authorization.AuthorizationDecision(
+                        metricsTokenMatches(metricsToken, context.getRequest().getHeader("Authorization"))))
                 // OPTIONS preflight always allowed
                 .requestMatchers(org.springframework.http.HttpMethod.OPTIONS, "/**").permitAll()
                 // Everything else requires auth

@@ -8,6 +8,8 @@ import java.util.List;
 public interface TradingIncidentRepository extends MongoRepository<TradingIncident, String> {
     List<TradingIncident> findByUserIdAndResolvedAtIsNullOrderByCreatedAtDesc(String userId);
     List<TradingIncident> findByCredentialIdAndResolvedAtIsNullOrderByCreatedAtDesc(String credentialId);
+    long countBySeverityAndResolvedAtIsNull(String severity);
+    long countByNotificationStatusAndResolvedAtIsNull(String notificationStatus);
     long countByUserIdAndSeverityAndResolvedAtIsNull(String userId, String severity);
     /**
      * Bounded query backing the incident taxonomy dashboard, returning incidents created

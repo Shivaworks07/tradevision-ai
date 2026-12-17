@@ -252,17 +252,22 @@ jobs:
         run: npx ng build --configuration production
 
   monitoring-stack:
-    name: Monitoring — config check & start-up
+    name: Monitoring — end to end
     runs-on: ubuntu-latest
     env:
       METRICS_TOKEN: ci-token
-      ALERT_WEBHOOK_URL: https://hooks.slack.invalid/services/ci
+      ALERT_WEBHOOK_URL: http://host.docker.internal:9099/alert
       GRAFANA_PASSWORD: ci-password
     defaults:
       run:
         working-directory: monitoring
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+          cache: 'maven'
       - name: Check Prometheus config and alert rules
         run: docker compose run --rm --no-deps --entrypoint promtool prometheus check config /etc/prometheus/prometheus.yml
       - name: Check Alertmanager config
@@ -279,5 +284,44 @@ jobs:
             sleep 3
           done
           docker compose logs
+          exit 1
+      - name: Start the backend and a stand-in chat webhook
+        working-directory: .
+        run: |
+          docker run -d --name ci-mongo -p 27017:27017 mongo:7 --replSet rs0
+          for i in $(seq 1 30); do docker exec ci-mongo mongosh --quiet --eval 'rs.initiate()' && break; sleep 2; done
+          mvn -B -q -f tradevision-backend/pom.xml -DskipTests package
+          SPRING_PROFILES_ACTIVE=local SPRING_MONGODB_URI='mongodb://localhost:27017/trade_vision?directConnection=true' \
+            nohup java -jar tradevision-backend/target/*.jar > backend.log 2>&1 &
+          echo $! > backend.pid
+          cat > hook.py <<'PY'
+          from http.server import BaseHTTPRequestHandler, HTTPServer
+          class H(BaseHTTPRequestHandler):
+              def do_POST(self):
+                  body = self.rfile.read(int(self.headers['Content-Length']))
+                  open('alerts.log', 'ab').write(body + b'\n')
+                  self.send_response(200); self.end_headers()
+          HTTPServer(('0.0.0.0', 9099), H).serve_forever()
+          PY
+          nohup python3 hook.py > /dev/null 2>&1 &
+      - name: Prometheus scrapes the backend
+        working-directory: .
+        run: |
+          for i in $(seq 1 60); do
+            curl -sfG localhost:9090/api/v1/query --data-urlencode 'query=tradevision_worker_healthy and on() up{job="tradevision"} == 1' \
+              | grep -q tradevision_worker_healthy && exit 0
+            sleep 3
+          done
+          tail -50 backend.log
+          exit 1
+      - name: Stopping the backend sends an alert to the webhook
+        working-directory: .
+        run: |
+          kill "$(cat backend.pid)"
+          for i in $(seq 1 72); do
+            grep -q TradeVisionDown alerts.log 2>/dev/null && exit 0
+            sleep 5
+          done
+          (cd monitoring && docker compose logs)
           exit 1
 

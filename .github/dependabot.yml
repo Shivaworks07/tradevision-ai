@@ -40,6 +40,13 @@ updates:
       angular:
         patterns:
           - "@angular/*"
+    ignore:
+      # Types must match the Node version the app is built with (22).
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # karma-jasmine runs tests with its own jasmine-core 4, so a newer copy here is never used.
+      - dependency-name: "jasmine-core"
+        update-types: ["version-update:semver-major"]
 
   # This workflow/config directory itself, and the Dockerfile's own base images (maven:..., node:...).
   - package-ecosystem: "github-actions"
@@ -50,6 +57,14 @@ updates:
     directory: "/tradevision-backend"
     schedule:
       interval: "weekly"
+    # Java stays on 21 and Node on 22, the versions CI tests. Patch and digest updates still arrive.
+    ignore:
+      - dependency-name: "eclipse-temurin"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "maven"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
 
   # Keeps the image digest pins fresh.
   - package-ecosystem: "docker-compose"

@@ -62,7 +62,7 @@
   <parent>
     <groupId>org.springframework.boot</groupId>
     <artifactId>spring-boot-starter-parent</artifactId>
-    <version>4.1.3</version>
+    <version>4.2.0</version>
   </parent>
   <groupId>com.tradevision</groupId>
   <artifactId>tradevision-backend</artifactId>
@@ -80,7 +80,9 @@
          and spring-data 2026.0.3, so the old Jackson/Tomcat pins (older than what 4.1.3 manages)
          are removed. Only the two libraries below are pinned past the BOM, both to the latest
          patch release on Central. Whether each CVE is fixed is verified by the OWASP CI job
-         itself, not assumed. -->
+         itself, not assumed.
+         Boot 4.2.0 still manages older Tomcat, MongoDB driver and Jackson than the pins below, so
+         all of them stay. -->
     <tomcat.version>11.0.30</tomcat.version>
     <mongodb.version>5.17.0</mongodb.version>
     <!-- Jackson: CVE-2026-142546 (databind) / CVE-2026-142547 (core), CVSS 8.7, still reported

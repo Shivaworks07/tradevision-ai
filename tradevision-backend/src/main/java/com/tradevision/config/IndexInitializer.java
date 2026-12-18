@@ -144,6 +144,38 @@ public class IndexInitializer {
         // freely across replicas.
         allCriticalIndexesOk &= ensureUniqueIndex(com.tradevision.model.ScannedCandle.class, "claimKey", false);
         startupState.markCriticalIndexesResult(allCriticalIndexesOk);
+        // The stock bot keeps one account per user, and its scheduler and order recovery query
+        // trades by user, status and order id. Its unique index gates only the stock bot's live
+        // buys (StartupState#isStockBotIndexesOk), not crypto trading: a duplicate stock bot
+        // account must not stop the Binance engine.
+        startupState.markStockBotIndexesResult(ensureUniqueIndex(com.tradevision.model.StockBotAccount.class, "userId", false));
+        ensureIndex(com.tradevision.model.StockBotAccount.class, "botEnabled");
+        ensureCompoundIndex(com.tradevision.model.StockBotTrade.class,
+            new org.bson.Document("userId", 1).append("status", 1).append("closedAt", 1));
+        ensureCompoundIndex(com.tradevision.model.StockBotTrade.class, new org.bson.Document("userId", 1).append("openedAt", -1));
+        ensureIndex(com.tradevision.model.StockBotTrade.class, "status");
+        ensureIndex(com.tradevision.model.StockBotTrade.class, "buyOrderId");
+        ensureIndex(com.tradevision.model.StockBotTrade.class, "sellOrderId");
+        // Fields the models declare with @Indexed / @CompoundIndex. Spring Data's automatic index
+        // creation is off, so these annotations alone never created anything.
+        ensureIndex(com.tradevision.model.BrokerCredential.class, "userId");
+        ensureCompoundIndex(com.tradevision.model.TradeCallRecord.class, new org.bson.Document("userId", 1).append("calledAt", -1));
+        ensureCompoundIndex(com.tradevision.model.TradeCallRecord.class,
+            new org.bson.Document("userId", 1).append("symbol", 1).append("calledAt", -1));
+        ensureCompoundIndex(com.tradevision.model.TradeCallRecord.class, new org.bson.Document("userId", 1).append("outcome.result", 1));
+        ensureCompoundIndex(com.tradevision.model.TradeCallRecord.class, new org.bson.Document("userId", 1).append("features.regime", 1));
+        ensureIndex(com.tradevision.model.TradeCallRecord.class, "autoTradeEvalStatus");
+        ensureIndex(com.tradevision.model.StrategyPlan.class, "userId");
+        ensureIndex(com.tradevision.model.StrategyPlan.class, "credentialId");
+        ensureCompoundIndex(com.tradevision.model.TradingIncident.class, new org.bson.Document("userId", 1).append("createdAt", -1));
+        ensureCompoundIndex(com.tradevision.model.TradingIncident.class, new org.bson.Document("credentialId", 1).append("createdAt", -1));
+        ensureIndex(com.tradevision.model.TradingIncident.class, "createdAt");
+        ensureIndex(com.tradevision.model.FlattenAttempt.class, "positionId");
+        ensureIndex(com.tradevision.model.FlattenAttempt.class, "clientOrderId");
+        ensureIndex(com.tradevision.model.LiveCanaryRecord.class, "userId");
+        ensureIndex(com.tradevision.model.LiveCanaryRecord.class, "credentialId");
+        ensureIndex(com.tradevision.model.MLExperiment.class, "userId");
+        ensureIndex(com.tradevision.model.AdminAction.class, "at");
         // ExecutedOrder is no longer actively written to by this codebase — AutoTradeService's
         // entry path and OrderExecutionService's manual test-order path both create real Order
         // (OMS) records instead — so no indexes are created for its omsOrderId or
@@ -234,6 +266,8 @@ public class IndexInitializer {
         // FeedbackController.submit rate-limit collection; FeedbackController.FEEDBACK_SUBMIT_IP_WINDOW_SECONDS
         // is 60s, so 2x that here.
         ensureRawCollectionTtlIndex("feedback_submit_by_ip", "windowStart", Duration.ofSeconds(120));
+        // StockBotSafety's per-user Angel One sign-in limit: a 15-minute window, so 2x that here.
+        ensureRawCollectionTtlIndex("stock_bot_signin_by_user", "windowStart", Duration.ofSeconds(1800));
         // Attempts a harmless test transaction (started, then immediately aborted, no write) once
         // at startup, recording whether this MongoDB deployment supports multi-document
         // transactions. RiskProfileService.claimExecutionAtomicWithPlan falls back gracefully
@@ -324,6 +358,7 @@ public class IndexInitializer {
         } catch (Exception e) {
             log.error("FAILED to confirm index on {}.{} — queries against this field will be slow (full collection scan) "
                 + "until this is fixed. Error: {}", entityClass.getSimpleName(), field, e.getMessage());
+            failedPerformanceIndexes.add(entityClass.getSimpleName() + "." + field);
         }
     }
 

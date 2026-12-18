@@ -90,9 +90,14 @@
     }
   </div>
 
+  <p class="call-guide">
+    <strong>⚡ Intraday</strong> finds a 15-minute entry that agrees with the 1-hour trend.
+    <strong>📊 Swing</strong> finds a daily entry that agrees with the weekly trend.
+  </p>
+
   @if (loading) {
-    <div class="loading-state">
-      <div class="spinner"></div><p>Fetching live NSE data…</p>
+    <div class="stock-grid" aria-busy="true" aria-label="Loading stocks">
+      @for (i of skeletons; track i) { <tv-skeleton-card></tv-skeleton-card> }
     </div>
   }
 
@@ -120,8 +125,9 @@
           </div>
           <div class="stock-name">{{s.name}}</div>
           <div class="price-row">
-            <span class="price">{{formatPrice(s.price)}}</span>
+            <span class="price" [class.up]="s.changePct>0" [class.down]="s.changePct<0">{{formatPrice(s.price)}}</span>
             <span class="change" [class.up]="s.changePct>=0" [class.down]="s.changePct<0">
+              <span aria-hidden="true">{{s.changePct>0?'▲':s.changePct<0?'▼':'•'}}</span>
               {{s.changePct>=0?'+':''}}{{s.changePct|number:'1.2-2'}}%
             </span>
           </div>
@@ -132,10 +138,10 @@
           </div>
           <div class="card-actions">
             <button class="analyze-btn intraday-btn" (click)="analyzeIntraday(s)" [disabled]="analyzing===s.symbol" title="15m entry, confirmed by 1H trend">
-              {{analyzing===s.symbol && callMode==='INTRADAY' ?'⟳ Analyzing…':'⚡ Intraday Call'}}
+              {{analyzing===s.symbol && callMode==='INTRADAY' ?'⟳ Analyzing…':'⚡ Intraday'}}
             </button>
             <button class="analyze-btn" (click)="analyze(s)" [disabled]="analyzing===s.symbol" title="Daily entry, confirmed by Weekly trend">
-              {{analyzing===s.symbol && callMode==='SWING' ?'⟳ Analyzing…':'📊 Swing Call'}}
+              {{analyzing===s.symbol && callMode==='SWING' ?'⟳ Analyzing…':'📊 Swing'}}
             </button>
             <button class="chart-btn" (click)="openChart(s.symbol,$event)" title="View live chart" [attr.aria-label]="'Chart for ' + s.symbol">📈</button>
           </div>

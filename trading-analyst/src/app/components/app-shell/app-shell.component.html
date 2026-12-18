@@ -73,92 +73,100 @@
             <span class="notif-count">{{alertHistory.length}}</span>
           }
         </button>
-        <!-- Alert Panel with Preferences -->
+        <!-- Alert panel: recent alerts and which alerts to get -->
         @if (showNotifPanel) {
-          <div class="notif-panel">
+          <div class="notif-panel" role="dialog" aria-label="Signal alerts">
             <div class="np-header">
-              <span>Signal Alerts</span>
-              <button class="np-tab" [class.active]="notifTab==='alerts'" (click)="notifTab='alerts'">Alerts</button>
-              <button class="np-tab" [class.active]="notifTab==='prefs'" (click)="notifTab='prefs'">Prefs</button>
-              <button class="np-clear" (click)="clearAlerts()">Clear</button>
+              <span class="np-title">Signal alerts</span>
+              @if (notifTab==='alerts' && alertHistory.length > 0) {
+                <button class="np-clear" (click)="clearAlerts()">Clear all</button>
+              }
+            </div>
+            <div class="np-tabs" role="tablist">
+              <button class="np-tab" role="tab" [class.active]="notifTab==='alerts'" [attr.aria-selected]="notifTab==='alerts'" (click)="notifTab='alerts'">
+                Alerts @if (alertHistory.length > 0) { <span class="np-badge">{{alertHistory.length}}</span> }
+              </button>
+              <button class="np-tab" role="tab" [class.active]="notifTab==='prefs'" [attr.aria-selected]="notifTab==='prefs'" (click)="notifTab='prefs'">Settings</button>
             </div>
             <!-- Alerts tab -->
             @if (notifTab==='alerts') {
-              @if (alertHistory.length === 0) {
-                <div class="np-empty">
-                  No alerts yet. Alerts appear when watched signals change.
-                  <a routerLink="/app/settings" (click)="showNotifPanel=false" class="np-settings-link">⚙ Configure alerts</a>
-                </div>
-              }
-              @for (a of alertHistory; track a) {
-                <div class="np-item">
-                  <div class="npi-top">
-                    <span class="npi-sym">{{a.symbol}}</span>
-                    @if (a.market) {
-                      <span class="npi-market">{{a.market}}</span>
-                    }
-                    <span class="npi-sig" [class.buy]="a.direction==='LONG'" [class.sell]="a.direction==='SHORT'">{{a.signal}}</span>
-                    <span class="npi-conf">{{a.confidence}}%</span>
+              <div class="np-body">
+                @if (alertHistory.length === 0) {
+                  <div class="np-empty">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="28" height="28" aria-hidden="true">
+                      <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/>
+                    </svg>
+                    <b>No alerts yet</b>
+                    <span>You'll see an alert here when a call on a coin or stock you're watching changes.</span>
+                    <button class="np-link-btn" (click)="notifTab='prefs'">Choose which alerts you get →</button>
                   </div>
-                  @if (a.prevSignal) {
-                    <div class="npi-sub">{{a.prevSignal}} → {{a.signal}}</div>
-                  }
-                </div>
-              }
+                }
+                @for (a of alertHistory; track a.timestamp + a.symbol) {
+                  <div class="np-item">
+                    <div class="npi-top">
+                      <span class="npi-sym">{{a.symbol}}</span>
+                      @if (a.market) { <span class="npi-market">{{a.market === 'STOCK' ? 'NSE' : a.market}}</span> }
+                      <span class="npi-sig" [class.buy]="a.direction==='LONG'" [class.sell]="a.direction==='SHORT'">{{a.signal}}</span>
+                      <span class="npi-conf">{{a.confidence}}%</span>
+                    </div>
+                    <div class="npi-sub">
+                      @if (a.prevSignal) { <span>{{a.prevSignal}} → {{a.signal}}</span> }
+                      <span class="npi-time">{{alertAgo(a.timestamp)}}</span>
+                    </div>
+                  </div>
+                }
+              </div>
             }
-            <!-- Preferences tab -->
+            <!-- Settings tab -->
             @if (notifTab==='prefs') {
-              <div class="np-prefs">
-                <div class="npp-row">
-                  <span class="npp-label">Enable alerts</span>
-                  <label class="npp-toggle">
+              <div class="np-body np-prefs">
+                <label class="npp-row">
+                  <span class="npp-label">Alerts on</span>
+                  <span class="npp-toggle">
                     <input type="checkbox" [checked]="notifPrefs.enabled" (change)="updatePref('enabled', $any($event.target).checked)">
-                    <span class="npp-slider"></span>
-                  </label>
-                </div>
+                    <span class="npp-slider" aria-hidden="true"></span>
+                  </span>
+                </label>
                 <div class="npp-row">
-                  <span class="npp-label">Min confidence</span>
+                  <label class="npp-label" for="npp-minconf">Minimum confidence</label>
                   <span class="npp-val">{{notifPrefs.minConfidence}}%</span>
                 </div>
-                <input class="npp-range" type="range" min="50" max="90" step="5"
-                  [value]="notifPrefs.minConfidence"
+                <input id="npp-minconf" class="npp-range" type="range" min="50" max="90" step="5"
+                  [value]="notifPrefs.minConfidence" [attr.aria-valuetext]="notifPrefs.minConfidence + '%'"
                   (input)="updatePref('minConfidence', +$any($event.target).value)">
                 <div class="npp-section">Direction</div>
                 <div class="npp-chips">
-                  <button [class.active]="notifPrefs.directions.includes('LONG')"
-                  (click)="togglePrefArr('directions','LONG')">▲ BUY</button>
-                  <button [class.active]="notifPrefs.directions.includes('SHORT')"
-                  (click)="togglePrefArr('directions','SHORT')">▼ SELL</button>
+                  <button [class.active]="notifPrefs.directions.includes('LONG')" [attr.aria-pressed]="notifPrefs.directions.includes('LONG')"
+                    (click)="togglePrefArr('directions','LONG')">▲ Buy</button>
+                  <button [class.active]="notifPrefs.directions.includes('SHORT')" [attr.aria-pressed]="notifPrefs.directions.includes('SHORT')"
+                    (click)="togglePrefArr('directions','SHORT')">▼ Sell</button>
                 </div>
                 <div class="npp-section">Markets</div>
                 <div class="npp-chips">
-                  @for (m of ['CRYPTO','STOCK','FOREX']; track m) {
-                    <button
-                      [class.active]="notifPrefs.markets.includes($any(m))"
-                      (click)="togglePrefArr('markets',m)">
-                      {{m==='CRYPTO'?'₿':m==='STOCK'?'🇮🇳':'💱'}} {{m}}
-                    </button>
+                  <!-- Forex is hidden in the app for now, so it isn't offered here. -->
+                  @for (m of ['CRYPTO','STOCK']; track m) {
+                    <button [class.active]="notifPrefs.markets.includes($any(m))" [attr.aria-pressed]="notifPrefs.markets.includes($any(m))"
+                      (click)="togglePrefArr('markets',m)">{{m==='CRYPTO' ? '₿ Crypto' : '🇮🇳 Stocks'}}</button>
                   }
                 </div>
                 <div class="npp-section">Signal types</div>
                 <div class="npp-chips">
-                  @for (s of ['STRONG BUY','BUY','STRONG SELL','SELL']; track s) {
-                    <button
-                      [class.active]="notifPrefs.signalTypes.includes(s)"
-                    (click)="togglePrefArr('signalTypes',s)">{{s}}</button>
+                  @for (s of ['STRONG BUY','BUY','SELL','STRONG SELL']; track s) {
+                    <button [class.active]="notifPrefs.signalTypes.includes(s)" [attr.aria-pressed]="notifPrefs.signalTypes.includes(s)"
+                      (click)="togglePrefArr('signalTypes',s)">{{s}}</button>
                   }
                 </div>
-                <div class="npp-row" style="margin-top:8px">
-                  <span class="npp-label">Only on change</span>
-                  <label class="npp-toggle">
+                <label class="npp-row npp-row-gap">
+                  <span class="npp-label">Only when the call changes</span>
+                  <span class="npp-toggle">
                     <input type="checkbox" [checked]="notifPrefs.onlyOnChange" (change)="updatePref('onlyOnChange', $any($event.target).checked)">
-                    <span class="npp-slider"></span>
-                  </label>
-                </div>
+                    <span class="npp-slider" aria-hidden="true"></span>
+                  </span>
+                </label>
                 <button class="npp-reset" (click)="notif.resetPrefs()">Reset to defaults</button>
               </div>
             }
-            <a routerLink="/app/settings" (click)="showNotifPanel=false" class="np-footer-link">⚙ Notification Settings</a>
+            <a routerLink="/app/settings" (click)="showNotifPanel=false" class="np-footer-link">⚙ All notification settings</a>
           </div>
         }
       </div>

@@ -28,6 +28,7 @@ export const routes: Routes = [
       { path: 'watchlist', loadComponent: () => import('./components/watchlist/watchlist.component').then(m => m.WatchlistComponent) },
       { path: 'admin',     redirectTo: '/admin' },
       { path: 'settings',  loadComponent: () => import('./components/settings/settings.component').then(m => m.SettingsComponent) },
+      { path: 'stock-bot', loadComponent: () => import('./components/stock-bot/stock-bot.component').then(m => m.StockBotComponent) },
       { path: 'broker',    loadComponent: () => import('./components/broker-settings/broker-settings.component').then(m => m.BrokerSettingsComponent) },
       // Multi-strategy-plan management UI, full context in the backend's StrategyPlan class
       // javadoc. Reachable at /app/strategy-plans.

@@ -1,0 +1,54 @@
+package com.tradevision.model;
+
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.Indexed;
+import org.springframework.data.mongodb.core.mapping.Document;
+
+import java.time.Instant;
+
+/**
+ * One user's stock bot: their Angel One sign-in (encrypted) and the bot's limits.
+ * Paper mode needs no Angel One account; live mode places real NSE delivery orders.
+ */
+@Data @NoArgsConstructor
+@Document(collection = "stock_bot_accounts")
+public class StockBotAccount {
+    @Id private String id;
+    @Indexed(unique = true) private String userId;
+
+    private String broker = "ANGEL_ONE";
+    /** Angel One client code (login id). Not secret; shown to the user. */
+    private String clientCode;
+    private String encryptedApiKey;
+    private String encryptedPin;
+    private String encryptedTotpSecret;
+    /** Last 4 characters of the API key, so the user can tell keys apart. */
+    private String keyHint;
+    /** Name on the Angel One account, from its profile after a successful sign-in. */
+    private String accountName;
+
+    /** False = paper trading (no real orders). */
+    private boolean live = false;
+    private boolean botEnabled = false;
+
+    private double maxPerTradeInr = 5000;
+    private int maxOpenTrades = 3;
+    private int minConfidence = 70;
+    /** No new buys for the rest of the day once today's closed trades lose this much. */
+    private double dailyLossLimitInr = 2000;
+
+    private Instant lastLoginAt;
+    private String lastError;
+    private Instant lastErrorAt;
+    private Instant lastRunAt;
+    private String lastRunNote;
+
+    private Instant createdAt = Instant.now();
+    private Instant updatedAt = Instant.now();
+
+    public boolean hasCredentials() {
+        return encryptedApiKey != null && encryptedPin != null && encryptedTotpSecret != null && clientCode != null;
+    }
+}

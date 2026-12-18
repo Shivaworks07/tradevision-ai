@@ -1,0 +1,293 @@
+package com.tradevision.service.angelone;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpEntity;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpStatusCodeException;
+import org.springframework.web.client.ResourceAccessException;
+import org.springframework.web.client.RestTemplate;
+
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+
+/**
+ * Angel One SmartAPI over REST: sign-in, account, holdings, orders and GTT stop-losses for NSE
+ * cash (delivery) trades. Routes and headers follow Angel One's official smartapi-python client.
+ *
+ * Every call returns Angel One's {@code data} field or throws {@link AngelOneException} with
+ * Angel One's own message. Nothing here logs or keeps a key, PIN, token or one-time code.
+ */
+@Component
+public class AngelOneClient {
+
+    /** Message used when Angel One can't be reached at all (network failure, not a refusal). */
+    public static final String UNREACHABLE = "Could not reach Angel One";
+
+    static final String LOGIN        = "/rest/auth/angelbroking/user/v1/loginByPassword";
+    static final String PROFILE      = "/rest/secure/angelbroking/user/v1/getProfile";
+    static final String RMS          = "/rest/secure/angelbroking/user/v1/getRMS";
+    static final String HOLDINGS     = "/rest/secure/angelbroking/portfolio/v1/getHolding";
+    static final String SEARCH_SCRIP = "/rest/secure/angelbroking/order/v1/searchScrip";
+    static final String PLACE_ORDER  = "/rest/secure/angelbroking/order/v1/placeOrder";
+    static final String ORDER_BOOK   = "/rest/secure/angelbroking/order/v1/getOrderBook";
+    static final String POSITIONS    = "/rest/secure/angelbroking/order/v1/getPosition";
+    static final String GTT_CREATE   = "/gtt-service/rest/secure/angelbroking/gtt/v1/createRule";
+    static final String GTT_CANCEL   = "/gtt-service/rest/secure/angelbroking/gtt/v1/cancelRule";
+
+    /** A signed-in session. The JWT is valid for the trading day. */
+    public record Session(String apiKey, String jwtToken, String refreshToken) {}
+
+    /** An NSE equity as Angel One names it, e.g. "SBIN-EQ" with symbol token "3045". */
+    public record Scrip(String tradingSymbol, String symbolToken) {}
+
+    private final RestTemplate http;
+    private final ObjectMapper mapper = new ObjectMapper();
+    private final String baseUrl;
+    private final String clientPublicIp;
+    private final String clientLocalIp;
+    private final String macAddress;
+
+    @Autowired
+    public AngelOneClient(@Value("${app.angelone.base-url:https://apiconnect.angelone.in}") String baseUrl,
+                          @Value("${app.angelone.client-public-ip:127.0.0.1}") String clientPublicIp,
+                          @Value("${app.angelone.client-local-ip:127.0.0.1}") String clientLocalIp,
+                          @Value("${app.angelone.mac-address:00:00:00:00:00:00}") String macAddress) {
+        this(defaultRestTemplate(), baseUrl, clientPublicIp, clientLocalIp, macAddress);
+    }
+
+    AngelOneClient(RestTemplate http, String baseUrl, String clientPublicIp, String clientLocalIp, String macAddress) {
+        this.http = http;
+        this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
+        this.clientPublicIp = clientPublicIp;
+        this.clientLocalIp = clientLocalIp;
+        this.macAddress = macAddress;
+    }
+
+    RestTemplate restTemplate() { return http; }
+
+    private static RestTemplate defaultRestTemplate() {
+        SimpleClientHttpRequestFactory f = new SimpleClientHttpRequestFactory();
+        f.setConnectTimeout(7000);
+        f.setReadTimeout(15000);
+        return new RestTemplate(f);
+    }
+
+    // ── Session ─────────────────────────────────────────────
+
+    /** Signs in with the client code, the account PIN and the current authenticator code. */
+    public Session login(String apiKey, String clientCode, String pin, String totp) {
+        ObjectNode body = mapper.createObjectNode();
+        body.put("clientcode", clientCode);
+        body.put("password", pin);
+        body.put("totp", totp);
+        JsonNode data = call(HttpMethod.POST, LOGIN, apiKey, null, body);
+        String jwt = text(data, "jwtToken");
+        if (jwt.isEmpty()) throw new AngelOneException("Angel One did not return a session token", "", false);
+        return new Session(apiKey, jwt, text(data, "refreshToken"));
+    }
+
+    public JsonNode profile(Session s) { return call(HttpMethod.GET, PROFILE, s.apiKey(), s.jwtToken(), null); }
+
+    /** Funds and margins: {@code availablecash}, {@code net}, and so on. */
+    public JsonNode funds(Session s) { return call(HttpMethod.GET, RMS, s.apiKey(), s.jwtToken(), null); }
+
+    /** Delivery holdings; an empty array when there are none. */
+    public JsonNode holdings(Session s) {
+        JsonNode data = call(HttpMethod.GET, HOLDINGS, s.apiKey(), s.jwtToken(), null);
+        return data == null || data.isNull() ? mapper.createArrayNode() : data;
+    }
+
+    public JsonNode orderBook(Session s) {
+        JsonNode data = call(HttpMethod.GET, ORDER_BOOK, s.apiKey(), s.jwtToken(), null);
+        return data == null || data.isNull() ? mapper.createArrayNode() : data;
+    }
+
+    /** The NSE cash-market listing ("RELIANCE-EQ") for a symbol, if Angel One has one. */
+    public Optional<Scrip> findNseEquity(Session s, String symbol) {
+        String wanted = symbol.toUpperCase(Locale.ROOT) + "-EQ";
+        ObjectNode body = mapper.createObjectNode();
+        body.put("exchange", "NSE");
+        body.put("searchscrip", symbol.toUpperCase(Locale.ROOT));
+        JsonNode data = call(HttpMethod.POST, SEARCH_SCRIP, s.apiKey(), s.jwtToken(), body);
+        if (data != null && data.isArray()) {
+            for (JsonNode row : data) {
+                if (wanted.equalsIgnoreCase(text(row, "tradingsymbol")) && !text(row, "symboltoken").isEmpty()) {
+                    return Optional.of(new Scrip(text(row, "tradingsymbol"), text(row, "symboltoken")));
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+    // ── Orders ──────────────────────────────────────────────
+
+    /** A market order for delivery (CNC) on NSE. Returns Angel One's order id. */
+    public String placeDeliveryMarketOrder(Session s, Scrip scrip, String side, int quantity) {
+        if (quantity <= 0) throw new IllegalArgumentException("Quantity must be at least 1");
+        ObjectNode body = mapper.createObjectNode();
+        body.put("variety", "NORMAL");
+        body.put("tradingsymbol", scrip.tradingSymbol());
+        body.put("symboltoken", scrip.symbolToken());
+        body.put("transactiontype", side);
+        body.put("exchange", "NSE");
+        body.put("ordertype", "MARKET");
+        body.put("producttype", "DELIVERY");
+        body.put("duration", "DAY");
+        body.put("price", "0");
+        body.put("squareoff", "0");
+        body.put("stoploss", "0");
+        body.put("quantity", String.valueOf(quantity));
+        JsonNode data = call(HttpMethod.POST, PLACE_ORDER, s.apiKey(), s.jwtToken(), body);
+        String id = text(data, "orderid");
+        if (id.isEmpty()) throw new AngelOneException("Angel One did not return an order id", "", false);
+        return id;
+    }
+
+    /**
+     * A GTT rule that sells the holding if the price falls to the trigger: the stop-loss stays at
+     * Angel One even when this app is down. Valid for a year. Returns the rule id.
+     */
+    public String createStopLossGtt(Session s, Scrip scrip, int quantity, BigDecimal triggerPrice, BigDecimal limitPrice) {
+        ObjectNode body = mapper.createObjectNode();
+        body.put("tradingsymbol", scrip.tradingSymbol());
+        body.put("symboltoken", scrip.symbolToken());
+        body.put("exchange", "NSE");
+        body.put("producttype", "DELIVERY");
+        body.put("transactiontype", "SELL");
+        body.put("price", limitPrice);
+        body.put("qty", quantity);
+        body.put("disclosedqty", quantity);
+        body.put("triggerprice", triggerPrice);
+        body.put("timeperiod", 365);
+        JsonNode data = call(HttpMethod.POST, GTT_CREATE, s.apiKey(), s.jwtToken(), body);
+        String id = text(data, "id");
+        if (id.isEmpty()) throw new AngelOneException("Angel One did not return a GTT rule id", "", false);
+        return id;
+    }
+
+    public void cancelGtt(Session s, String ruleId, String symbolToken) {
+        ObjectNode body = mapper.createObjectNode();
+        body.put("id", ruleId);
+        body.put("symboltoken", symbolToken);
+        body.put("exchange", "NSE");
+        call(HttpMethod.POST, GTT_CANCEL, s.apiKey(), s.jwtToken(), body);
+    }
+
+    /** Today's positions; an empty array when there are none. */
+    public JsonNode positions(Session s) {
+        JsonNode data = call(HttpMethod.GET, POSITIONS, s.apiKey(), s.jwtToken(), null);
+        return data == null || data.isNull() ? mapper.createArrayNode() : data;
+    }
+
+    /**
+     * Shares of one stock held for delivery: settled and T1 holdings plus today's delivery
+     * buys. Used to tell whether the GTT stop-loss has already sold a bot position.
+     */
+    public int heldQuantity(Session s, String tradingSymbol) {
+        int held = 0;
+        for (JsonNode h : holdings(s)) {
+            if (tradingSymbol.equalsIgnoreCase(text(h, "tradingsymbol"))) {
+                held += h.path("quantity").asInt(0) + h.path("t1quantity").asInt(0);
+            }
+        }
+        for (JsonNode p : positions(s)) {
+            if (tradingSymbol.equalsIgnoreCase(text(p, "tradingsymbol"))
+                    && "DELIVERY".equalsIgnoreCase(text(p, "producttype"))) {
+                held += p.path("netqty").asInt(0);
+            }
+        }
+        return Math.max(0, held);
+    }
+
+    /** One order from the order book, or null when it is not there. */
+    public OrderStatus orderStatus(Session s, String orderId) {
+        for (JsonNode o : orderBook(s)) {
+            if (orderId.equals(text(o, "orderid"))) {
+                return new OrderStatus(text(o, "status").toLowerCase(Locale.ROOT),
+                    o.path("averageprice").asDouble(0), text(o, "text"));
+            }
+        }
+        return null;
+    }
+
+    /** {@code status} is Angel One's, lower case: "complete", "rejected", "cancelled", "open", ... */
+    public record OrderStatus(String status, double averagePrice, String reason) {}
+
+    /** Quantity held (delivery) per Angel One trading symbol. */
+    public List<Holding> holdingList(Session s) {
+        List<Holding> out = new ArrayList<>();
+        for (JsonNode h : holdings(s)) {
+            out.add(new Holding(text(h, "tradingsymbol"), text(h, "symboltoken"),
+                h.path("quantity").asInt(0), h.path("averageprice").asDouble(0), h.path("ltp").asDouble(0)));
+        }
+        return out;
+    }
+
+    public record Holding(String tradingSymbol, String symbolToken, int quantity, double averagePrice, double ltp) {}
+
+    // ── HTTP ────────────────────────────────────────────────
+
+    private JsonNode call(HttpMethod method, String path, String apiKey, String jwt, JsonNode body) {
+        HttpHeaders h = new HttpHeaders();
+        h.setContentType(MediaType.APPLICATION_JSON);
+        h.setAccept(List.of(MediaType.APPLICATION_JSON));
+        h.set("X-UserType", "USER");
+        h.set("X-SourceID", "WEB");
+        h.set("X-ClientLocalIP", clientLocalIp);
+        h.set("X-ClientPublicIP", clientPublicIp);
+        h.set("X-MACAddress", macAddress);
+        h.set("X-PrivateKey", apiKey);
+        if (jwt != null) h.setBearerAuth(jwt);
+        String raw;
+        try {
+            ResponseEntity<String> resp = http.exchange(baseUrl + path, method,
+                new HttpEntity<>(body == null ? null : body.toString(), h), String.class);
+            raw = resp.getBody();
+        } catch (HttpStatusCodeException e) {
+            int status = e.getStatusCode().value();
+            JsonNode err = parse(e.getResponseBodyAsString());
+            String msg = err == null ? "" : text(err, "message");
+            String code = err == null ? "" : text(err, "errorcode");
+            boolean session = status == 401 || status == 403 || isSessionError(code);
+            throw new AngelOneException(msg.isEmpty() ? "Angel One returned HTTP " + status : msg, code, session);
+        } catch (ResourceAccessException e) {
+            throw new AngelOneException(UNREACHABLE, "", false);
+        }
+        JsonNode json = parse(raw);
+        if (json == null) throw new AngelOneException("Angel One sent an unreadable reply", "", false);
+        if (!json.path("status").asBoolean(false) && !json.path("success").asBoolean(false)) {
+            String code = text(json, "errorcode");
+            String msg = text(json, "message");
+            throw new AngelOneException(msg.isEmpty() ? "Angel One refused the request" : msg, code, isSessionError(code));
+        }
+        return json.path("data");
+    }
+
+    /** AG8001-AG8003: invalid or expired token; sign in again. */
+    static boolean isSessionError(String code) {
+        return code != null && code.startsWith("AG800");
+    }
+
+    private JsonNode parse(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        try { return mapper.readTree(raw); } catch (Exception e) { return null; }
+    }
+
+    private static String text(JsonNode n, String field) {
+        if (n == null) return "";
+        JsonNode v = n.path(field);
+        return v.isMissingNode() || v.isNull() ? "" : v.asText("");
+    }
+}

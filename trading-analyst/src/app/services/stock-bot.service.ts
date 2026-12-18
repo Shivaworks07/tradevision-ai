@@ -1,0 +1,90 @@
+import { Injectable, inject } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Observable, map } from 'rxjs';
+import { environment } from '../../environments/environment';
+
+export interface StockBotTrade {
+  id: string;
+  live: boolean;
+  symbol: string;
+  quantity: number;
+  entryPrice: number;
+  entryConfirmed: boolean;
+  stopLoss: number;
+  target: number;
+  confidence: number;
+  signal: string;
+  status: 'OPEN' | 'CLOSED' | 'FAILED';
+  exitReason?: 'TARGET' | 'STOP' | 'SIGNAL' | 'MANUAL' | 'BROKER_STOP';
+  exitPrice?: number;
+  pnl?: number;
+  gttRuleId?: string;
+  note?: string;
+  openedAt: string;
+  closedAt?: string;
+}
+
+export interface StockBotView {
+  broker: string;
+  connected: boolean;
+  clientCode?: string;
+  keyHint?: string;
+  accountName?: string;
+  live: boolean;
+  botEnabled: boolean;
+  maxPerTradeInr: number;
+  maxOpenTrades: number;
+  minConfidence: number;
+  dailyLossLimitInr: number;
+  lastLoginAt?: string;
+  lastError?: string;
+  lastErrorAt?: string;
+  lastRunAt?: string;
+  lastRunNote?: string;
+  marketOpen: boolean;
+  trades: StockBotTrade[];
+  summary: { open: number; closed: number; wins: number; pnl: number; winRate: number | null };
+}
+
+export interface StockBotSettings {
+  botEnabled?: boolean;
+  live?: boolean;
+  maxPerTradeInr?: number;
+  maxOpenTrades?: number;
+  minConfidence?: number;
+  dailyLossLimitInr?: number;
+  pin?: string;
+}
+
+interface ApiResponse<T> { success: boolean; message: string; data: T; }
+
+/** The stock bot's API: the Angel One connection, its settings and its trades. */
+@Injectable({ providedIn: 'root' })
+export class StockBotService {
+  private http = inject(HttpClient);
+  private readonly API = `${environment.apiUrl}/stock-bot`;
+
+  view(): Observable<StockBotView> {
+    return this.http.get<ApiResponse<StockBotView>>(this.API).pipe(map(r => r.data));
+  }
+
+  connect(body: { clientCode: string; apiKey: string; pin: string; totpSecret: string }): Observable<ApiResponse<StockBotView>> {
+    return this.http.post<ApiResponse<StockBotView>>(`${this.API}/connect`, body);
+  }
+
+  test(): Observable<ApiResponse<{ accountName?: string; availableCash: number; holdings: number }>> {
+    return this.http.post<ApiResponse<{ accountName?: string; availableCash: number; holdings: number }>>(`${this.API}/test`, {});
+  }
+
+  saveSettings(body: StockBotSettings): Observable<ApiResponse<StockBotView>> {
+    return this.http.put<ApiResponse<StockBotView>>(`${this.API}/settings`, body);
+  }
+
+  disconnect(): Observable<ApiResponse<StockBotView>> {
+    return this.http.delete<ApiResponse<StockBotView>>(`${this.API}/connect`);
+  }
+
+  close(tradeId: string): Observable<ApiResponse<StockBotView>> {
+    return this.http.post<ApiResponse<StockBotView>>(`${this.API}/trades/${encodeURIComponent(tradeId)}/close`, {});
+  }
+}

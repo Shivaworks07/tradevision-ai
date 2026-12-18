@@ -234,7 +234,7 @@ class StockBotTestKit {
                 if (orderBookDown) throw new AngelOneException(AngelOneClient.UNREACHABLE, "", false, true);
                 return new ArrayList<>(book.values());
             });
-            when(angel.placeDeliveryMarketOrder(any(), any(), anyString(), anyInt())).thenAnswer(i -> {
+            when(angel.placeDeliveryLimitOrder(any(), any(), anyString(), anyInt(), any())).thenAnswer(i -> {
                 String side = i.getArgument(2);
                 int qty = i.getArgument(3);
                 Place how = "BUY".equals(side) ? buy : sell;
@@ -279,7 +279,7 @@ class StockBotTestKit {
         }
 
         OrderInfo order(String id, String status, String side, int qty, int filled, double avg) {
-            return new OrderInfo(id, status, "SBIN-EQ", side, "DELIVERY", "MARKET", qty, filled,
+            return new OrderInfo(id, status, "SBIN-EQ", side, "DELIVERY", "LIMIT", qty, filled,
                 "complete".equals(status) || "cancelled".equals(status) || "rejected".equals(status) ? 0 : qty - filled,
                 avg, "rejected".equals(status) ? "RMS: margin exceeded" : "", "NORMAL", "");
         }

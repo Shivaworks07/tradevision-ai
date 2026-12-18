@@ -137,18 +137,24 @@ public class AngelOneClient {
     // ── Orders ──────────────────────────────────────────────
 
     /** A market order for delivery (CNC) on NSE. Returns Angel One's order id. */
-    public String placeDeliveryMarketOrder(Session s, Scrip scrip, String side, int quantity) {
+    /**
+     * Places a NORMAL delivery LIMIT order, valid for the day. The bot sends no market orders:
+     * under Angel One's SEBI algo rules (April 2026) API orders must not be market or IOC, so a
+     * protective limit price is used instead.
+     */
+    public String placeDeliveryLimitOrder(Session s, Scrip scrip, String side, int quantity, BigDecimal price) {
         if (quantity <= 0) throw new IllegalArgumentException("Quantity must be at least 1");
+        if (price == null || price.signum() <= 0) throw new IllegalArgumentException("A limit order needs a price");
         ObjectNode body = mapper.createObjectNode();
         body.put("variety", "NORMAL");
         body.put("tradingsymbol", scrip.tradingSymbol());
         body.put("symboltoken", scrip.symbolToken());
         body.put("transactiontype", side);
         body.put("exchange", "NSE");
-        body.put("ordertype", "MARKET");
+        body.put("ordertype", "LIMIT");
         body.put("producttype", "DELIVERY");
         body.put("duration", "DAY");
-        body.put("price", "0");
+        body.put("price", price.toPlainString());
         body.put("squareoff", "0");
         body.put("stoploss", "0");
         body.put("quantity", String.valueOf(quantity));

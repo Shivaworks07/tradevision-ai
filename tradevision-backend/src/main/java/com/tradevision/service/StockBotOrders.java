@@ -51,6 +51,13 @@ public class StockBotOrders {
     static final int MAX_EXIT_ATTEMPTS = 3;
     /** A live buy is skipped when Angel One's price and the quote the signal used differ by more than this. */
     static final double MAX_PRICE_GAP = 0.015;
+    /** A buy's limit sits this far above Angel One's price, a sell's this far below, so it fills like a market order would. */
+    static final double BUY_LIMIT_BAND = 0.005;
+    static final double SELL_LIMIT_BAND = 0.01;
+    /** NSE's price step that every limit price is rounded to. */
+    static final BigDecimal TICK = new BigDecimal("0.05");
+    /** A buy or sell still unfilled this long after it was sent is cancelled; what filled is kept. */
+    static final long ORDER_TIMEOUT_SEC = 3 * 60;
     /**
      * A trade claimed for an exit (CLOSING) with no sell sent yet is only given back to OPEN after
      * this long: until then another runner may be about to send that sell. The exit sends its sell
@@ -109,7 +116,7 @@ public class StockBotOrders {
         trades.save(t);
 
         try {
-            t.setBuyOrderId(angel.placeDeliveryMarketOrder(s, scrip, "BUY", t.getRequestedQuantity()));
+            t.setBuyOrderId(angel.placeDeliveryLimitOrder(s, scrip, "BUY", t.getRequestedQuantity(), buyLimit(ltp)));
         } catch (AngelOneException e) {
             if (e.isOutcomeUnknown()) {
                 t.setNote("No clear answer from Angel One about the buy (" + e.getMessage()
@@ -127,6 +134,31 @@ public class StockBotOrders {
         trades.save(t);
         resolveBuy(s, t);
         return null;
+    }
+
+    static BigDecimal buyLimit(double ltp) {
+        return BigDecimal.valueOf(ltp * (1 + BUY_LIMIT_BAND)).divide(TICK, 0, RoundingMode.CEILING).multiply(TICK);
+    }
+
+    static BigDecimal sellLimit(double ltp) {
+        BigDecimal p = BigDecimal.valueOf(ltp * (1 - SELL_LIMIT_BAND)).divide(TICK, 0, RoundingMode.FLOOR).multiply(TICK);
+        return p.signum() > 0 ? p : TICK;
+    }
+
+    /**
+     * Asks Angel One to cancel an order still open {@link #ORDER_TIMEOUT_SEC} after it was sent.
+     * The order book then shows it "cancelled" with whatever filled, which the next run books.
+     * A failed cancel is tried again on the next run.
+     */
+    private boolean cancelIfStale(Session s, OrderInfo o, Instant sentAt) {
+        if (sentAt == null || clock.instant().getEpochSecond() - sentAt.getEpochSecond() < ORDER_TIMEOUT_SEC) return false;
+        try {
+            angel.cancelOrder(s, o.variety(), o.orderId());
+        } catch (AngelOneException e) {
+            if (e.isSessionExpired()) throw e;
+            log.info("[StockBot] cancel of order {} failed, retrying next run: {}", o.orderId(), e.getMessage());
+        }
+        return true;
     }
 
     /** Angel One's last price for a live trade's listing, or 0 when it has none. */
@@ -168,7 +200,14 @@ public class StockBotOrders {
             t.setBuyOrderId(o.orderId());
         }
 
-        if (!o.isFinal()) { waiting(t, "Waiting for Angel One to fill the buy (" + o.status() + ")."); return; }
+        if (!o.isFinal()) {
+            if (cancelIfStale(s, o, t.getBuyRequestedAt())) {
+                waiting(t, "The buy did not fill within " + ORDER_TIMEOUT_SEC / 60 + " minutes; asked Angel One to cancel the rest.");
+                return;
+            }
+            waiting(t, "Waiting for Angel One to fill the buy (" + o.status() + ").");
+            return;
+        }
         int filled = Math.min(o.filled(), t.getRequestedQuantity());
         if (filled <= 0) {
             fail(t, "Angel One " + o.status() + " the buy" + (o.reason().isBlank() ? "." : ": " + o.reason()));
@@ -197,7 +236,7 @@ public class StockBotOrders {
         if (t.getGttRuleId() != null || t.getQuantity() <= 0 || t.isNeedsReview()) return;
         BigDecimal trigger = BigDecimal.valueOf(t.getStopLoss()).setScale(2, RoundingMode.HALF_UP);
         // The GTT places a limit sell 1% under the trigger so a fast fall still fills. A gap below
-        // that is handled by exit(): it cancels the stuck order and sells at market.
+        // that is handled by exit(): it cancels the stuck order and sells with a fresh limit under Angel One's price.
         BigDecimal limit = trigger.multiply(BigDecimal.valueOf(0.99)).setScale(1, RoundingMode.DOWN);
         try {
             t.setGttRuleId(angel.createStopLossGtt(s, scrip(t), t.getQuantity(), trigger, limit));
@@ -230,6 +269,9 @@ public class StockBotOrders {
         }
         if (held < t.getQuantity()) brokerSold(s, t, t.getQuantity() - held);
 
+        // The sell is a limit order priced off Angel One's own price; without one, nothing is sent.
+        double ref = livePrice(s, t);
+        if (ref <= 0) { reopen(s, t, "No price from Angel One to set the sell's limit; trying again on the next run."); return; }
         if (t.getGttRuleId() != null && !cancelProtection(s, t)) return;
 
         t.setSellRequestedQuantity(held);
@@ -238,7 +280,7 @@ public class StockBotOrders {
         t.setNote("Sell sent to Angel One; waiting for it to fill.");
         trades.save(t);
         try {
-            t.setSellOrderId(angel.placeDeliveryMarketOrder(s, scrip(t), "SELL", held));
+            t.setSellOrderId(angel.placeDeliveryLimitOrder(s, scrip(t), "SELL", held, sellLimit(ref)));
         } catch (AngelOneException e) {
             if (e.isOutcomeUnknown()) {
                 t.setNote("No clear answer from Angel One about the sell (" + e.getMessage() + "). The bot checks its order book before doing anything else.");
@@ -292,7 +334,14 @@ public class StockBotOrders {
             t.setSellOrderId(o.orderId());
         }
 
-        if (!o.isFinal()) { waiting(t, "Waiting for Angel One to fill the sell (" + o.status() + ")."); return; }
+        if (!o.isFinal()) {
+            if (cancelIfStale(s, o, t.getSellRequestedAt())) {
+                waiting(t, "The sell did not fill within " + ORDER_TIMEOUT_SEC / 60 + " minutes; asked Angel One to cancel the rest.");
+                return;
+            }
+            waiting(t, "Waiting for Angel One to fill the sell (" + o.status() + ").");
+            return;
+        }
         int filled = Math.min(o.filled(), t.getQuantity());
         if (filled > 0) {
             boolean priced = o.averagePrice() > 0;
@@ -312,7 +361,7 @@ public class StockBotOrders {
     /**
      * Cancels the GTT before the bot sells, so the same shares cannot be sold twice. When the GTT
      * has already fired and its limit sell is sitting unfilled (the price gapped below the
-     * limit), that order is cancelled instead so the bot can sell at market. Returns false, with
+     * limit), that order is cancelled instead so the bot can sell at today's price. Returns false, with
      * the trade back to OPEN, when neither worked.
      */
     private boolean cancelProtection(Session s, StockBotTrade t) {
@@ -331,7 +380,7 @@ public class StockBotOrders {
                 try {
                     angel.cancelOrder(s, stuck.get(0).variety(), stuck.get(0).orderId());
                     t.setGttRuleId(null);
-                    t.setNote("The stop-loss had fired but its limit sell was not filling; it was cancelled to sell at market.");
+                    t.setNote("The stop-loss had fired but its limit sell was not filling; it was cancelled to sell at today's price.");
                     return true;
                 } catch (AngelOneException e2) {
                     if (e2.isSessionExpired()) { reopen(s, t, "Angel One session expired during the exit."); throw e2; }
@@ -397,7 +446,8 @@ public class StockBotOrders {
     private List<OrderInfo> unclaimed(List<OrderInfo> book, StockBotTrade t, String side, int qty) {
         return book.stream()
             .filter(o -> t.getTradingSymbol().equalsIgnoreCase(o.tradingSymbol()) && side.equals(o.side())
-                && "DELIVERY".equals(o.productType()) && "MARKET".equals(o.orderType()) && o.quantity() == qty
+                && "DELIVERY".equals(o.productType()) && ("LIMIT".equals(o.orderType()) || "MARKET".equals(o.orderType()))
+                && o.quantity() == qty
                 && !o.orderId().isBlank() && !trades.existsByBuyOrderIdOrSellOrderId(o.orderId(), o.orderId()))
             .toList();
     }

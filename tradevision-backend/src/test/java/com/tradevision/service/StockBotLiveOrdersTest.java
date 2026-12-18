@@ -206,6 +206,74 @@ class StockBotLiveOrdersTest {
     }
 
     @Test
+    void buysAreLimitOrdersJustAboveAngelOnesPrice() {
+        wantSbin();
+        broker.ltp.put("SBIN-EQ", 801.3);   // +0.5% = 805.3065, up to the 0.05 step
+
+        bot.runFor(kit.account, at("2026-12-21T05:30:00Z"));
+
+        verify(kit.angel).placeDeliveryLimitOrder(kit.session, kit.sbin, "BUY", 6, new BigDecimal("805.35"));
+        assertThat(StockBotOrders.sellLimit(801.3)).isEqualByComparingTo("793.25");   // -1% = 793.287, down to the step
+    }
+
+    @Test
+    void aBuyStillUnfilledAfterThreeMinutesIsCancelledBeforeAnyNewBuy() {
+        wantSbin();
+        broker.buy = Place.STAY_OPEN;
+
+        bot.runFor(kit.account, at("2026-12-21T05:30:00Z"));
+        bot.runFor(kit.account, at("2026-12-21T05:32:00Z"));
+        verify(kit.angel, never()).cancelOrder(any(), any(), eq("O1"));
+
+        bot.runFor(kit.account, at("2026-12-21T05:35:00Z"));
+        verify(kit.angel).cancelOrder(kit.session, "NORMAL", "O1");
+        assertThat(only().getNote()).contains("did not fill within 3 minutes");
+
+        bot.runFor(kit.account, at("2026-12-21T05:40:00Z"));
+        StockBotTrade first = kit.store.get(0);
+        assertThat(first.getStatus()).isEqualTo(StockBotTrade.FAILED);
+        assertThat(first.getNote()).contains("cancelled the buy");
+        // The call still says BUY, so the same run tries once more with a fresh order; the
+        // cancelled one is settled first, so there is never more than one buy waiting.
+        assertThat(kit.store).hasSize(2);
+        assertThat(kit.store.get(1).getStatus()).isEqualTo(StockBotTrade.PENDING);
+        assertThat(kit.store.get(1).getBuyOrderId()).isEqualTo("O2");
+    }
+
+    @Test
+    void aSellStillUnfilledAfterThreeMinutesIsCancelledAndTheTradeProtectedAgain() {
+        StockBotTrade t = kit.liveTrade();
+        kit.quote("SBIN", 835);
+        kit.signal("WAIT", 45, 0, 0);
+        broker.sell = Place.STAY_OPEN;
+
+        bot.runFor(kit.account, at("2026-12-21T05:30:00Z"));
+        assertThat(t.getStatus()).isEqualTo(StockBotTrade.CLOSING);
+
+        bot.runFor(kit.account, at("2026-12-21T05:34:00Z"));   // cancel asked for
+        bot.runFor(kit.account, at("2026-12-21T05:39:00Z"));   // cancelled, nothing sold
+
+        assertThat(t.getStatus()).isEqualTo(StockBotTrade.OPEN);
+        assertThat(t.getQuantity()).isEqualTo(3);
+        assertThat(broker.gtts).containsValue(3);   // a fresh stop-loss for the 3 shares
+    }
+
+    @Test
+    void noSellIsSentWithoutAPriceFromAngelOne() {
+        StockBotTrade t = kit.liveTrade();
+        kit.quote("SBIN", 700);
+        kit.signal("SHORT", 90, 0, 0);   // the signal turned: an exit without a price check
+        broker.ltpDown = true;
+
+        bot.runFor(kit.account, at("2026-12-21T05:30:00Z"));
+
+        assertThat(broker.count("SELL")).isZero();
+        assertThat(t.getStatus()).isEqualTo(StockBotTrade.OPEN);
+        assertThat(broker.gtts).containsKey("GTT9");
+        assertThat(t.getNote()).contains("No price from Angel One");
+    }
+
+    @Test
     void aRefusedStopLossIsRetriedOnTheNextRun() {
         wantSbin();
         broker.gttCreateFails = true;
@@ -281,7 +349,8 @@ class StockBotLiveOrdersTest {
         bot.runFor(kit.account, at("2026-12-21T05:30:00Z"));
 
         verify(kit.angel).cancelGtt(kit.session, "GTT9", "3045");
-        verify(kit.angel).placeDeliveryMarketOrder(kit.session, kit.sbin, "SELL", 3);
+        // A limit 1% under Angel One's price (835), on the 0.05 step: 826.65.
+        verify(kit.angel).placeDeliveryLimitOrder(kit.session, kit.sbin, "SELL", 3, new BigDecimal("826.65"));
         assertThat(t.getStatus()).isEqualTo(StockBotTrade.CLOSED);
         assertThat(t.getExitReason()).isEqualTo("TARGET");
         assertThat(t.getExitPrice()).isEqualTo(834.0);          // Angel One's fill, not the quote
@@ -375,7 +444,7 @@ class StockBotLiveOrdersTest {
         assertThat(t.getExitPrice()).isEqualTo(776.4);
         assertThat(t.isExitPriceEstimated()).isFalse();
         assertThat(t.getPnl()).isEqualTo(-70.8);
-        verify(kit.angel, never()).placeDeliveryMarketOrder(any(), any(), eq("SELL"), anyInt());
+        verify(kit.angel, never()).placeDeliveryLimitOrder(any(), any(), eq("SELL"), anyInt(), any());
     }
 
     @Test

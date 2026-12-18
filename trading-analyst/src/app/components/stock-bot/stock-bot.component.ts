@@ -145,7 +145,7 @@ export class StockBotComponent implements OnInit, OnDestroy {
   }
 
   sellNow(t: StockBotTrade) {
-    const what = t.live ? `Sell ${t.quantity} ${t.symbol} at market price on Angel One?` : `Close the paper trade in ${t.symbol} at the latest price?`;
+    const what = t.live ? `Sell ${t.quantity} ${t.symbol} on Angel One? The bot sends a limit order 1% under Angel One's current price, so it fills like a market order; anything unfilled after 3 minutes is cancelled.` : `Close the paper trade in ${t.symbol} at the latest price?`;
     if (!confirm(what)) return;
     this.busy.set(true);
     this.api.close(t.id).subscribe({

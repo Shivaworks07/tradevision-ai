@@ -5,6 +5,8 @@ import { environment } from '../../../environments/environment';
 import { HttpClient } from '@angular/common/http';
 import { AuthService } from '../../services/auth.service';
 import { AuthModalComponent } from '../auth-modal/auth-modal.component';
+import { RouterLink } from '@angular/router';
+import { ThemeService } from '../../services/theme.service';
 import { interval, Subscription, forkJoin } from 'rxjs';
 import { startWith, switchMap, catchError } from 'rxjs/operators';
 import { of } from 'rxjs';
@@ -16,7 +18,7 @@ const TICKER_MIN_TO_SCROLL = 3;
 
 @Component({
     selector: 'app-landing',
-    imports: [CommonModule, DecimalPipe, AuthModalComponent],
+    imports: [CommonModule, DecimalPipe, AuthModalComponent, RouterLink],
     templateUrl: './landing.component.html',
     changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./landing.component.scss']
@@ -25,6 +27,7 @@ export class LandingComponent implements OnInit, OnDestroy {
   auth   = inject(AuthService);
   router = inject(Router);
   private http = inject(HttpClient);
+  theme  = inject(ThemeService);
 
   showAuth     = false;
   sessionValid = false;
@@ -32,12 +35,16 @@ export class LandingComponent implements OnInit, OnDestroy {
   // ── Live ticker data ──────────────────────────────────────
   tickers: TickerItem[] = [];
   tickerScrolls = false;
+  /** Nothing arrived within a while: say so rather than "Loading…" forever. */
+  tickerGaveUp = false;
+  private giveUpTimer = setTimeout(() => this.tickerGaveUp = true, 15_000);
   /** The BTC price request failed and no earlier price is on screen. */
   btcUnavailable = false;
 
   // ── BTC / Crypto ─────────────────────────────────────────
   btcPrice  = 0; btcChange = 0; btcHigh = 0; btcLow = 0; btcAtr = 0;
-  usdInr    = 84.5;
+  /** 0 until a real USD/INR rate arrives: no made-up rate is shown or used for rupee figures. */
+  usdInr    = 0;
 
   get btcInr()   { return this.btcPrice * this.usdInr; }
   get btcSL()    { return this.btcPrice - this.btcAtr * 1.5; }
@@ -53,8 +60,13 @@ export class LandingComponent implements OnInit, OnDestroy {
   niftyChange  = 0;
   sensexChange = 0;
   btcSentiment = 0;   // BTC 24h change
-  fearGreedValue = 50;
+  fearGreedValue = 50;          // neutral input to the mood score until a real reading arrives
   fearGreedLabel = 'Neutral';
+  /** True once a real Fear & Greed reading came in; until then none is shown. */
+  fearGreedLive  = false;
+
+  /** At least one real input to the mood score has arrived. */
+  get hasMarketData(): boolean { return this.niftyPrice > 0 || this.btcPrice > 0 || this.fearGreedLive; }
 
   get overallSentiment(): 'STRONGLY_BULLISH'|'BULLISH'|'NEUTRAL'|'BEARISH'|'STRONGLY_BEARISH' {
     // Weighted: Nifty 40%, Sensex 30%, BTC 20%, Fear&Greed 10%
@@ -131,7 +143,7 @@ export class LandingComponent implements OnInit, OnDestroy {
     this.startAllFeeds();
   }
 
-  ngOnDestroy() { this.subs.forEach(s => s.unsubscribe()); }
+  ngOnDestroy() { clearTimeout(this.giveUpTimer); this.subs.forEach(s => s.unsubscribe()); }
 
   private startAllFeeds() {
     // ── BTC every 15s ────────────────────────────────────────
@@ -212,9 +224,11 @@ export class LandingComponent implements OnInit, OnDestroy {
         startWith(0),
         switchMap(() => this.http.get<any>('/fng-api/fng/1').pipe(catchError(() => of(null))))
       ).subscribe(d => {
-        const val = parseInt(d?.data?.[0]?.value || '50');
+        const val = parseInt(d?.data?.[0]?.value, 10);
+        if (!isFinite(val)) return;   // keep the last real reading, or none
         this.fearGreedValue = val;
-        this.fearGreedLabel = d?.data?.[0]?.value_classification || 'Neutral';
+        this.fearGreedLabel = d?.data?.[0]?.value_classification || '';
+        this.fearGreedLive  = true;
       })
     );
   }

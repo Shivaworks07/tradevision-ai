@@ -34,7 +34,7 @@
 .st-stock { display:flex; flex-direction:column; min-width:0; b { font-family:'JetBrains Mono',monospace; color:var(--tv-cyan); } small { font-size:11px; color:var(--tv-text-3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } }
 .st-sig { display:inline-block; padding:2px 8px; border-radius:10px; font-size:11px; font-weight:700; white-space:nowrap;
   &.buy  { color:var(--tv-green); background:color-mix(in srgb, var(--tv-green) 12%, transparent); }
-  &.sell { color:var(--tv-red);   background:color-mix(in srgb, var(--tv-red) 12%, transparent); }
+  &.sell { color:var(--tv-red);   background:color-mix(in srgb, var(--tv-red) 8%, transparent); }
 }
 .st-conf { font-weight:800; font-family:'JetBrains Mono',monospace; }
 .st-num { font-family:'JetBrains Mono',monospace; font-size:12px; }

@@ -26,12 +26,16 @@ import { AnalysisModalComponent } from '../analysis-modal/analysis-modal.compone
 import { CallHistoryComponent } from '../call-history/call-history.component';
 import { FearGreedComponent } from '../fear-greed/fear-greed.component';
 import { SignalAlertService } from '../../services/signal-alert.service';
+import { binancePair } from '../../shared/symbols';
+import { CryptoAnalysisService } from '../../services/crypto-analysis.service';
+import { CryptoScannerComponent } from '../crypto-scanner/crypto-scanner.component';
+import { CryptoScanHit } from '../../services/crypto-scanner.service';
 
 interface CoinResult { id:string; symbol:string; name:string; thumb?:string; market_cap_rank?:number; }
 
 @Component({
     selector: 'app-crypto-terminal',
-    imports: [CommonModule, FormsModule, RouterLink, FeaturedTradesComponent, AnalysisModalComponent, CallHistoryComponent, FearGreedComponent],
+    imports: [CommonModule, FormsModule, RouterLink, FeaturedTradesComponent, AnalysisModalComponent, CallHistoryComponent, FearGreedComponent, CryptoScannerComponent],
     templateUrl: './crypto-terminal.component.html',
     changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./crypto-terminal.component.scss']
@@ -56,6 +60,8 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
   private smc      = inject(SmcEngineService);
   private regime   = inject(MarketRegimeService);
   risk     = inject(RiskEngineService);
+  private cryptoAnalysis = inject(CryptoAnalysisService);
+  private host = inject<ElementRef<HTMLElement>>(ElementRef);
   regimeState: RegimeState | null = null;
   tradeRisk:   TradeRisk   | null = null;
   private of       = inject(OrderFlowService);
@@ -87,13 +93,13 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
     'BTC':'BTCUSDT','ETH':'ETHUSDT','SOL':'SOLUSDT','BNB':'BNBUSDT','XRP':'XRPUSDT',
     'ADA':'ADAUSDT','AVAX':'AVAXUSDT','DOGE':'DOGEUSDT','DOT':'DOTUSDT','LINK':'LINKUSDT',
     'ONDO':'ONDOUSDT','FET':'FETUSDT','NEAR':'NEARUSDT','UNI':'UNIUSDT','INJ':'INJUSDT',
-    'SHIB':'SHIBUSDT','LTC':'LTCUSDT','MATIC':'MATICUSDT','TRX':'TRXUSDT','XLM':'XLMUSDT',
+    'SHIB':'SHIBUSDT','LTC':'LTCUSDT','MATIC':'POLUSDT','POL':'POLUSDT','TRX':'TRXUSDT','XLM':'XLMUSDT',
     'APT':'APTUSDT','SUI':'SUIUSDT','ARB':'ARBUSDT','OP':'OPUSDT','GRT':'GRTUSDT',
     'FIL':'FILUSDT','ATOM':'ATOMUSDT','ALGO':'ALGOUSDT','VET':'VETUSDT','ICP':'ICPUSDT',
-    'HBAR':'HBARUSDT','RNDR':'RNDRUSDT','IMX':'IMXUSDT','WLD':'WLDUSDT','SEI':'SEIUSDT',
+    'HBAR':'HBARUSDT','RNDR':'RENDERUSDT','RENDER':'RENDERUSDT','IMX':'IMXUSDT','WLD':'WLDUSDT','SEI':'SEIUSDT',
     'TIA':'TIAUSDT','STRK':'STRKUSDT','PEPE':'PEPEUSDT','W':'WUSDT','JUP':'JUPUSDT',
     'JTO':'JTOUSDT','PYTH':'PYTHUSDT','THETA':'THETAUSDT','AAVE':'AAVEUSDT','MKR':'MKRUSDT',
-    'S':'SONICUSDT','OM':'OMUSDT','AXL':'AXLUSDT','BONK':'BONKUSDT','WIF':'WIFUSDT',
+    'S':'SUSDT','FTM':'SUSDT','OM':'OMUSDT','AXL':'AXLUSDT','BONK':'BONKUSDT','WIF':'WIFUSDT',
     'POPCAT':'POPCATUSDT','NEIRO':'NEIROUSDT','FLOKI':'FLOKIUSDT','MEW':'MEWUSDT',
   };
 
@@ -119,6 +125,20 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
   selectedBinance = 'BTCUSDT';
   selectedCoinId  = 'bitcoin';
   selectedInterval = '1h';
+
+  /** Shows a scanner result on the chart: that coin on the timeframe the scan used. */
+  openScanHit(h: CryptoScanHit) {
+    this.selectedSymbol  = h.symbol;
+    this.selectedName    = h.name;
+    this.selectedCoinId  = '';
+    this.selectedBinance = h.pair;
+    this.selectedInterval = h.tf;
+    this.coinSearch      = h.name;
+    this.showCoinDrop    = false;
+    this.loadCandles();
+    // The app scrolls inside its main panel, not the window.
+    this.host.nativeElement.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 
   // Timeframe tooltip
   showTfTooltip   = false;
@@ -406,7 +426,7 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
     this.selectedSymbol  = coin.symbol;
     this.selectedName    = coin.name;
     this.selectedCoinId  = coin.id;
-    this.selectedBinance = this.COIN_BINANCE_MAP[coin.symbol] || (coin.symbol+'USDT');
+    this.selectedBinance = this.COIN_BINANCE_MAP[coin.symbol] || binancePair(coin.symbol);
     this.coinSearch      = coin.name;
     this.showCoinDrop    = false;
     this.loadCandles();
@@ -581,8 +601,7 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
     this.countdownSub?.unsubscribe();
     this.loading=true; this.error='';
 
-    const higherTF1 = this.ta.nextHigherTF(this.selectedInterval);
-    const higherTF2 = this.ta.nextHigherTF(higherTF1);
+    const [higherTF1, higherTF2] = this.cryptoAnalysis.higherTfs(this.selectedInterval);
     const refreshMs = this.liveData.tfRefresh(this.selectedInterval);
 
     // Start countdown timer
@@ -601,7 +620,7 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
       next: ({ base, htf1, htf2 }) => {
         // A failed or blocked request comes back as an empty list, not an error.
         if (!base.length) {
-          this.error = `Couldn't load ${this.selectedName} prices from Binance. Check your connection and try again.`;
+          this.error = `Couldn't load ${this.selectedName} (${this.selectedBinance}) from Binance. It may not trade on Binance spot, or the connection failed.`;
           this.loading = false; this.cdr.markForCheck();
           return;
         }
@@ -609,33 +628,13 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
         this.rebuildChart();
         this.updateRSIChart();
         this.updateMACDChart();
-        // MTF analysis
-        // Run SMC + Volume Profile + Regime on candles (synchronous)
-        this.regimeState = this.regime.detect(base, this.selectedSymbol);
-        this.smcAnalysis = this.smc.analyze(base, this.selectedSymbol);
-        this.vpAnalysis  = this.vp.analyze(base);
-
-        // Quick SMC/VP data for TA engine
-        const regimeForTA = this.regimeState ? {
-          regime: this.regimeState.regime, label: this.regimeState.label,
-          emoji: this.regimeState.emoji, color: this.regimeState.color,
-          confidence: this.regimeState.confidence,
-          riskMultiplier: this.regimeState.strategy.riskMultiplier,
-          slMultiplier: this.regimeState.strategy.slMultiplier,
-          weightAdjustments: this.regimeState.weightAdjustments,
-          strategy: this.regimeState.strategy,
-          warnings: this.regimeState.warnings
-        } : undefined;
-
-        const smcForTA = this.smcAnalysis ? { bias: this.smcAnalysis.bias, biasStrength: this.smcAnalysis.biasStrength, entrySetup: this.smcAnalysis.entrySetup, structureBreaks: this.smcAnalysis.structureBreaks, orderBlocks: this.smcAnalysis.orderBlocks } : undefined;
-        const vpForTA  = this.vpAnalysis ? { priceLocation: this.vpAnalysis.priceLocation, poc: this.vpAnalysis.poc, vah: this.vpAnalysis.vah, val: this.vpAnalysis.val, bias: this.vpAnalysis.bias, nearestHVN: this.vpAnalysis.nearestHVN } : undefined;
-
-        this.tradeCall = this.ta.analyzeWithMTF(
-          base, this.selectedSymbol, this.selectedInterval,
-          htf1.length >= 30 ? htf1 : undefined,
-          htf2.length >= 30 ? htf2 : undefined,
-          'CRYPTO', smcForTA, undefined, vpForTA, regimeForTA
-        );
+        // Regime + SMC + volume profile + higher timeframes: the same call the crypto scanner makes.
+        const a = this.cryptoAnalysis.analyze(this.selectedSymbol, base, this.selectedInterval, htf1, htf2);
+        this.regimeState = a.regime;
+        this.smcAnalysis = a.smc;
+        this.vpAnalysis  = a.vp;
+        const { smc: smcForTA, vp: vpForTA, regime: regimeForTA } = a.inputs;
+        this.tradeCall = a.call;
 
         this.alertOnSignalChange();
         // Risk Engine

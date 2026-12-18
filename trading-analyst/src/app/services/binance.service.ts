@@ -81,7 +81,7 @@ export class BinanceService {
     { symbol: 'LINKUSDT', display: 'LINK/USDT', name: 'Chainlink' },
     { symbol: 'DOGEUSDT', display: 'DOGE/USDT', name: 'Dogecoin' },
     { symbol: 'DOTUSDT',  display: 'DOT/USDT',  name: 'Polkadot' },
-    { symbol: 'MATICUSDT',display: 'MATIC/USDT',name: 'Polygon' },
+    { symbol: 'POLUSDT',  display: 'POL/USDT',  name: 'Polygon' },
     { symbol: 'UNIUSDT',  display: 'UNI/USDT',  name: 'Uniswap' },
     { symbol: 'LTCUSDT',  display: 'LTC/USDT',  name: 'Litecoin' },
   ];

@@ -9,6 +9,7 @@ import { SmcEngineService } from '../../services/smc-engine.service';
 import { MarketRegimeService } from '../../services/market-regime.service';
 import { CurrencyService } from '../../services/currency.service';
 import { catchError, of } from 'rxjs';
+import { binancePair, currentNseSymbol } from '../../shared/symbols';
 
 type Market = 'CRYPTO' | 'STOCK' | 'FOREX';
 type ResultType = 'HIT_T1' | 'HIT_T2' | 'HIT_T3' | 'HIT_SL' | 'EXPIRED';
@@ -51,10 +52,10 @@ export class ReplayComponent implements OnInit, OnDestroy, AfterViewInit {
   showCryptSug = false;
   filteredSugg: string[] = [];
   readonly CRYPTO_LIST = [
-    'BTC','ETH','SOL','BNB','XRP','ADA','AVAX','DOGE','MATIC','NEAR',
+    'BTC','ETH','SOL','BNB','XRP','ADA','AVAX','DOGE','POL','NEAR',
     'INJ','ARB','OP','LINK','DOT','ATOM','UNI','LTC','PEPE','WIF',
     'ONDO','FET','SUI','APT','TAO','TIA','SEI','BONK','FLOKI','SHIB',
-    'TRX','XLM','VET','ALGO','HBAR','RNDR','IMX','GRT','AAVE','SNX',
+    'TRX','XLM','VET','ALGO','HBAR','RENDER','IMX','GRT','AAVE','SNX',
   ];
 
   // Indian Stock
@@ -191,11 +192,11 @@ export class ReplayComponent implements OnInit, OnDestroy, AfterViewInit {
     this.reset(false);
 
     if (this.activeMarket === 'CRYPTO') {
-      this.liveData.getCryptoKlinesOnce(this.cryptoSymbol + 'USDT', this.timeframe, this.selectedRange.limit)
+      this.liveData.getCryptoKlinesOnce(binancePair(this.cryptoSymbol), this.timeframe, this.selectedRange.limit)
         .subscribe(c => this.onCandlesLoaded(c));
 
     } else if (this.activeMarket === 'STOCK') {
-      const nse = this.stockInput.trim().toUpperCase() + '.NS';
+      const nse = currentNseSymbol(this.stockInput) + '.NS';
       const range = this.selectedRange.value; const interval = this.timeframe === '1wk' ? '1wk' : '1d';
       this.liveData.getIndianKlinesOnce(nse, range, interval)
         .subscribe(c => this.onCandlesLoaded(c));

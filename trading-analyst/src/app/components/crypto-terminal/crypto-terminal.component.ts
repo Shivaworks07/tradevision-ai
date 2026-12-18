@@ -534,9 +534,30 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
    */
   onAccountSizeChange(value: number) {
     if (!Number.isFinite(value) || value <= 0) return;
-    this.risk.updateParams({ accountSize: value });
+    // The input shows the account in the selected currency; the risk engine works in USD.
+    this.risk.updateParams({ accountSize: value / this.displayRate() });
     this.recomputeTradeRisk();
     this.cdr.markForCheck();
+  }
+
+  /** USD → display-currency multiplier (1 in USD mode). */
+  private displayRate(): number {
+    return this.currency.currency() === 'INR' ? this.currency.usdToInr() : 1;
+  }
+
+  /** Account size as shown in the input, in the selected currency. */
+  accountDisplay(): number {
+    return Math.round(this.risk.getParams().accountSize * this.displayRate());
+  }
+
+  /** Formats a USD money amount (risk, size, reward) in the selected currency.
+   *  `usdDigits` decimals apply in USD only; rupee amounts are rounded to whole ₹. */
+  money(usd: number, usdDigits = 0): string {
+    const inr = this.currency.currency() === 'INR';
+    const v = Math.abs(usd) * this.displayRate();
+    return inr
+      ? '₹' + v.toLocaleString('en-IN', { maximumFractionDigits: 0 })
+      : '$' + v.toLocaleString('en-US', { maximumFractionDigits: usdDigits });
   }
 
   private recomputeTradeRisk() {

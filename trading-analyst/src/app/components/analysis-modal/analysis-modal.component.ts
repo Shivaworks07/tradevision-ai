@@ -1,4 +1,4 @@
-import { Component, Input, Output, EventEmitter, inject, ChangeDetectionStrategy } from '@angular/core';
+import { Component, Input, Output, EventEmitter, inject, ChangeDetectionStrategy, OnChanges, SimpleChanges } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TradeCall } from '../../services/ta-engine.service';
 import { CurrencyService } from '../../services/currency.service';
@@ -12,7 +12,7 @@ import { AuthService } from '../../services/auth.service';
     changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./analysis-modal.component.scss']
 })
-export class AnalysisModalComponent {
+export class AnalysisModalComponent implements OnChanges {
   @Input() result: TradeCall | null = null;
   @Input() visible   = false;
   @Input() symbol    = '';
@@ -32,6 +32,24 @@ export class AnalysisModalComponent {
   saved = false;
   saveError: string | null = null;
   saving = false;
+  /** Which call was saved: market, symbol, timeframe and direction. */
+  private savedKey = '';
+
+  /** Each time the analysis is opened, or it switches to another coin or stock, timeframe or
+   *  direction, the call can be saved. Price polls that only move the entry while it is open keep
+   *  it "saved", so the same call isn't saved twice by accident. */
+  ngOnChanges(ch: SimpleChanges) {
+    const reopened = ch['visible'] && ch['visible'].currentValue && !ch['visible'].previousValue;
+    if (reopened || (this.saved && this.callKey() !== this.savedKey)) {
+      this.saved = false;
+      if (!this.saving) this.saveError = null;
+    }
+  }
+
+  private callKey(): string {
+    const r = this.result;
+    return r ? [this.market, this.symbol, r.timeframe, r.direction].join('|') : '';
+  }
 
   getSignalClass(): string {
     if (!this.result) return '';
@@ -78,11 +96,11 @@ export class AnalysisModalComponent {
   }
 
   saveCall() {
-  if (!this.result || !this.symbol) return;
+  if (!this.result || !this.symbol || this.result.direction === 'WAIT') return;
   this.saving = true;
   this.saveError = null;
   this.tradeHistory.saveCall(this.result as any, this.symbol, this.market).subscribe({
-    next: () => { this.saving = false; this.saved = true; this.callSaved.emit(); },
+    next: () => { this.saving = false; this.saved = true; this.savedKey = this.callKey(); this.callSaved.emit(); },
     error: (err: Error) => { this.saving = false; this.saveError = err.message || 'Could not save. Please try again.'; }
   });
 }

@@ -18,3 +18,13 @@ describe('renamed symbols', () => {
     expect(currentNseSymbol('RELIANCE.NS')).toBe('RELIANCE');
   });
 });
+
+import { serverTime } from './format';
+describe('serverTime', () => {
+  it('reads server times with or without a zone as the right instant', () => {
+    expect(serverTime('2026-12-18T10:47:30.164Z')).toBe(Date.UTC(2026, 11, 18, 10, 47, 30, 164));
+    expect(serverTime('2026-12-18T10:47:30.164')).toBe(Date.UTC(2026, 11, 18, 10, 47, 30, 164));
+    expect(serverTime('2026-12-18T16:17:30+05:30')).toBe(Date.UTC(2026, 11, 18, 10, 47, 30));
+    expect(serverTime('')).toBe(0);
+  });
+});

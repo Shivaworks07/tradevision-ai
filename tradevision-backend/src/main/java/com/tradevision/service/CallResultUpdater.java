@@ -103,6 +103,19 @@ public class CallResultUpdater {
                     // anyway (neither startsWith "HIT_T" nor equals "HIT_SL").
                     continue;
                 }
+                // A WAIT call has no position to score (it was being treated as a SHORT); calls
+                // like that can no longer be saved, and any older one is closed as expired.
+                if (!"LONG".equals(call.getDirection()) && !"SHORT".equals(call.getDirection())) {
+                    TradeOutcome o = call.getOutcome() != null ? call.getOutcome() : new TradeOutcome();
+                    o.setResult("EXPIRED"); o.setResolvedAt(LocalDateTime.now());
+                    mongoTemplate.updateFirst(
+                        new org.springframework.data.mongodb.core.query.Query(
+                            org.springframework.data.mongodb.core.query.Criteria.where("id").is(call.getId())
+                                .and("outcome.result").is("PENDING")),
+                        new org.springframework.data.mongodb.core.query.Update().set("outcome", o),
+                        TradeCallRecord.class);
+                    continue;
+                }
                 PriceRange range = fetchPriceRange(call);
                 // Throttle AFTER the real network call, not before -- a call resolved by one of
                 // the continue branches above (already order-backed, or EXPIRED) never touches
@@ -171,21 +184,16 @@ public class CallResultUpdater {
                 return rangeFromBinanceKlines(mapper.readTree(resp));
             } else if ("STOCK".equals(call.getMarket())) {
                 String sym = call.getSymbol().contains(".") ? call.getSymbol() : call.getSymbol() + ".NS";
-                // Honest scope note: Yahoo's own chart API only accepts a fixed set of range
-                // buckets, not an arbitrary start/end window the way Binance's klines do -- the
-                // closest bucket that still covers the elapsed window is used, which means an
-                // older STOCK call's range check is coarser (daily, not intraday) than a CRYPTO
-                // call's. Still strictly more accurate than the single point-in-time price this
-                // replaces, and stock calls are a secondary path for this application (a crypto
-                // auto-trading bot, per this project's own README) -- a fully accurate
-                // arbitrary-range intraday history for equities would need a real, licensed
-                // market-data provider this repository has no access to.
-                String rangeParam = elapsedHours < 24 ? "1d" : elapsedHours < 24 * 5 ? "5d" : "1mo";
-                String interval = elapsedHours < 24 ? "5m" : elapsedHours < 24 * 5 ? "15m" : "1d";
+                // Only candles from the call's own time onward: a fixed range (1d/5d/1mo) also
+                // covered prices from before the call was saved, which could mark a target or the
+                // stop as hit by a move that happened before the call existed.
+                long fromSec = calledAtMillis / 1000;
+                long toSec = System.currentTimeMillis() / 1000;
+                String interval = elapsedHours < 24 * 5 ? "5m" : "1h";
                 String resp = restTemplate.getForObject(
-                    "https://query1.finance.yahoo.com/v8/finance/chart/" + sym + "?range=" + rangeParam
-                        + "&interval=" + interval, String.class);
-                return rangeFromYahooChart(mapper.readTree(resp));
+                    "https://query1.finance.yahoo.com/v8/finance/chart/" + sym + "?period1=" + fromSec
+                        + "&period2=" + toSec + "&interval=" + interval, String.class);
+                return rangeFromYahooChart(mapper.readTree(resp), fromSec);
             }
         } catch (Exception e) {
             log.warn("[Updater] {}: failed to fetch price range ({})", call.getSymbol(), e.getMessage());
@@ -207,18 +215,21 @@ public class CallResultUpdater {
         return new PriceRange(high, low);
     }
 
-    private PriceRange rangeFromYahooChart(JsonNode chart) {
+    /** High and low of the candles that start at or after {@code fromSec}; earlier candles are ignored. */
+    PriceRange rangeFromYahooChart(JsonNode chart, long fromSec) {
         JsonNode quote = chart.at("/chart/result/0/indicators/quote/0");
         if (quote.isMissingNode()) return null;
+        JsonNode times = chart.at("/chart/result/0/timestamp");
         JsonNode highs = quote.path("high");
         JsonNode lows = quote.path("low");
         double high = Double.NEGATIVE_INFINITY;
         double low = Double.POSITIVE_INFINITY;
-        for (JsonNode h : highs) {
-            if (!h.isNull()) high = Math.max(high, h.asDouble());
-        }
-        for (JsonNode l : lows) {
-            if (!l.isNull()) low = Math.min(low, l.asDouble());
+        for (int i = 0; i < highs.size(); i++) {
+            // A candle that opened before the call also holds prices from before it.
+            if (times.isArray() && i < times.size() && times.get(i).asLong() < fromSec) continue;
+            JsonNode h = highs.get(i), l = i < lows.size() ? lows.get(i) : null;
+            if (h != null && !h.isNull()) high = Math.max(high, h.asDouble());
+            if (l != null && !l.isNull()) low = Math.min(low, l.asDouble());
         }
         if (Double.isInfinite(high) || Double.isInfinite(low)) {
             // Every bar in range was null (e.g. a market holiday) -- fall back to the single

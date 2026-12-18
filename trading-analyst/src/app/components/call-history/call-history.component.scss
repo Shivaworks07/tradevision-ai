@@ -47,6 +47,7 @@
     &.expired { background:rgba(var(--tv-line-2-rgb),0.1); color:var(--tv-text-3); }
   }
   .cr-time { font-size: 11px; color: var(--tv-text-3); font-family:'JetBrains Mono',monospace; margin-left: auto; }
+  .cr-tf { font-size: 11px; font-weight: 700; color: var(--tv-text-2); padding: 1px 6px; border-radius: 6px; border: 1px solid var(--tv-line-2); }
   .cr-conf { font-size: 11px; color: var(--tv-text-3); }
 }
 
@@ -56,7 +57,7 @@
     font-size: 11px; font-family:'JetBrains Mono',monospace;
     padding: 1px 5px; border-radius: 4px; background: var(--tv-bg-1);
     &.entry { color:var(--tv-cyan); } &.sl { color:var(--tv-red); }
-    &.t1 { color:rgba(0,255,136,0.6); } &.t2 { color:rgba(0,255,136,0.8); } &.t3 { color:var(--tv-green); }
+    &.t1, &.t2, &.t3 { color:var(--tv-green); }
   }
 }
 

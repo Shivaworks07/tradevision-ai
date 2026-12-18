@@ -85,7 +85,9 @@ export class TradeHistoryService {
   };
   return this.http.post(`${this.API}/save`, body).pipe(
     switchMap(res => {
-      if (!res) return throwError(() => new Error('Server did not confirm the save.'));
+      if (!res || (res as any).success === false) {
+        return throwError(() => new Error((res as any)?.message || 'Server did not confirm the save.'));
+      }
       return of(res);
     }),
     catchError((err: HttpErrorResponse) => {

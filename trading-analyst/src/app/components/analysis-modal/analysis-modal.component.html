@@ -240,7 +240,10 @@
           }
           <!-- ROW 7: Save + Action buttons -->
           <div class="am-actions">
-            @if (auth.isLoggedIn && !saved) {
+            @if (auth.isLoggedIn && !saved && result.direction === 'WAIT') {
+              <div class="act-wait">⏸ WAIT calls aren't saved: there is no trade to track.</div>
+            }
+            @if (auth.isLoggedIn && !saved && result.direction !== 'WAIT') {
               <button class="act-save" (click)="saveCall()" [disabled]="saving">
                 {{ saving ? '⏳ Saving…' : '💾 Save Trade Call' }}
               </button>

@@ -26,7 +26,8 @@
                     {{c.direction === 'LONG' ? '📈' : c.direction === 'SHORT' ? '📉' : '⏸'}} {{c.direction}}
                   </span>
                   <span class="cr-result" [class]="resultClass(c.result)">{{resultLabel(c.result)}}</span>
-                  <span class="cr-time">{{timeAgo(c.calledAt)}}</span>
+                  <span class="cr-time" [attr.title]="'Saved ' + formatTime(c.calledAt) + ' IST'">{{timeAgo(c.calledAt)}} · {{formatTime(c.calledAt)}}</span>
+                  @if (c.timeframe) { <span class="cr-tf">{{c.timeframe}}</span> }
                   <span class="cr-conf">{{c.confidence}}%</span>
                   @if (c.outcome?.pnlR != null) {
                     <span class="cr-pnl"
@@ -60,8 +61,11 @@
                       <div class="crt-dot" [class]="resultClass(c.result)"></div>
                       <div class="crt-info">
                         <span class="crt-label">{{resultLabel(c.result)}}</span>
+                        @if (c.resolvedAt) {
+                          <span class="crt-time">{{formatTime(c.resolvedAt)}}</span>
+                        }
                         @if (c.outcome?.durationLabel) {
-                          <span class="crt-time">{{c.outcome!.durationLabel}}</span>
+                          <span class="crt-time">after {{c.outcome!.durationLabel}}</span>
                         }
                         @if (c.outcome?.pnlPct) {
                           <span class="crt-pnl" [class.pos]="c.outcome!.pnlPct! > 0" [class.neg]="c.outcome!.pnlPct! < 0">

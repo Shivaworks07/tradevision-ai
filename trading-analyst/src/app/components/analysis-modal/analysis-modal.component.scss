@@ -143,6 +143,7 @@
 /* ── Actions ────────────────────────────────────── */
 .am-actions { display:flex;align-items:center;gap:12px;padding-top:4px;border-top:1px solid var(--tv-bg-3);
 .act-save { flex:1;padding:11px;border-radius:10px;border:none;background:linear-gradient(135deg,var(--tv-purple),var(--tv-cyan));color:#fff;font-family:'Space Grotesk',sans-serif;font-size:13px;font-weight:700;cursor:pointer;transition:opacity 0.2s;&:hover{opacity:0.9;}&:disabled{opacity:0.6;cursor:default;} }
+.act-wait { flex:1;text-align:center;font-size:12px;font-weight:600;color:var(--tv-text-2); }
 .act-saved { flex:1;text-align:center;font-size:13px;font-weight:700;color:var(--tv-green); }
 .act-error { flex:1;display:flex;align-items:center;gap:10px;justify-content:center;font-size:12px;font-weight:600;color:var(--tv-red);
   .act-retry{padding:5px 12px;border-radius:8px;border:1px solid var(--tv-red);background:transparent;color:var(--tv-red);font-family:'Space Grotesk',sans-serif;font-size:11px;font-weight:700;cursor:pointer;&:hover{background:rgba(255,107,107,0.1);}}

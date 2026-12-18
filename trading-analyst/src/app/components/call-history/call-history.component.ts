@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { TradeHistoryService, SavedCall } from '../../services/trade-history.service';
 import { AuthService } from '../../services/auth.service';
 import { TaEngineService } from '../../services/ta-engine.service';
+import { serverTime } from '../../shared/format';
 
 @Component({
     selector: 'app-call-history',
@@ -97,13 +98,17 @@ export class CallHistoryComponent implements OnChanges {
          : 'expired';
   }
 
+  /** Date and time in India, e.g. "18 Dec, 4:21 pm". */
   formatTime(iso: string): string {
-    if (!iso) return '';
-    return new Date(iso).toLocaleTimeString('en-IN', {hour:'2-digit', minute:'2-digit', hour12:true, timeZone:'Asia/Kolkata'});
+    const t = serverTime(iso);
+    if (!t) return '';
+    return new Date(t).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
   }
 
   timeAgo(iso: string): string {
-    const diff = Date.now() - new Date(iso).getTime();
+    const t = serverTime(iso);
+    if (!t) return '';
+    const diff = Math.max(0, Date.now() - t);
     const m = Math.floor(diff / 60000);
     if (m < 60) return m + 'm ago';
     const h = Math.floor(m / 60);
@@ -111,3 +116,4 @@ export class CallHistoryComponent implements OnChanges {
     return Math.floor(h / 24) + 'd ago';
   }
 }
+

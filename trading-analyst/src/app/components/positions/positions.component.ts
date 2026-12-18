@@ -133,7 +133,8 @@ export class PositionsComponent implements OnInit, OnDestroy {
 
   /** What simply holding BTC did since the first trade: the bar the bot has to beat. */
   private loadBtcBenchmark(credentialId: string, since: string) {
-    const start = Date.parse(since.endsWith('Z') ? since : since + 'Z');
+    // The server now sends its times with a zone (…Z); older responses had none and were UTC.
+    const start = Date.parse(/(Z|[+-]\d\d:\d\d)$/.test(since) ? since : since + 'Z');
     if (!Number.isFinite(start)) return;
     const base = environment.binanceUrl;
     this.http.get<any[]>(`${base}/api/v3/klines?symbol=BTCUSDT&interval=1d&startTime=${start}&limit=1`).subscribe({

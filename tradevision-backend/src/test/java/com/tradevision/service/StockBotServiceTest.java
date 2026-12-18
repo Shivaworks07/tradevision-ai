@@ -272,19 +272,48 @@ class StockBotServiceTest {
     }
 
     @Test
-    void turningOnLiveTradingNeedsThePin() {
+    void tooManySignInAttemptsAreRefusedBeforeAngelOneIsCalled() {
+        org.mockito.Mockito.doThrow(new IllegalStateException("Too many Angel One sign-in attempts. Wait 15 minutes and try again."))
+            .when(kit.safety).checkConnectRate("u1");
+        assertThatThrownBy(() -> bot.connect("u1", new StockBotService.ConnectRequest("A123", "key-2", "1234", TOTP_SECRET)))
+            .hasMessageContaining("Too many");
+        verify(angel, never()).login(any(), any(), any(), any());
+    }
+
+    @Test
+    void liveBuysPauseWhenTheAccountIndexIsNotConfirmed() {
+        goLive();
+        when(kit.safety.liveBuysAllowed()).thenReturn(false);
+        quote("SBIN", 800);
+        signal("BUY", 82, 780, 830);
+        bot.runFor(account, at("2026-12-21T05:30:00Z"));
+        assertThat(store).isEmpty();
+        assertThat(account.getLastRunNote()).contains("Live buys paused");
+    }
+
+    @Test
+    void turningOnLiveTradingNeedsThePinAndTheEmailedCode() {
         goLive();
         account.setLive(false);
         when(angel.funds(session)).thenReturn(new ObjectMapper().createObjectNode());
 
-        assertThatThrownBy(() -> bot.updateSettings("u1", new StockBotService.SettingsRequest(null, true, null, null, null, null, "9999", null)))
+        assertThatThrownBy(() -> bot.updateSettings("u1", new StockBotService.SettingsRequest(null, true, null, null, null, null, "9999", null, null)))
             .hasMessageContaining("PIN");
         assertThat(account.isLive()).isFalse();
 
-        bot.updateSettings("u1", new StockBotService.SettingsRequest(null, true, null, null, null, null, "1234", null));
-        assertThat(account.isLive()).isTrue();
+        // The right PIN but a wrong or missing emailed code keeps paper mode.
+        org.mockito.Mockito.doThrow(new IllegalArgumentException("Invalid code."))
+            .when(kit.safety).verifyLiveOtp("u1", null);
+        assertThatThrownBy(() -> bot.updateSettings("u1", new StockBotService.SettingsRequest(null, true, null, null, null, null, "1234", null, null)))
+            .hasMessage("Invalid code.");
+        assertThat(account.isLive()).isFalse();
 
-        assertThatThrownBy(() -> bot.updateSettings("u1", new StockBotService.SettingsRequest(null, null, 100.0, null, null, null, null, null)))
+        bot.updateSettings("u1", new StockBotService.SettingsRequest(null, true, null, null, null, null, "1234", null, "482913"));
+        assertThat(account.isLive()).isTrue();
+        verify(kit.safety).verifyLiveOtp("u1", "482913");
+        verify(kit.safety, org.mockito.Mockito.atLeastOnce()).checkSignInCheckRate("u1");
+
+        assertThatThrownBy(() -> bot.updateSettings("u1", new StockBotService.SettingsRequest(null, null, 100.0, null, null, null, null, null, null)))
             .hasMessageContaining("between 500 and 200000");
     }
 
@@ -376,10 +405,10 @@ class StockBotServiceTest {
     @Test
     void theWatchListSettingIsCheckedAndAChangeScansOnTheNextRun() {
         account.setLastScanAt(MONDAY_11_IST);
-        assertThatThrownBy(() -> bot.updateSettings("u1", new StockBotService.SettingsRequest(null, null, null, null, null, null, null, "ALL_NSE")))
+        assertThatThrownBy(() -> bot.updateSettings("u1", new StockBotService.SettingsRequest(null, null, null, null, null, null, null, "ALL_NSE", null)))
             .isInstanceOf(IllegalArgumentException.class);
 
-        bot.updateSettings("u1", new StockBotService.SettingsRequest(null, null, null, null, null, null, null, "STARRED_NIFTY100"));
+        bot.updateSettings("u1", new StockBotService.SettingsRequest(null, null, null, null, null, null, null, "STARRED_NIFTY100", null));
         assertThat(account.scansNifty100()).isTrue();
         assertThat(account.getLastScanAt()).isNull();
         assertThat(bot.view("u1")).containsEntry("watchList", "STARRED_NIFTY100").containsEntry("scanSize", 100);

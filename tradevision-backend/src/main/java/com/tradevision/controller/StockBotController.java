@@ -45,6 +45,12 @@ public class StockBotController {
         return handle("Signed in to Angel One.", () -> bot.test(userId));
     }
 
+    @PostMapping("/live/request-otp")
+    public ResponseEntity<?> requestLiveOtp(@AuthenticationPrincipal String userId) {
+        return handle("We sent a code to your email. Enter it with your PIN to turn on live trading.",
+            () -> { bot.requestLiveOtp(userId); return null; });
+    }
+
     @PutMapping("/settings")
     public ResponseEntity<?> settings(@AuthenticationPrincipal String userId,
                                       @RequestBody StockBotService.SettingsRequest req) {

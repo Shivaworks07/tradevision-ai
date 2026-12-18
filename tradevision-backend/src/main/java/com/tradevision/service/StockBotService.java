@@ -73,6 +73,7 @@ public class StockBotService {
     private final StockQuoteService quotes;
     private final ServerSignalEngine engine;
     private final ShutdownState shutdownState;
+    private final StockBotSafety safety;
     private final StockBotOrders orders;
     private final DistributedLockService locks;
     /** This process's identity in the distributed lock. */
@@ -86,7 +87,7 @@ public class StockBotService {
     public StockBotService(StockBotAccountRepository accounts, StockBotTradeRepository trades, UserRepository users,
                            CredentialEncryptionService encryption, AngelOneClient angel, StockQuoteService quotes,
                            ServerSignalEngine engine, ShutdownState shutdownState, StockBotOrders orders,
-                           DistributedLockService locks) {
+                           DistributedLockService locks, StockBotSafety safety) {
         this.accounts = accounts;
         this.trades = trades;
         this.users = users;
@@ -97,6 +98,7 @@ public class StockBotService {
         this.shutdownState = shutdownState;
         this.orders = orders;
         this.locks = locks;
+        this.safety = safety;
     }
 
     void setClock(Clock clock) { this.clock = clock; orders.setClock(clock); }
@@ -108,7 +110,7 @@ public class StockBotService {
     public record ConnectRequest(String clientCode, String apiKey, String pin, String totpSecret) {}
 
     public record SettingsRequest(Boolean botEnabled, Boolean live, Double maxPerTradeInr, Integer maxOpenTrades,
-                                  Integer minConfidence, Double dailyLossLimitInr, String pin, String watchList) {}
+                                  Integer minConfidence, Double dailyLossLimitInr, String pin, String watchList, String otp) {}
 
     public StockBotAccount account(String userId) {
         return accounts.findByUserId(userId).orElseGet(() -> {
@@ -182,6 +184,7 @@ public class StockBotService {
         if (!Totp.isValidSecret(secret)) {
             throw new IllegalArgumentException("Enter the authenticator secret (the text under the QR code when you enable TOTP).");
         }
+        safety.checkConnectRate(userId);
 
         Session session;
         String name;
@@ -216,6 +219,7 @@ public class StockBotService {
     public Map<String, Object> test(String userId) {
         StockBotAccount a = account(userId);
         if (!a.hasCredentials()) throw new IllegalArgumentException("Connect your Angel One account first.");
+        safety.checkSignInCheckRate(userId);
         Map<String, Object> r = new LinkedHashMap<>();
         withSession(a, s -> {
             JsonNode funds = angel.funds(s);
@@ -245,11 +249,15 @@ public class StockBotService {
 
         if (Boolean.TRUE.equals(req.live()) && !a.isLive()) {
             if (!a.hasCredentials()) throw new IllegalArgumentException("Connect your Angel One account before turning on live trading.");
+            safety.checkSignInCheckRate(userId);
             String stored = encryption.decrypt(a.getEncryptedPin(), ctx("pin", userId));
             if (req.pin() == null || !MessageDigest.isEqual(stored.getBytes(StandardCharsets.UTF_8),
                     req.pin().trim().getBytes(StandardCharsets.UTF_8))) {
                 throw new IllegalArgumentException("Enter your Angel One PIN to turn on live trading.");
             }
+            // A signed-in browser session alone is not enough to start spending real money:
+            // the emailed code proves the account owner is here now.
+            safety.verifyLiveOtp(userId, req.otp());
             sessions.remove(userId);
             withSession(a, s -> angel.funds(s)); // proves the sign-in works right now
             a.setLive(true);
@@ -368,6 +376,14 @@ public class StockBotService {
     }
 
     /** The user has checked a trade flagged for review in the Angel One app; the bot may act on it again. */
+    /** Sends the one-time code needed to switch to live trading. */
+    public void requestLiveOtp(String userId) {
+        StockBotAccount a = account(userId);
+        if (!a.hasCredentials()) throw new IllegalArgumentException("Connect your Angel One account before turning on live trading.");
+        if (a.isLive()) throw new IllegalArgumentException("Live trading is already on.");
+        safety.sendLiveOtp(userId);
+    }
+
     public StockBotTrade markChecked(String userId, String tradeId) {
         StockBotTrade t = trades.findById(tradeId).filter(x -> userId.equals(x.getUserId()))
             .orElseThrow(() -> new IllegalArgumentException("No such trade."));
@@ -486,6 +502,10 @@ public class StockBotService {
         }
         if (!entryWindow(now)) return;
         if (a.isLive() && s == null) return;
+        if (a.isLive() && !safety.liveBuysAllowed()) {
+            notes.add("Live buys paused: the database could not confirm one bot account per user. Ask the admin to check the logs.");
+            return;
+        }
         if (!stillOwner.getAsBoolean()) { notes.add("Stopped: another run took over."); return; }
 
         List<StockBotTrade> stillActive = trades.findByUserIdAndStatusIn(a.getUserId(), StockBotTrade.ACTIVE);

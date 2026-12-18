@@ -42,6 +42,8 @@ export class StockBotComponent implements OnInit, OnDestroy {
   dailyLossLimitInr = 2000;
   watchList: 'STARRED' | 'STARRED_NIFTY100' = 'STARRED';
   livePin = '';
+  liveOtp = '';
+  codeSent = signal(false);
 
   ngOnInit() {
     this.load();
@@ -69,6 +71,8 @@ export class StockBotComponent implements OnInit, OnDestroy {
     this.dailyLossLimitInr = v.dailyLossLimitInr;
     this.watchList = v.watchList ?? 'STARRED';
     this.livePin = '';
+    this.liveOtp = '';
+    this.codeSent.set(false);
   }
 
   get switchingToLive(): boolean { return this.mode === 'LIVE' && !this.view()?.live; }
@@ -101,6 +105,10 @@ export class StockBotComponent implements OnInit, OnDestroy {
       this.flash('error', 'Enter your Angel One PIN to turn on live trading.');
       return;
     }
+    if (this.switchingToLive && !this.liveOtp.trim()) {
+      this.flash('error', this.codeSent() ? 'Enter the code we sent to your email.' : 'Press Send code, then enter the code from your email.');
+      return;
+    }
     this.busy.set(true);
     this.api.saveSettings({
       botEnabled: this.botEnabled,
@@ -111,9 +119,19 @@ export class StockBotComponent implements OnInit, OnDestroy {
       dailyLossLimitInr: Number(this.dailyLossLimitInr),
       watchList: this.watchList,
       pin: this.switchingToLive ? this.livePin : undefined,
+      otp: this.switchingToLive ? this.liveOtp.trim() : undefined,
     }).subscribe({
       next: r => { this.done(r.message); this.apply(r.data); },
-      error: e => { this.fail(e); this.livePin = ''; },
+      error: e => { this.fail(e); this.livePin = ''; this.liveOtp = ''; },
+    });
+  }
+
+  /** Emails the one-time code needed to switch to live trading. */
+  sendLiveCode() {
+    this.busy.set(true);
+    this.api.requestLiveOtp().subscribe({
+      next: r => { this.codeSent.set(true); this.done(r.message); },
+      error: e => this.fail(e),
     });
   }
 

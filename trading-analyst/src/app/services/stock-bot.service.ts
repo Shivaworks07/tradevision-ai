@@ -69,6 +69,8 @@ export interface StockBotSettings {
   dailyLossLimitInr?: number;
   watchList?: 'STARRED' | 'STARRED_NIFTY100';
   pin?: string;
+  /** The emailed code, needed with the PIN to switch to live. */
+  otp?: string;
 }
 
 interface ApiResponse<T> { success: boolean; message: string; data: T; }
@@ -101,6 +103,11 @@ export class StockBotService {
 
   close(tradeId: string): Observable<ApiResponse<StockBotView>> {
     return this.http.post<ApiResponse<StockBotView>>(`${this.API}/trades/${encodeURIComponent(tradeId)}/close`, {});
+  }
+
+  /** Emails the one-time code needed to switch to live trading. */
+  requestLiveOtp(): Observable<ApiResponse<null>> {
+    return this.http.post<ApiResponse<null>>(`${this.API}/live/request-otp`, {});
   }
 
   /** Tells the bot you have checked a flagged trade at Angel One, so it follows the trade up again. */

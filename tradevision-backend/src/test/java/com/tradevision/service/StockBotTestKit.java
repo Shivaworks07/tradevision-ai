@@ -60,6 +60,7 @@ class StockBotTestKit {
     final StockQuoteService quotes = mock(StockQuoteService.class);
     final ServerSignalEngine engine = mock(ServerSignalEngine.class);
     final CredentialEncryptionService enc = mock(CredentialEncryptionService.class);
+    final StockBotSafety safety = mock(StockBotSafety.class);
     final FakeLocks locks = new FakeLocks();
     final FakeBroker broker = new FakeBroker();
 
@@ -128,6 +129,8 @@ class StockBotTestKit {
             }
         });
 
+        when(safety.liveBuysAllowed()).thenReturn(true);
+
         User user = new User();
         user.setFavoriteStocks(favorites);
         when(users.findById("u1")).thenReturn(Optional.of(user));
@@ -137,7 +140,7 @@ class StockBotTestKit {
     StockBotService newBot() {
         StockBotOrders orders = new StockBotOrders(angel, trades);
         StockBotService bot = new StockBotService(accounts, trades, users, enc, angel, quotes, engine,
-            mock(ShutdownState.class), orders, locks);
+            mock(ShutdownState.class), orders, locks, safety);
         bot.setClock(clock);
         return bot;
     }

@@ -103,8 +103,14 @@
           <div class="sb-warn full" role="note">
             Live mode places real delivery orders with your money. Orders are refused unless they come from an IP registered in your SmartAPI app. Start with a small amount per trade.
           </div>
-          <label class="full">Angel One PIN, to confirm
+          <label>Angel One PIN, to confirm
             <input name="livePin" type="password" inputmode="numeric" [(ngModel)]="livePin" autocomplete="off" maxlength="6">
+          </label>
+          <label>Code from your email
+            <span class="sb-otp">
+              <input name="liveOtp" type="text" inputmode="numeric" [(ngModel)]="liveOtp" autocomplete="one-time-code" maxlength="8">
+              <button type="button" class="sb-btn small ghost" [disabled]="busy()" (click)="sendLiveCode()">{{ codeSent() ? 'Send again' : 'Send code' }}</button>
+            </span>
           </label>
         }
 

@@ -16,7 +16,7 @@ describe('StockBotComponent', () => {
   });
 
   function create(view: StockBotView) {
-    api = jasmine.createSpyObj('StockBotService', ['view', 'connect', 'test', 'saveSettings', 'disconnect', 'close', 'markChecked']);
+    api = jasmine.createSpyObj('StockBotService', ['view', 'connect', 'test', 'saveSettings', 'disconnect', 'close', 'markChecked', 'requestLiveOtp']);
     api.view.and.returnValue(of(view));
     TestBed.configureTestingModule({
       imports: [StockBotComponent],
@@ -56,9 +56,10 @@ describe('StockBotComponent', () => {
     expect(comp.pin).toBe('');
   });
 
-  it('asks for the PIN before switching to live, and sends it only then', () => {
+  it('asks for the PIN and the emailed code before switching to live, and sends them only then', () => {
     create(baseView({ connected: true }));
     api.saveSettings.and.returnValue(of({ success: true, message: 'Saved.', data: baseView({ connected: true, live: true }) }));
+    api.requestLiveOtp.and.returnValue(of({ success: true, message: 'We sent a code to your email.', data: null }));
     comp.mode = 'LIVE';
     comp.save();
     expect(api.saveSettings).not.toHaveBeenCalled();
@@ -66,11 +67,20 @@ describe('StockBotComponent', () => {
 
     comp.livePin = '1234';
     comp.save();
-    expect(api.saveSettings).toHaveBeenCalledWith(jasmine.objectContaining({ live: true, pin: '1234' }));
+    expect(api.saveSettings).not.toHaveBeenCalled();
+    expect(comp.message()?.text).toContain('Send code');
+
+    comp.sendLiveCode();
+    expect(api.requestLiveOtp).toHaveBeenCalled();
+    expect(comp.codeSent()).toBeTrue();
+    comp.liveOtp = ' 482913 ';
+    comp.save();
+    expect(api.saveSettings).toHaveBeenCalledWith(jasmine.objectContaining({ live: true, pin: '1234', otp: '482913' }));
 
     api.saveSettings.calls.reset();
-    comp.save();   // already live now: no PIN sent again
+    comp.save();   // already live now: no PIN or code sent again
     expect(api.saveSettings.calls.mostRecent().args[0].pin).toBeUndefined();
+    expect(api.saveSettings.calls.mostRecent().args[0].otp).toBeUndefined();
   });
 
   it('sends the Nifty 100 choice and tags trades the scan found', () => {

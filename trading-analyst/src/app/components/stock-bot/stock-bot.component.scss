@@ -116,3 +116,6 @@
   .sb-tiles { grid-template-columns:repeat(2, minmax(0, 1fr)); }
 }
 .sb-est { margin-left:3px;color:var(--tv-text-2);cursor:help; }
+.sb-otp { display:flex;gap:6px;align-items:center;
+  input { flex:1;min-width:0; }
+}

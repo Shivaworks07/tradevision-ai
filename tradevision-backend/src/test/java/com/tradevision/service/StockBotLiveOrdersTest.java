@@ -554,7 +554,7 @@ class StockBotLiveOrdersTest {
         assertThat(t.getStatus()).isEqualTo(StockBotTrade.CLOSED);  // the open trade still took its target
         assertThat(kit.account.getLastRunNote()).contains("Halted by the kill switch");
 
-        bot.updateSettings("u1", new StockBotService.SettingsRequest(true, null, null, null, null, null, null, null));
+        bot.updateSettings("u1", new StockBotService.SettingsRequest(true, null, null, null, null, null, null, null, null));
         assertThat(kit.account.getHaltedAt()).isNull();
     }
 }

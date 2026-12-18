@@ -34,6 +34,8 @@ public class StockBotTrade {
     private double target;
     private int confidence;
     private String signal;
+    /** Why the bot looked at this stock: STARRED or NIFTY100 (found by the scan). */
+    private String source;
     /** Shares of this stock already held before the bot bought: never sold by the bot. */
     private int heldBefore;
 

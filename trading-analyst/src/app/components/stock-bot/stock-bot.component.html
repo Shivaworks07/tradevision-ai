@@ -2,7 +2,7 @@
   <header class="sb-header">
     <div>
       <h1>Stock bot</h1>
-      <p>Buys your starred NSE stocks on confident BUY calls and sells at the stop-loss, the first target, or when the call turns to SELL. Delivery only, buys only. It runs on the server every 5 minutes while NSE is open.</p>
+      <p>Buys your starred NSE stocks (and, if you choose, the Nifty 100) on confident BUY calls and sells at the stop-loss, the first target, or when the call turns to SELL. Delivery only, buys only. It runs on the server every 5 minutes while NSE is open.</p>
     </div>
     @if (view(); as v) {
       <div class="sb-chips">
@@ -83,7 +83,7 @@
       <div class="sb-card-head"><h2 id="sb-set">Bot settings</h2></div>
       <form class="sb-form" (ngSubmit)="save()">
         <label class="sb-toggle-row full">
-          <span><b>Bot on</b><small>Checks your starred stocks every 5 minutes while NSE is open.</small></span>
+          <span><b>Bot on</b><small>{{ watchList === 'STARRED' ? 'Checks your starred stocks every 5 minutes while NSE is open.' : 'Checks your starred stocks every 5 minutes and the Nifty 100 every 15 while NSE is open.' }}</small></span>
           <input type="checkbox" name="botEnabled" [(ngModel)]="botEnabled" class="sb-toggle">
         </label>
 
@@ -91,6 +91,12 @@
           <legend>Mode</legend>
           <label class="sb-radio"><input type="radio" name="sb-mode" value="PAPER" [checked]="mode === 'PAPER'" (change)="mode = 'PAPER'"> <span><b>Paper</b><small>Records trades at real prices, no orders.</small></span></label>
           <label class="sb-radio" [class.disabled]="!v.connected"><input type="radio" name="sb-mode" value="LIVE" [checked]="mode === 'LIVE'" (change)="mode = 'LIVE'" [disabled]="!v.connected"> <span><b>Live</b><small>{{ v.connected ? 'Real orders on Angel One.' : 'Connect Angel One first.' }}</small></span></label>
+        </fieldset>
+
+        <fieldset class="sb-mode full">
+          <legend>Stocks to buy</legend>
+          <label class="sb-radio"><input type="radio" name="sb-watch" value="STARRED" [checked]="watchList === 'STARRED'" (change)="watchList = 'STARRED'"> <span><b>Starred only</b><small>Only stocks you starred.</small></span></label>
+          <label class="sb-radio"><input type="radio" name="sb-watch" value="STARRED_NIFTY100" [checked]="watchList === 'STARRED_NIFTY100'" (change)="watchList = 'STARRED_NIFTY100'"> <span><b>Starred + Nifty 100</b><small>Also scans {{ v.scanSize || 100 }} large, liquid stocks and buys the strongest calls.</small></span></label>
         </fieldset>
 
         @if (switchingToLive) {
@@ -145,7 +151,7 @@
       </div>
 
       @if (v.trades.length === 0) {
-        <p class="sb-desc">No trades yet. Star some NSE stocks, turn the bot on, and it will buy when one gets a BUY call of at least {{ v.minConfidence }}%.</p>
+        <p class="sb-desc">No trades yet. Star some NSE stocks or choose the Nifty 100 scan, turn the bot on, and it will buy when one gets a BUY call of at least {{ v.minConfidence }}%.</p>
       } @else {
         <div class="sb-table-wrap">
           <table class="sb-table">
@@ -158,6 +164,7 @@
                   <td>
                     <b>{{ t.symbol }}</b>
                     <span class="sb-tag" [class.live]="t.live">{{ t.live ? 'Live' : 'Paper' }}</span>
+                    @if (t.source === 'NIFTY100') { <span class="sb-tag scan" title="Found by the Nifty 100 scan">Scan</span> }
                     <small class="sb-sub">{{ when(t.openedAt) }} · {{ t.signal }} {{ t.confidence }}%</small>
                   </td>
                   <td>{{ t.quantity }}</td>

@@ -11,7 +11,7 @@ describe('StockBotComponent', () => {
 
   const baseView = (over: Partial<StockBotView> = {}): StockBotView => ({
     broker: 'ANGEL_ONE', connected: false, live: false, botEnabled: false,
-    maxPerTradeInr: 5000, maxOpenTrades: 3, minConfidence: 70, dailyLossLimitInr: 2000,
+    maxPerTradeInr: 5000, maxOpenTrades: 3, minConfidence: 70, dailyLossLimitInr: 2000, watchList: 'STARRED', scanSize: 100,
     marketOpen: true, trades: [], summary: { open: 0, closed: 0, wins: 0, pnl: 0, winRate: null }, ...over,
   });
 
@@ -71,6 +71,19 @@ describe('StockBotComponent', () => {
     api.saveSettings.calls.reset();
     comp.save();   // already live now: no PIN sent again
     expect(api.saveSettings.calls.mostRecent().args[0].pin).toBeUndefined();
+  });
+
+  it('sends the Nifty 100 choice and tags trades the scan found', () => {
+    create(baseView({ trades: [{ id: 't1', live: false, symbol: 'INFY', quantity: 3, entryPrice: 1500, entryConfirmed: true,
+      stopLoss: 1425, target: 1575, confidence: 88, signal: 'BUY', source: 'NIFTY100', status: 'OPEN', openedAt: '2026-12-21T05:30:00Z' }] }));
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('.sb-tag.scan')?.textContent).toContain('Scan');
+    api.saveSettings.and.returnValue(of({ success: true, message: 'Saved.', data: baseView({ watchList: 'STARRED_NIFTY100' }) }));
+    (el.querySelector('input[name=sb-watch][value=STARRED_NIFTY100]') as HTMLInputElement).click();
+    fixture.detectChanges();
+    expect(el.textContent).toContain('Nifty 100 every 15');
+    comp.save();
+    expect(api.saveSettings).toHaveBeenCalledWith(jasmine.objectContaining({ watchList: 'STARRED_NIFTY100' }));
   });
 
   it('lists trades with their outcome and P&L', () => {

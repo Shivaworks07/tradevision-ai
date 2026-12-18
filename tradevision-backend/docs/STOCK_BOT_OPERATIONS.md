@@ -47,20 +47,28 @@ it up from Angel One's order book on its next run.
 
 ## 3. Angel One: static IP and order rules
 
-Angel One's SmartAPI changes for SEBI's retail algo-trading framework (effective 1 April 2026,
-per Angel One's notice; check the current SmartAPI documentation before going live):
+Angel One's SmartAPI changes for NSE's implementation of SEBI's retail algo-trading framework,
+effective 1 April 2026. Checked on 18 Dec 2026 against Angel One's notice ("What's Changing in
+Angel One's SmartAPI Access from April 1, 2026") and the SmartAPI Orders documentation:
 
 - **Orders and GTTs must come from a registered static IP.** Place, modify and cancel order,
   and create, modify and cancel GTT, are only accepted from the primary (or optional secondary)
   static IP registered on the SmartAPI app. Other calls (sign-in, order book, holdings, prices)
   are not restricted.
 - **One static IP serves one Angel One client**, except members of one family under SEBI's
-  definition, on written request. Each person trading live needs their own registered IP.
-- **No market or IOC orders for algo/API trading.** The bot sends DAY limit orders priced off
+  definition, on written request. Each person trading live needs their own registered IP. The
+  registered IP can be changed at most once a calendar week.
+- **No market or IOC orders for algo/API trading** ("Market orders and IOC orders are now
+  strictly prohibited for algorithmic trading"; the Orders documentation separately says market
+  orders are converted to limit orders under Market Price Protection). The bot sends DAY limit orders priced off
   Angel One's own last price (buys 0.5% above, sells 1% below) and cancels anything unfilled
   after 3 minutes. Its stop-losses are GTT rules with a limit price 1% under the trigger.
-- **Order rate:** about 10 orders per second per exchange segment. The bot sends a few orders a
-  day per user, far below this.
+- **Order rate:** 10 orders per second per exchange segment without registering the algo with
+  the exchange. The bot sends a few orders a day per user, far below this.
+- **Order tags:** every bot order carries SmartAPI's optional `ordertag` (documented: under 20
+  characters; returned in the order book), `TV` + B/S + the end of the trade id. When a reply is
+  lost, the bot finds its own order by this tag, and only falls back to matching symbol, side,
+  product and quantity for untagged orders.
 
 **What this means for this deployment**
 

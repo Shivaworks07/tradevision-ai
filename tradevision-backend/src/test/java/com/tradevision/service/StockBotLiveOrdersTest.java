@@ -78,6 +78,32 @@ class StockBotLiveOrdersTest {
     }
 
     @Test
+    void theOrderTagTellsALostBuyApartFromTheUsersOwnIdenticalOrder() {
+        wantSbin();
+        // The user bought 6 SBIN themselves today: same symbol, side, product and quantity.
+        broker.book.put("U1", broker.order("U1", "complete", "BUY", 6, 6, 799.0));
+        broker.buy = Place.ACCEPT_BUT_LOSE_REPLY;
+
+        bot.runFor(kit.account, at("2026-12-21T05:30:00Z"));
+        bot.runFor(kit.account, at("2026-12-21T05:35:00Z"));
+
+        StockBotTrade t = only();
+        assertThat(t.isNeedsReview()).isFalse();             // without the tag this would be ambiguous
+        assertThat(t.getBuyOrderId()).isEqualTo("O1");
+        assertThat(t.getStatus()).isEqualTo(StockBotTrade.OPEN);
+        assertThat(broker.count("BUY")).isEqualTo(1);
+    }
+
+    @Test
+    void tagsAreShortLettersAndDigitsAndEachSellAttemptHasItsOwn() {
+        StockBotTrade t = new StockBotTrade();
+        t.setId("6766a1b2c3d4e5f60718293a");
+        assertThat(StockBotOrders.tag("B", t)).isEqualTo("TVBc3d4e5f60718293a").hasSizeLessThan(20).matches("[A-Za-z0-9]+");
+        assertThat(StockBotOrders.tag("S0", t)).hasSizeLessThan(20).startsWith("TVS0");
+        assertThat(StockBotOrders.tag("S1", t)).isNotEqualTo(StockBotOrders.tag("S0", t));
+    }
+
+    @Test
     void anAcceptedOrderWhoseReplyWasLostIsFoundInTheOrderBookAndNeverBoughtTwice() {
         wantSbin();
         broker.buy = Place.ACCEPT_BUT_LOSE_REPLY;
@@ -212,7 +238,9 @@ class StockBotLiveOrdersTest {
 
         bot.runFor(kit.account, at("2026-12-21T05:30:00Z"));
 
-        verify(kit.angel).placeDeliveryLimitOrder(kit.session, kit.sbin, "BUY", 6, new BigDecimal("805.35"));
+        verify(kit.angel).placeDeliveryLimitOrder(eq(kit.session), eq(kit.sbin), eq("BUY"), eq(6), eq(new BigDecimal("805.35")),
+            eq(StockBotOrders.tag("B", only())));
+        assertThat(only().getBuyOrderTag()).startsWith("TVB").hasSizeLessThan(20);
         assertThat(StockBotOrders.sellLimit(801.3)).isEqualByComparingTo("793.25");   // -1% = 793.287, down to the step
     }
 
@@ -350,7 +378,7 @@ class StockBotLiveOrdersTest {
 
         verify(kit.angel).cancelGtt(kit.session, "GTT9", "3045");
         // A limit 1% under Angel One's price (835), on the 0.05 step: 826.65.
-        verify(kit.angel).placeDeliveryLimitOrder(kit.session, kit.sbin, "SELL", 3, new BigDecimal("826.65"));
+        verify(kit.angel).placeDeliveryLimitOrder(kit.session, kit.sbin, "SELL", 3, new BigDecimal("826.65"), "TVS0L1");
         assertThat(t.getStatus()).isEqualTo(StockBotTrade.CLOSED);
         assertThat(t.getExitReason()).isEqualTo("TARGET");
         assertThat(t.getExitPrice()).isEqualTo(834.0);          // Angel One's fill, not the quote
@@ -444,7 +472,7 @@ class StockBotLiveOrdersTest {
         assertThat(t.getExitPrice()).isEqualTo(776.4);
         assertThat(t.isExitPriceEstimated()).isFalse();
         assertThat(t.getPnl()).isEqualTo(-70.8);
-        verify(kit.angel, never()).placeDeliveryLimitOrder(any(), any(), eq("SELL"), anyInt(), any());
+        verify(kit.angel, never()).placeDeliveryLimitOrder(any(), any(), eq("SELL"), anyInt(), any(), any());
     }
 
     @Test

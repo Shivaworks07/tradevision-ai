@@ -140,11 +140,16 @@ public class AngelOneClient {
     /**
      * Places a NORMAL delivery LIMIT order, valid for the day. The bot sends no market orders:
      * under Angel One's SEBI algo rules (April 2026) API orders must not be market or IOC, so a
-     * protective limit price is used instead.
+     * protective limit price is used instead. {@code orderTag} (optional; SmartAPI's documented
+     * "ordertag", under 20 characters) comes back in the order book, so an order whose reply was
+     * lost can be told apart from any other order.
      */
-    public String placeDeliveryLimitOrder(Session s, Scrip scrip, String side, int quantity, BigDecimal price) {
+    public String placeDeliveryLimitOrder(Session s, Scrip scrip, String side, int quantity, BigDecimal price, String orderTag) {
         if (quantity <= 0) throw new IllegalArgumentException("Quantity must be at least 1");
         if (price == null || price.signum() <= 0) throw new IllegalArgumentException("A limit order needs a price");
+        if (orderTag != null && !orderTag.matches("^[A-Za-z0-9]{1,19}$")) {
+            throw new IllegalArgumentException("An order tag is 1 to 19 letters or digits");
+        }
         ObjectNode body = mapper.createObjectNode();
         body.put("variety", "NORMAL");
         body.put("tradingsymbol", scrip.tradingSymbol());
@@ -158,6 +163,7 @@ public class AngelOneClient {
         body.put("squareoff", "0");
         body.put("stoploss", "0");
         body.put("quantity", String.valueOf(quantity));
+        if (orderTag != null) body.put("ordertag", orderTag);
         JsonNode data = call(HttpMethod.POST, PLACE_ORDER, s.apiKey(), s.jwtToken(), body);
         String id = text(data, "orderid");
         if (id.isEmpty()) throw new AngelOneException("Angel One did not return an order id", "", false);

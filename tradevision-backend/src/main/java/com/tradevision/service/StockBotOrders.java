@@ -113,10 +113,13 @@ public class StockBotOrders {
         t.setEntryConfirmed(false);
         t.setBuyRequestedAt(clock.instant());
         t.setNote("Buy sent to Angel One; waiting for it to fill.");
+        // The id is chosen here so the order's tag is in the same save as the PENDING record.
+        if (t.getId() == null) t.setId(new org.bson.types.ObjectId().toHexString());
+        t.setBuyOrderTag(tag("B", t));
         trades.save(t);
 
         try {
-            t.setBuyOrderId(angel.placeDeliveryLimitOrder(s, scrip, "BUY", t.getRequestedQuantity(), buyLimit(ltp)));
+            t.setBuyOrderId(angel.placeDeliveryLimitOrder(s, scrip, "BUY", t.getRequestedQuantity(), buyLimit(ltp), t.getBuyOrderTag()));
         } catch (AngelOneException e) {
             if (e.isOutcomeUnknown()) {
                 t.setNote("No clear answer from Angel One about the buy (" + e.getMessage()
@@ -277,10 +280,11 @@ public class StockBotOrders {
         t.setSellRequestedQuantity(held);
         t.setSellRequestedAt(clock.instant());
         t.setSellOrderId(null);
+        t.setSellOrderTag(tag("S" + (t.getExitAttempts() % 10), t));
         t.setNote("Sell sent to Angel One; waiting for it to fill.");
         trades.save(t);
         try {
-            t.setSellOrderId(angel.placeDeliveryLimitOrder(s, scrip(t), "SELL", held, sellLimit(ref)));
+            t.setSellOrderId(angel.placeDeliveryLimitOrder(s, scrip(t), "SELL", held, sellLimit(ref), t.getSellOrderTag()));
         } catch (AngelOneException e) {
             if (e.isOutcomeUnknown()) {
                 t.setNote("No clear answer from Angel One about the sell (" + e.getMessage() + "). The bot checks its order book before doing anything else.");
@@ -443,8 +447,30 @@ public class StockBotOrders {
      * trades in one stock, the remaining risk is a matching order the user placed by hand; more
      * than one match is never guessed at.
      */
+    /**
+     * An order tag for this trade: "TV", the kind of order, and the end of the trade id (under the
+     * 20 characters SmartAPI allows). A sell carries its attempt number so a cancelled earlier
+     * sell is never mistaken for the current one.
+     */
+    static String tag(String kind, StockBotTrade t) {
+        String id = t.getId() == null ? "" : t.getId().replaceAll("[^A-Za-z0-9]", "");
+        String tag = "TV" + kind + id.substring(Math.max(0, id.length() - (19 - 2 - kind.length())));
+        return tag.length() > 19 ? tag.substring(0, 19) : tag;
+    }
+
+    /**
+     * The bot's own order in the book when its id was never saved: the order carrying this
+     * trade's tag, or else (for orders sent before tags, or if Angel One dropped the tag) an
+     * untagged order of the same symbol, side, product and quantity not linked to another trade.
+     */
     private List<OrderInfo> unclaimed(List<OrderInfo> book, StockBotTrade t, String side, int qty) {
+        String tag = "BUY".equals(side) ? t.getBuyOrderTag() : t.getSellOrderTag();
+        if (tag != null) {
+            List<OrderInfo> tagged = book.stream().filter(o -> tag.equals(o.orderTag())).toList();
+            if (!tagged.isEmpty()) return tagged;
+        }
         return book.stream()
+            .filter(o -> o.orderTag() == null || o.orderTag().isBlank())
             .filter(o -> t.getTradingSymbol().equalsIgnoreCase(o.tradingSymbol()) && side.equals(o.side())
                 && "DELIVERY".equals(o.productType()) && ("LIMIT".equals(o.orderType()) || "MARKET".equals(o.orderType()))
                 && o.quantity() == qty

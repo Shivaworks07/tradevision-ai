@@ -234,7 +234,7 @@ class StockBotTestKit {
                 if (orderBookDown) throw new AngelOneException(AngelOneClient.UNREACHABLE, "", false, true);
                 return new ArrayList<>(book.values());
             });
-            when(angel.placeDeliveryLimitOrder(any(), any(), anyString(), anyInt(), any())).thenAnswer(i -> {
+            when(angel.placeDeliveryLimitOrder(any(), any(), anyString(), anyInt(), any(), any())).thenAnswer(i -> {
                 String side = i.getArgument(2);
                 int qty = i.getArgument(3);
                 Place how = "BUY".equals(side) ? buy : sell;
@@ -253,7 +253,8 @@ class StockBotTestKit {
                     case REJECT_LATER -> "rejected";
                     default -> "open";
                 };
-                book.put(id, order(id, status, side, qty, filled, filled > 0 ? fillPrice : 0));
+                String tag = i.getArgument(5);
+                book.put(id, order(id, status, side, qty, filled, filled > 0 ? fillPrice : 0, tag == null ? "" : tag));
                 held += "BUY".equals(side) ? filled : -filled;
                 if (bookDownAfterPlace) orderBookDown = true;
                 if (how == Place.ACCEPT_BUT_LOSE_REPLY) throw new AngelOneException(AngelOneClient.UNREACHABLE, "", false, true);
@@ -273,15 +274,19 @@ class StockBotTestKit {
             doAnswer(i -> {
                 String id = i.getArgument(2);
                 OrderInfo o = book.get(id);
-                book.put(id, order(id, "cancelled", o.side(), o.quantity(), o.filled(), o.averagePrice()));
+                book.put(id, order(id, "cancelled", o.side(), o.quantity(), o.filled(), o.averagePrice(), o.orderTag()));
                 return null;
             }).when(angel).cancelOrder(any(), any(), anyString());
         }
 
         OrderInfo order(String id, String status, String side, int qty, int filled, double avg) {
+            return order(id, status, side, qty, filled, avg, "");
+        }
+
+        OrderInfo order(String id, String status, String side, int qty, int filled, double avg, String tag) {
             return new OrderInfo(id, status, "SBIN-EQ", side, "DELIVERY", "LIMIT", qty, filled,
                 "complete".equals(status) || "cancelled".equals(status) || "rejected".equals(status) ? 0 : qty - filled,
-                avg, "rejected".equals(status) ? "RMS: margin exceeded" : "", "NORMAL", "");
+                avg, "rejected".equals(status) ? "RMS: margin exceeded" : "", "NORMAL", tag);
         }
 
         long count(String side) { return placed.stream().filter(p -> p.startsWith(side)).count(); }

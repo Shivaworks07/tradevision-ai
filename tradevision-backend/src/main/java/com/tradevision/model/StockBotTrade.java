@@ -79,8 +79,12 @@ public class StockBotTrade {
     private double soldValue;
 
     private String buyOrderId;
+    /** The ordertag sent with the buy, saved before it is sent: finds the order if its reply is lost. */
+    private String buyOrderTag;
     private Instant buyRequestedAt;
     private String sellOrderId;
+    /** The ordertag sent with the latest sell attempt. */
+    private String sellOrderTag;
     /** Shares asked for in the outstanding sell order. */
     private int sellRequestedQuantity;
     private Instant sellRequestedAt;

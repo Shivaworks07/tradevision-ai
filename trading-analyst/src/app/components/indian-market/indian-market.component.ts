@@ -18,6 +18,7 @@ import { TradeHistoryService } from '../../services/trade-history.service';
 import { formatInr } from '../../shared/format';
 import { StockAnalysisService } from '../../services/stock-analysis.service';
 import { MarketHoursService } from '../../services/market-hours.service';
+import { SignalAlertService } from '../../services/signal-alert.service';
 import { StockScannerComponent } from '../stock-scanner/stock-scanner.component';
 import { ScanHit } from '../../services/stock-scanner.service';
 
@@ -35,6 +36,7 @@ export class IndianMarketComponent implements OnInit, OnDestroy {
   private tradeHistory = inject(TradeHistoryService);
   private stockAnalysis = inject(StockAnalysisService);
   hours = inject(MarketHoursService);
+  private signalAlerts = inject(SignalAlertService);
   selectedForHistory = '';
   historyRefresh = 0;
   chartSymbol = '';
@@ -207,6 +209,8 @@ export class IndianMarketComponent implements OnInit, OnDestroy {
 
   private runAnalysisPipeline(stock: LiveQuote, data: any[], higherTf: any[] | undefined, tf: string) {
     this.tradeCall = this.stockAnalysis.analyze(stock.symbol, data, higherTf, tf);
+    // A swing call is watched afterwards, so a change raises an alert from any screen.
+    if (tf === '1D') this.signalAlerts.followStock(stock.symbol);
     this.modalVisible = true;
     this.analyzing    = '';
     this.selectedForHistory = stock.symbol;

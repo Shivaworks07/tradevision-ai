@@ -91,6 +91,19 @@
             <!-- Alerts tab -->
             @if (notifTab==='alerts') {
               <div class="np-body">
+                <div class="np-watch">
+                  @if (watch().coins + watch().stocks > 0) {
+                    <span class="npw-line"><span class="npw-dot" aria-hidden="true"></span>
+                      Watching {{watchSummary()}}@if (watch().lastCheck) { · checked {{alertAgo(watch().lastCheck!)}}}</span>
+                    @if (watch().stocks > 0 && !watch().nseOpen) {
+                      <span class="npw-note">Stocks are checked while NSE is open.</span>
+                    }
+                    <span class="npw-note">Alerts arrive while a TradeVision tab is open, even in the background or minimized.</span>
+                  } @else {
+                    <span class="npw-note">Star coins or stocks to get alerts when their call changes.
+                      <a routerLink="/app/watchlist" (click)="showNotifPanel=false">Open watchlist</a></span>
+                  }
+                </div>
                 @if (alertHistory.length === 0) {
                   <div class="np-empty">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" width="28" height="28" aria-hidden="true">

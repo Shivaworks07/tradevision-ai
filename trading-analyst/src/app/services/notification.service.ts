@@ -21,12 +21,15 @@ export interface NotificationPrefs {
 }
 
 const PREFS_KEY = 'tv_notif_prefs';
+const HISTORY_KEY = 'tv_alert_history';
+const HISTORY_MAX = 50;
 
 const DEFAULT_PREFS: NotificationPrefs = {
   enabled:       true,
   minConfidence: 65,
   directions:    ['LONG','SHORT'],
-  markets:       ['CRYPTO','STOCK','FOREX'],
+  // Forex is hidden for now; add 'FOREX' back with the Forex tab.
+  markets:       ['CRYPTO','STOCK'],
   signalTypes:   ['STRONG BUY','BUY','STRONG SELL','SELL'],
   onlyOnChange:  true,
 };
@@ -65,9 +68,22 @@ export class NotificationService {
   }
 
   // ── History ───────────────────────────────────────────────
-  private history: TradeAlert[] = [];
+  // Kept in localStorage so a reload, or coming back to a minimized tab, still shows them.
+  private history: TradeAlert[] = this.loadHistory();
   getHistory(): TradeAlert[] { return this.history; }
-  clearHistory() { this.history = []; }
+  clearHistory() { this.history = []; this.saveHistory(); }
+
+  private loadHistory(): TradeAlert[] {
+    try {
+      const saved = JSON.parse(localStorage.getItem(HISTORY_KEY) || '[]');
+      return Array.isArray(saved)
+        ? saved.filter(a => a && typeof a.symbol === 'string' && typeof a.timestamp === 'number').slice(0, HISTORY_MAX)
+        : [];
+    } catch { return []; }
+  }
+  private saveHistory() {
+    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(this.history)); } catch {}
+  }
 
   // ── Core notify — checks all preferences before firing ────
   notify(alert: TradeAlert): void {
@@ -91,26 +107,33 @@ export class NotificationService {
 
     // Store in history regardless of browser permission
     this.history.unshift(alert);
-    if (this.history.length > 100) this.history.pop();
+    if (this.history.length > HISTORY_MAX) this.history.length = HISTORY_MAX;
+    this.saveHistory();
 
     // Browser push notification
     if (!this.isPermitted) return;
     const icon  = dir === 'LONG' ? '📈' : '📉';
     const title = `${icon} ${alert.signal} — ${alert.symbol}`;
     const body  = [
-      `Confidence: ${alert.confidence}%`,
-      alert.market ? `Market: ${alert.market}` : '',
-      alert.prevSignal ? `Changed from: ${alert.prevSignal}` : '',
+      alert.prevSignal ? `Was ${alert.prevSignal}, now ${alert.signal}` : '',
+      `Confidence ${alert.confidence}%`,
+      alertPrice(alert),
+      alert.market === 'STOCK' ? 'NSE' : alert.market === 'CRYPTO' ? 'Crypto' : '',
     ].filter(Boolean).join(' · ');
 
     try {
+      // One notification per symbol: a newer change replaces the older one and sounds again.
       const n = new Notification(title, {
         body, icon:'/favicon.svg', badge:'/favicon.svg',
         tag: `tradevision-${alert.symbol}`,
+        renotify: true,
         requireInteraction: alert.confidence >= 85,
-      });
+      } as NotificationOptions);
       n.onclick = () => { window.focus(); n.close(); };
-      setTimeout(() => n.close(), 12000);
+      // While the app is on screen the bell shows it, so the pop-up can go. While the tab is
+      // in the background or the browser is minimized, it stays in the system's notification
+      // centre until the user sees it.
+      if (document.visibilityState === 'visible') setTimeout(() => n.close(), 12000);
     } catch {}
   }
 
@@ -126,4 +149,11 @@ export class NotificationService {
       prevSignal, timestamp: Date.now(),
     });
   }
+}
+
+/** "₹2,450.50" for NSE stocks, "$64,210" for crypto, nothing when unknown. */
+function alertPrice(a: TradeAlert): string {
+  if (!a.price || !isFinite(a.price)) return '';
+  if (a.market === 'STOCK') return '₹' + a.price.toLocaleString('en-IN', { maximumFractionDigits: 2 });
+  return '$' + a.price.toLocaleString('en-US', { maximumFractionDigits: a.price < 1 ? 6 : 2 });
 }

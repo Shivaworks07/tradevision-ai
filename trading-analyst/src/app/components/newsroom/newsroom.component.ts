@@ -34,7 +34,8 @@ export class NewsroomComponent implements OnInit, OnDestroy {
     { label:'All',           value:'ALL',    icon:'🌐' },
     { label:'Indian Stocks', value:'STOCKS', icon:'🇮🇳' },
     { label:'Crypto',        value:'CRYPTO', icon:'₿'  },
-    { label:'Forex',         value:'FOREX',  icon:'💱' },
+    // Forex is hidden for now; uncomment with the Forex tab.
+    // { label:'Forex',         value:'FOREX',  icon:'💱' },
     { label:'IPO',           value:'IPO',    icon:'🚀' },
     { label:'Gold',          value:'GOLD',   icon:'🥇' },
     { label:'Global',        value:'GLOBAL', icon:'📰' },

@@ -245,3 +245,6 @@
   &.price-up { color: var(--tv-green); }
   &.price-down { color: var(--tv-red); }
 }
+
+.closed-chip { color:var(--tv-red) !important; background:color-mix(in srgb, var(--tv-red) 10%, transparent) !important; border-color:color-mix(in srgb, var(--tv-red) 25%, transparent) !important; }
+.call-guide .closed-note { color:var(--tv-gold); }

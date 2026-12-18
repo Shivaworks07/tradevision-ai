@@ -6,10 +6,12 @@
       <p>130+ NSE/BSE stocks · Search any stock · Live via Yahoo Finance · Auto-refresh 60s</p>
     </div>
     <div class="hdr-right">
-      @if (anyStale()) {
+      @if (!hours.nse().open) {
+        <span class="live-chip closed-chip" [attr.title]="'Prices are from the last session' + (hours.nse().reason === 'holiday' ? ' (no trading today)' : '')">🔴 {{hours.nse().label}}</span>
+      } @else if (anyStale()) {
         <span class="live-chip stale-chip" title="Some prices below are not live right now: they may be old or placeholders.">🟡 Prices delayed</span>
       } @else {
-        <span class="live-chip">🟢 LIVE</span>
+        <span class="live-chip">🟢 LIVE · {{hours.nse().label}}</span>
       }
       <span class="section-badge" style="background:rgba(255,153,0,0.1);color:var(--tv-orange);border:1px solid rgba(255,153,0,0.2)">NSE/BSE</span>
     </div>
@@ -90,9 +92,14 @@
     }
   </div>
 
+  <app-stock-scanner (openCall)="openScanHit($event)"></app-stock-scanner>
+
   <p class="call-guide">
     <strong>⚡ Intraday</strong> finds a 15-minute entry that agrees with the 1-hour trend.
     <strong>📊 Swing</strong> finds a daily entry that agrees with the weekly trend.
+    @if (!hours.nse().open) {
+      <br><span class="closed-note">🔴 The market is closed, so intraday calls are off until it opens. Swing calls use the last close.</span>
+    }
   </p>
 
   @if (loading) {
@@ -137,7 +144,8 @@
             <span>Vol:{{(s.volume/1e6)|number:'1.1-1'}}M</span>
           </div>
           <div class="card-actions">
-            <button class="analyze-btn intraday-btn" (click)="analyzeIntraday(s)" [disabled]="analyzing===s.symbol" title="15m entry, confirmed by 1H trend">
+            <button class="analyze-btn intraday-btn" (click)="analyzeIntraday(s)" [disabled]="analyzing===s.symbol || !hours.nse().open"
+              [attr.title]="hours.nse().open ? '15m entry, confirmed by 1H trend' : 'Intraday calls need the market open. ' + hours.nse().label">
               {{analyzing===s.symbol && callMode==='INTRADAY' ?'⟳ Analyzing…':'⚡ Intraday'}}
             </button>
             <button class="analyze-btn" (click)="analyze(s)" [disabled]="analyzing===s.symbol" title="Daily entry, confirmed by Weekly trend">
@@ -203,6 +211,7 @@
   [symbol]="selectedStock?.symbol||''" [name]="selectedStock?.name||''"
   [currentPrice]="selectedStock?.price||0"
   [priceFormatter]="priceFormatter"
+  [note]="modalNote()"
   (close)="modalVisible=false">
 </app-analysis-modal>
 <div class="below-grid">

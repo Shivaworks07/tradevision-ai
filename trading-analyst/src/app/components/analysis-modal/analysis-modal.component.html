@@ -19,6 +19,7 @@
         </div>
         <button class="am-close" (click)="close.emit()">✕</button>
       </div>
+      @if (note) { <div class="am-note">{{note}}</div> }
       @if (result) {
         <div class="am-body">
           <!-- ROW 1: Confidence meter + Signal strength -->

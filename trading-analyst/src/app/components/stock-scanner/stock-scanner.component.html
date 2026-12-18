@@ -1,0 +1,82 @@
+<section class="scan" aria-labelledby="scan-title">
+  <div class="scan-head">
+    <div>
+      <h3 id="scan-title">🔎 Stock scanner</h3>
+      <p>Runs the same analysis as the cards over all {{scanner.universe.length}} stocks and lists only the setups you ask for.</p>
+    </div>
+    @if (scanner.running()) {
+      <button class="scan-btn stop" (click)="scanner.stop()">■ Stop</button>
+    } @else {
+      <button class="scan-btn" (click)="scan()">▶ Scan {{scanner.universe.length}} stocks</button>
+    }
+  </div>
+
+  <div class="scan-controls">
+    <div class="sc-group" role="group" aria-label="Call type">
+      <span class="sc-label">Call type</span>
+      <button class="sc-chip" [class.active]="mode==='SWING'" [disabled]="scanner.running()" (click)="mode='SWING'">📊 Swing</button>
+      <button class="sc-chip" [class.active]="mode==='INTRADAY'" [disabled]="scanner.running() || intradayBlocked()"
+        [attr.title]="intradayBlocked() ? 'Intraday scans need the market open. ' + hours.nse().label : null"
+        (click)="mode='INTRADAY'">⚡ Intraday</button>
+    </div>
+    <div class="sc-group" role="group" aria-label="Signals to show">
+      <span class="sc-label">Show</span>
+      @for (o of signalOptions; track o.value) {
+        <button class="sc-chip" [class.active]="signals().includes(o.value)" [attr.aria-pressed]="signals().includes(o.value)"
+          (click)="toggleSignal(o.value)">{{o.label}}</button>
+      }
+    </div>
+    <div class="sc-group sc-conf">
+      <label class="sc-label" for="scan-minconf">Confidence ≥ <b>{{minConf()}}%</b></label>
+      <input id="scan-minconf" type="range" min="50" max="95" step="5" [ngModel]="minConf()" (ngModelChange)="setMinConf($event)"
+        [attr.aria-valuetext]="minConf() + '%'">
+    </div>
+  </div>
+
+  @if (intradayBlocked()) {
+    <p class="scan-closed">🔴 {{hours.nse().label}}. Intraday scans are off until then; swing scans use the last close.</p>
+  }
+
+  @if (scanner.running()) {
+    <div class="scan-progress" role="status" aria-live="polite">
+      <div class="sp-bar"><div class="sp-fill" [style.width.%]="progressPct()"></div></div>
+      <span>Scanned {{scanner.done()}} of {{scanner.total()}} · {{results().length}} match so far</span>
+    </div>
+  }
+  @if (scanner.note()) { <p class="scan-note">{{scanner.note()}}</p> }
+
+  @if (scanner.finishedAt() && !scanner.running()) {
+    <p class="scan-meta">
+      {{scanner.mode()==='SWING' ? 'Swing' : 'Intraday'}} scan · {{ago(scanner.finishedAt())}}
+      @if (asOfLabel()) { · prices up to {{asOfLabel()}} }
+      · {{scanner.hits().length}} with a buy or sell call
+      @if (scanner.failed()) { · {{scanner.failed()}} without enough data }
+    </p>
+  }
+
+  @if (scanner.finishedAt() || scanner.running()) {
+    @if (results().length) {
+      <div class="scan-table" role="group" aria-label="Scan results">
+        <div class="st-row st-head" aria-hidden="true">
+          <span>Stock</span><span>Call</span><span>Confidence</span>
+          <span>Entry</span><span>Stop</span><span>Target 1</span><span>R:R</span>
+        </div>
+        @for (h of results(); track h.symbol) {
+          <button class="st-row" (click)="openCall.emit(h)" [attr.title]="'Open the full analysis for ' + h.name">
+            <span class="st-stock"><b>{{h.symbol}}</b><small>{{h.name}} · {{h.sector}}</small></span>
+            <span><span class="st-sig" [class]="'st-sig ' + sigClass(h.call.signal)">{{h.call.signal}}</span></span>
+            <span class="st-conf">{{h.call.confidence}}%</span>
+            <span class="st-num" data-label="Entry">{{inr(h.call.entry)}}</span>
+            <span class="st-num" data-label="Stop">{{inr(h.call.stopLoss)}}</span>
+            <span class="st-num" data-label="Target 1">{{inr(h.call.target1)}}</span>
+            <span class="st-num" data-label="R:R">{{h.call.rrRatio.replace(" : ", ":")}}</span>
+          </button>
+        }
+      </div>
+    } @else if (!scanner.running()) {
+      <div class="scan-empty">
+        No stock matches these filters. Try a lower confidence or add another call type.
+      </div>
+    }
+  }
+</section>

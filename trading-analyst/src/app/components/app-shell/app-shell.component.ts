@@ -100,6 +100,7 @@ export class AppShellComponent implements OnInit, OnDestroy {
     { label: 'Track Record',   icon: 'star',       route: '/app/accuracy' },
     { label: 'News',           icon: 'info',       route: '/app/news' },
     { label: 'Strategy Plans', icon: 'chart-line', route: '/app/strategy-plans' },
+    { label: 'Stock bot',      icon: 'stocks',     route: '/app/stock-bot' },
     { label: 'Bot connection', icon: 'shield',     route: '/app/broker' },
     { label: 'Settings',       icon: 'settings',   route: '/app/settings' },
   ];

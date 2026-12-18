@@ -1,0 +1,94 @@
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
+import { of, throwError } from 'rxjs';
+import { StockBotComponent } from './stock-bot.component';
+import { StockBotService, StockBotView } from '../../services/stock-bot.service';
+
+describe('StockBotComponent', () => {
+  let fixture: ComponentFixture<StockBotComponent>;
+  let comp: StockBotComponent;
+  let api: jasmine.SpyObj<StockBotService>;
+
+  const baseView = (over: Partial<StockBotView> = {}): StockBotView => ({
+    broker: 'ANGEL_ONE', connected: false, live: false, botEnabled: false,
+    maxPerTradeInr: 5000, maxOpenTrades: 3, minConfidence: 70, dailyLossLimitInr: 2000,
+    marketOpen: true, trades: [], summary: { open: 0, closed: 0, wins: 0, pnl: 0, winRate: null }, ...over,
+  });
+
+  function create(view: StockBotView) {
+    api = jasmine.createSpyObj('StockBotService', ['view', 'connect', 'test', 'saveSettings', 'disconnect', 'close']);
+    api.view.and.returnValue(of(view));
+    TestBed.configureTestingModule({
+      imports: [StockBotComponent],
+      providers: [provideRouter([]), { provide: StockBotService, useValue: api }],
+    });
+    fixture = TestBed.createComponent(StockBotComponent);
+    comp = fixture.componentInstance;
+    fixture.detectChanges();
+  }
+
+  afterEach(() => fixture?.destroy());
+
+  it('shows the connect form until Angel One is connected, and live mode is locked', () => {
+    create(baseView());
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.textContent).toContain('Paper mode works without an account');
+    const live = el.querySelector('input[type=radio][value=LIVE]') as HTMLInputElement;
+    expect(live.disabled).toBeTrue();
+  });
+
+  it('clears the PIN, key and secret after connecting', () => {
+    create(baseView());
+    api.connect.and.returnValue(of({ success: true, message: 'Angel One connected.', data: baseView({ connected: true, clientCode: 'A123', keyHint: 'ab12' }) }));
+    comp.clientCode = 'A123'; comp.pin = '1234'; comp.apiKey = 'key'; comp.totpSecret = 'SECRET';
+    comp.connect();
+    expect(api.connect).toHaveBeenCalledWith({ clientCode: 'A123', apiKey: 'key', pin: '1234', totpSecret: 'SECRET' });
+    expect([comp.pin, comp.apiKey, comp.totpSecret]).toEqual(['', '', '']);
+    expect(comp.message()?.type).toBe('ok');
+  });
+
+  it('shows Angel One\'s refusal and clears the PIN', () => {
+    create(baseView());
+    api.connect.and.returnValue(throwError(() => ({ error: { message: 'Angel One refused the sign-in: Invalid totp' } })));
+    comp.clientCode = 'A123'; comp.pin = '1234'; comp.apiKey = 'key'; comp.totpSecret = 'SECRET';
+    comp.connect();
+    expect(comp.message()).toEqual({ type: 'error', text: 'Angel One refused the sign-in: Invalid totp' });
+    expect(comp.pin).toBe('');
+  });
+
+  it('asks for the PIN before switching to live, and sends it only then', () => {
+    create(baseView({ connected: true }));
+    api.saveSettings.and.returnValue(of({ success: true, message: 'Saved.', data: baseView({ connected: true, live: true }) }));
+    comp.mode = 'LIVE';
+    comp.save();
+    expect(api.saveSettings).not.toHaveBeenCalled();
+    expect(comp.message()?.text).toContain('PIN');
+
+    comp.livePin = '1234';
+    comp.save();
+    expect(api.saveSettings).toHaveBeenCalledWith(jasmine.objectContaining({ live: true, pin: '1234' }));
+
+    api.saveSettings.calls.reset();
+    comp.save();   // already live now: no PIN sent again
+    expect(api.saveSettings.calls.mostRecent().args[0].pin).toBeUndefined();
+  });
+
+  it('lists trades with their outcome and P&L', () => {
+    create(baseView({
+      connected: true,
+      summary: { open: 1, closed: 1, wins: 1, pnl: 105, winRate: 100 },
+      trades: [
+        { id: 't1', live: true, symbol: 'SBIN', quantity: 3, entryPrice: 800, entryConfirmed: true, stopLoss: 780, target: 830,
+          confidence: 80, signal: 'BUY', status: 'CLOSED', exitReason: 'TARGET', exitPrice: 835, pnl: 105, openedAt: '2026-12-21T05:30:00Z' },
+        { id: 't2', live: false, symbol: 'TCS', quantity: 1, entryPrice: 3500, entryConfirmed: true, stopLoss: 3400, target: 3600,
+          confidence: 76, signal: 'BUY', status: 'OPEN', openedAt: '2026-12-21T06:00:00Z' },
+      ],
+    }));
+    const rows = fixture.nativeElement.querySelectorAll('tbody tr');
+    expect(rows.length).toBe(2);
+    expect(rows[0].textContent).toContain('Target hit');
+    expect(rows[0].textContent).toContain('+₹105');
+    expect(rows[1].textContent).toContain('Sell now');
+    expect(comp.statusLabel({ ...comp.view()!.trades[0], status: 'OPEN', entryConfirmed: false })).toBe('Buying');
+  });
+});

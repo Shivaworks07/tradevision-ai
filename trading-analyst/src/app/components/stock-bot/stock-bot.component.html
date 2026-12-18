@@ -1,0 +1,186 @@
+<div class="sb-wrap">
+  <header class="sb-header">
+    <div>
+      <h1>Stock bot</h1>
+      <p>Buys your starred NSE stocks on confident BUY calls and sells at the stop-loss, the first target, or when the call turns to SELL. Delivery only, buys only. It runs on the server every 5 minutes while NSE is open.</p>
+    </div>
+    @if (view(); as v) {
+      <div class="sb-chips">
+        <span class="sb-chip" [class.live]="v.live">{{ v.live ? 'Live' : 'Paper' }}</span>
+        <span class="sb-chip" [class.on]="v.botEnabled">{{ v.botEnabled ? 'Bot on' : 'Bot off' }}</span>
+        <span class="sb-chip" [class.on]="v.marketOpen">{{ v.marketOpen ? 'NSE open' : 'NSE closed' }}</span>
+      </div>
+    }
+  </header>
+
+  @if (message(); as m) {
+    <div class="sb-toast" [class.err]="m.type === 'error'" role="status">
+      <span>{{ m.text }}</span>
+      <button type="button" class="sb-x" (click)="message.set(null)" aria-label="Dismiss">×</button>
+    </div>
+  }
+
+  @if (loading()) {
+    <div class="sb-card sb-muted">Loading…</div>
+  } @else if (view(); as v) {
+
+    <!-- Angel One connection -->
+    <section class="sb-card" aria-labelledby="sb-conn">
+      <div class="sb-card-head">
+        <h2 id="sb-conn">Angel One account</h2>
+        @if (v.connected) { <span class="sb-ok">Connected</span> }
+      </div>
+
+      @if (v.connected) {
+        <dl class="sb-facts">
+          <div><dt>Name</dt><dd>{{ v.accountName || '—' }}</dd></div>
+          <div><dt>Client code</dt><dd>{{ v.clientCode }}</dd></div>
+          <div><dt>API key</dt><dd>•••• {{ v.keyHint }}</dd></div>
+          <div><dt>Last sign-in</dt><dd>{{ when(v.lastLoginAt) }}</dd></div>
+        </dl>
+        @if (testResult(); as r) {
+          <p class="sb-good">Signed in. Cash available: <b>{{ inr(r.availableCash) }}</b> · Holdings: <b>{{ r.holdings }}</b></p>
+        }
+        <div class="sb-actions">
+          <button type="button" class="sb-btn" [disabled]="busy()" (click)="test()">Check connection</button>
+          <button type="button" class="sb-btn ghost danger" [disabled]="busy()" (click)="disconnect()">Disconnect</button>
+        </div>
+      } @else {
+        <p class="sb-desc">Paper mode works without an account. To trade for real, connect Angel One. The details are checked with Angel One, then stored encrypted; they are never shown again.</p>
+        <form class="sb-form" (ngSubmit)="connect()" autocomplete="off">
+          <label>Client code
+            <input name="clientCode" [(ngModel)]="clientCode" autocomplete="off" autocapitalize="characters" spellcheck="false">
+          </label>
+          <label>PIN
+            <input name="pin" type="password" inputmode="numeric" [(ngModel)]="pin" autocomplete="off" maxlength="6">
+          </label>
+          <label>SmartAPI key
+            <input name="apiKey" type="password" [(ngModel)]="apiKey" autocomplete="off" spellcheck="false">
+          </label>
+          <label>Authenticator secret
+            <input name="totpSecret" type="password" [(ngModel)]="totpSecret" autocomplete="off" spellcheck="false">
+          </label>
+          <div class="sb-actions full">
+            <button type="submit" class="sb-btn" [disabled]="busy()">{{ busy() ? 'Checking…' : 'Connect' }}</button>
+            <button type="button" class="sb-link" (click)="showHelp = !showHelp" [attr.aria-expanded]="showHelp">
+              {{ showHelp ? 'Hide' : 'Where do I find these?' }}
+            </button>
+          </div>
+        </form>
+        @if (showHelp) {
+          <ol class="sb-help">
+            <li><b>Client code</b> and <b>PIN</b>: the ones you sign in to the Angel One app with.</li>
+            <li><b>SmartAPI key</b>: sign in at smartapi.angelone.in, create an app of type "Trading APIs", and copy its API key.</li>
+            <li><b>Authenticator secret</b>: on smartapi.angelone.in/enable-totp, turn on TOTP. Copy the text shown under the QR code (also add it to your authenticator app).</li>
+            <li><b>Static IP</b>: SEBI requires live API orders to come from an IP registered with Angel One. Add the server's IP to your SmartAPI app once we have one; until then use paper mode.</li>
+          </ol>
+        }
+      }
+    </section>
+
+    <!-- Bot settings -->
+    <section class="sb-card" aria-labelledby="sb-set">
+      <div class="sb-card-head"><h2 id="sb-set">Bot settings</h2></div>
+      <form class="sb-form" (ngSubmit)="save()">
+        <label class="sb-toggle-row full">
+          <span><b>Bot on</b><small>Checks your starred stocks every 5 minutes while NSE is open.</small></span>
+          <input type="checkbox" name="botEnabled" [(ngModel)]="botEnabled" class="sb-toggle">
+        </label>
+
+        <fieldset class="sb-mode full">
+          <legend>Mode</legend>
+          <label class="sb-radio"><input type="radio" name="sb-mode" value="PAPER" [checked]="mode === 'PAPER'" (change)="mode = 'PAPER'"> <span><b>Paper</b><small>Records trades at real prices, no orders.</small></span></label>
+          <label class="sb-radio" [class.disabled]="!v.connected"><input type="radio" name="sb-mode" value="LIVE" [checked]="mode === 'LIVE'" (change)="mode = 'LIVE'" [disabled]="!v.connected"> <span><b>Live</b><small>{{ v.connected ? 'Real orders on Angel One.' : 'Connect Angel One first.' }}</small></span></label>
+        </fieldset>
+
+        @if (switchingToLive) {
+          <div class="sb-warn full" role="note">
+            Live mode places real delivery orders with your money. Orders are refused unless they come from an IP registered in your SmartAPI app. Start with a small amount per trade.
+          </div>
+          <label class="full">Angel One PIN, to confirm
+            <input name="livePin" type="password" inputmode="numeric" [(ngModel)]="livePin" autocomplete="off" maxlength="6">
+          </label>
+        }
+
+        <label>Amount per trade (₹)
+          <input name="maxPerTradeInr" type="number" min="500" max="200000" step="500" [(ngModel)]="maxPerTradeInr">
+        </label>
+        <label>Most open trades
+          <input name="maxOpenTrades" type="number" min="1" max="10" [(ngModel)]="maxOpenTrades">
+        </label>
+        <label>Minimum confidence (%)
+          <input name="minConfidence" type="number" min="55" max="95" [(ngModel)]="minConfidence">
+        </label>
+        <label>Daily loss limit (₹)
+          <input name="dailyLossLimitInr" type="number" min="100" max="100000" step="100" [(ngModel)]="dailyLossLimitInr">
+        </label>
+        <div class="sb-actions full">
+          <button type="submit" class="sb-btn" [disabled]="busy()">Save</button>
+          <a routerLink="/app/watchlist" class="sb-link">Starred stocks →</a>
+        </div>
+      </form>
+    </section>
+
+    <!-- Activity -->
+    <section class="sb-card" aria-labelledby="sb-act">
+      <div class="sb-card-head"><h2 id="sb-act">Last run</h2></div>
+      @if (v.lastRunAt) {
+        <p class="sb-desc"><b>{{ when(v.lastRunAt) }}</b> · {{ v.lastRunNote || 'Nothing to do.' }}</p>
+      } @else {
+        <p class="sb-desc">The bot hasn't run yet. It runs while NSE is open (09:15–15:30 IST, weekdays) and buys from 09:30 to 15:10.</p>
+      }
+      @if (v.lastError) {
+        <p class="sb-bad" role="alert">{{ v.lastError }} <span class="sb-muted">({{ when(v.lastErrorAt) }})</span></p>
+      }
+    </section>
+
+    <!-- Trades -->
+    <section class="sb-card" aria-labelledby="sb-trades">
+      <div class="sb-card-head"><h2 id="sb-trades">Trades</h2></div>
+      <div class="sb-tiles">
+        <div class="sb-tile"><span>Open</span><b>{{ v.summary.open }}</b></div>
+        <div class="sb-tile"><span>Closed</span><b>{{ v.summary.closed }}</b></div>
+        <div class="sb-tile"><span>Win rate</span><b>{{ v.summary.winRate === null ? '—' : v.summary.winRate + '%' }}</b></div>
+        <div class="sb-tile"><span>P&amp;L before charges</span><b [class.pos]="v.summary.pnl > 0" [class.neg]="v.summary.pnl < 0">{{ signedInr(v.summary.pnl) }}</b></div>
+      </div>
+
+      @if (v.trades.length === 0) {
+        <p class="sb-desc">No trades yet. Star some NSE stocks, turn the bot on, and it will buy when one gets a BUY call of at least {{ v.minConfidence }}%.</p>
+      } @else {
+        <div class="sb-table-wrap">
+          <table class="sb-table">
+            <thead>
+              <tr><th scope="col">Stock</th><th scope="col">Qty</th><th scope="col">Entry</th><th scope="col">Stop</th><th scope="col">Target</th><th scope="col">Exit</th><th scope="col">P&amp;L</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Action</span></th></tr>
+            </thead>
+            <tbody>
+              @for (t of v.trades; track t.id) {
+                <tr>
+                  <td>
+                    <b>{{ t.symbol }}</b>
+                    <span class="sb-tag" [class.live]="t.live">{{ t.live ? 'Live' : 'Paper' }}</span>
+                    <small class="sb-sub">{{ when(t.openedAt) }} · {{ t.signal }} {{ t.confidence }}%</small>
+                  </td>
+                  <td>{{ t.quantity }}</td>
+                  <td>{{ inr(t.entryPrice) }}</td>
+                  <td>{{ inr(t.stopLoss) }}</td>
+                  <td>{{ inr(t.target) }}</td>
+                  <td>{{ t.status === 'CLOSED' ? inr(t.exitPrice) : '—' }}</td>
+                  <td [class.pos]="(t.pnl || 0) > 0" [class.neg]="(t.pnl || 0) < 0">{{ t.status === 'CLOSED' ? signedInr(t.pnl) : '—' }}</td>
+                  <td>
+                    <span class="sb-status" [attr.data-s]="t.status">{{ statusLabel(t) }}</span>
+                    @if (t.note) { <small class="sb-sub">{{ t.note }}</small> }
+                  </td>
+                  <td>
+                    @if (t.status === 'OPEN') {
+                      <button type="button" class="sb-btn small ghost" [disabled]="busy()" (click)="sellNow(t)">Sell now</button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  }
+</div>

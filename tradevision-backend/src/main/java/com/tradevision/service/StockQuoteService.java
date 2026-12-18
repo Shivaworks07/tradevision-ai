@@ -1,0 +1,72 @@
+package com.tradevision.service;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.tradevision.service.broker.dto.Candle;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestTemplate;
+
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+
+/** Daily NSE candles and the latest trade price, from Yahoo's chart API. */
+@Service
+public class StockQuoteService {
+
+    private static final Logger log = LoggerFactory.getLogger(StockQuoteService.class);
+
+    /** A year of daily candles (the last one is today's, still forming) and the latest trade. */
+    public record Quote(String symbol, List<Candle> daily, double price, long lastTradeSec) {}
+
+    private final RestTemplate http;
+    private final ObjectMapper mapper = new ObjectMapper();
+    private final String baseUrl;
+
+    public StockQuoteService(@Value("${app.yahoo.chart-url:https://query1.finance.yahoo.com/v8/finance/chart/}") String baseUrl) {
+        SimpleClientHttpRequestFactory f = new SimpleClientHttpRequestFactory();
+        f.setConnectTimeout(5000);
+        f.setReadTimeout(10000);
+        this.http = new RestTemplate(f);
+        this.baseUrl = baseUrl;
+    }
+
+    public Optional<Quote> quote(String symbol) {
+        String base = symbol.trim().toUpperCase(Locale.ROOT).replaceAll("\\.NS$", "");
+        try {
+            String raw = http.getForObject(baseUrl + URLEncoder.encode(base + ".NS", StandardCharsets.UTF_8)
+                + "?range=1y&interval=1d", String.class);
+            return parse(base, mapper.readTree(raw));
+        } catch (Exception e) {
+            log.warn("[StockBot] {}: no quote ({})", base, e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    static Optional<Quote> parse(String symbol, JsonNode chart) {
+        JsonNode r = chart == null ? null : chart.path("chart").path("result").path(0);
+        if (r == null || r.isMissingNode()) return Optional.empty();
+        JsonNode ts = r.path("timestamp");
+        JsonNode q = r.path("indicators").path("quote").path(0);
+        List<Candle> candles = new ArrayList<>();
+        for (int i = 0; i < ts.size(); i++) {
+            double close = q.path("close").path(i).asDouble(0);
+            if (close <= 0) continue;
+            candles.add(new Candle(ts.path(i).asLong() * 1000, q.path("open").path(i).asDouble(close),
+                q.path("high").path(i).asDouble(close), q.path("low").path(i).asDouble(close), close,
+                q.path("volume").path(i).asDouble(0)));
+        }
+        JsonNode meta = r.path("meta");
+        double price = meta.path("regularMarketPrice").asDouble(0);
+        if (price <= 0 && !candles.isEmpty()) price = candles.get(candles.size() - 1).close();
+        if (price <= 0 || candles.isEmpty()) return Optional.empty();
+        return Optional.of(new Quote(symbol, candles, price, meta.path("regularMarketTime").asLong(0)));
+    }
+}

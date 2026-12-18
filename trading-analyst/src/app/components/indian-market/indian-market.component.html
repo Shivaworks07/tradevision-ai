@@ -7,7 +7,7 @@
     </div>
     <div class="hdr-right">
       @if (anyStale()) {
-        <span class="live-chip stale-chip">🟡 STALE</span>
+        <span class="live-chip stale-chip" title="Some prices below are not live right now: they may be old or placeholders.">🟡 Prices delayed</span>
       } @else {
         <span class="live-chip">🟢 LIVE</span>
       }
@@ -51,6 +51,7 @@
     <div class="search-box">
       <span class="si">🔍</span>
       <input
+        aria-label="Search NSE stocks"
         [(ngModel)]="search"
         (ngModelChange)="onSearchInput()"
         (blur)="showDropdown=false"
@@ -81,9 +82,9 @@
   </div>
 
   <!-- Sector Filter -->
-  <div class="sector-filter">
+  <div class="sector-filter" role="group" aria-label="Filter by sector">
     @for (s of sectors; track s) {
-      <button [class.active]="selectedSector===s" (click)="setSector(s)">
+      <button [class.active]="selectedSector===s" [attr.aria-pressed]="selectedSector===s" (click)="setSector(s)">
         {{s}}
       </button>
     }
@@ -98,7 +99,7 @@
   <!-- Stock Grid -->
   @if (!loading) {
     <div class="stock-grid">
-      @for (s of filtered; track s) {
+      @for (s of visible; track s.symbol) {
         <div class="stock-card"
           [class.bullish]="s.changePct>=0"
           [class.bearish]="s.changePct<0"
@@ -108,10 +109,12 @@
             <span class="sector-tag">{{s.sector}}</span>
             <!-- Flags a card whose price is a placeholder rather than a live quote -->
             @if (s.stale) {
-              <span class="idx-stale" title="Live data unavailable — this price is a placeholder, not current">⚠️ STALE</span>
+              <span class="card-stale" title="Live data unavailable — this price is a placeholder, not current">Old price</span>
             }
             <button class="fav-btn" (click)="toggleFavorite(s.symbol, $event)"
-              [class.active]="isFav(s.symbol)" title="Add to favorites">
+              [class.active]="isFav(s.symbol)"
+              [attr.aria-label]="(isFav(s.symbol) ? 'Remove ' : 'Add ') + s.symbol + (isFav(s.symbol) ? ' from' : ' to') + ' watchlist'"
+              [attr.aria-pressed]="isFav(s.symbol)" title="Add to watchlist">
               {{isFav(s.symbol) ? '❤️' : '🤍'}}
             </button>
           </div>
@@ -134,7 +137,7 @@
             <button class="analyze-btn" (click)="analyze(s)" [disabled]="analyzing===s.symbol" title="Daily entry, confirmed by Weekly trend">
               {{analyzing===s.symbol && callMode==='SWING' ?'⟳ Analyzing…':'📊 Swing Call'}}
             </button>
-            <button class="chart-btn" (click)="openChart(s.symbol,$event)" title="View live chart">📈</button>
+            <button class="chart-btn" (click)="openChart(s.symbol,$event)" title="View live chart" [attr.aria-label]="'Chart for ' + s.symbol">📈</button>
           </div>
           @if (intradayUnavailable===s.symbol) {
             <div class="intraday-unavailable">
@@ -182,6 +185,9 @@
         </div>
       }
     </div>
+    @if (visible.length < filtered.length) {
+      <button class="show-all-btn" (click)="showAll=true">Show all {{filtered.length}} stocks</button>
+    }
   }
 </div>
 
@@ -193,7 +199,9 @@
   [priceFormatter]="priceFormatter"
   (close)="modalVisible=false">
 </app-analysis-modal>
-<app-option-chain></app-option-chain>
+<div class="below-grid">
+  <app-option-chain></app-option-chain>
+</div>
 
-<!-- Featured Indian Stock Trades -->
+<!-- Featured Indian Stock Trades (pads itself to the page margin) -->
 <app-featured-trades market="STOCK"></app-featured-trades>

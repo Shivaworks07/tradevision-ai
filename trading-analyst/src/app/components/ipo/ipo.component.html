@@ -7,7 +7,7 @@
     </div>
     <div class="hdr-right">
       <span class="refresh-chip">🔄 {{autoRefreshCountdown}}s</span>
-      <span class="section-badge" style="background:rgba(123,97,255,0.12);color:#7B61FF;border:1px solid rgba(123,97,255,0.2)">NSE/BSE</span>
+      <span class="section-badge" style="background:rgba(123,97,255,0.12);color:#9D8CFF;border:1px solid rgba(123,97,255,0.2)">NSE/BSE</span>
     </div>
   </div>
 
@@ -171,7 +171,7 @@
               <div class="im-stat"><div class="ims-l">GMP</div><div class="ims-v" [style.color]="gmpColor(selectedIpo.gmpPct)">{{selectedIpo.gmp! >= 0 ? '+' : ''}}₹{{selectedIpo.gmp}} ({{selectedIpo.gmpPct}}%)</div></div>
             }
             @if (selectedIpo.gmp === null) {
-              <div class="im-stat"><div class="ims-l">GMP</div><div class="ims-v" style="color:#4A5568">Not available</div></div>
+              <div class="im-stat"><div class="ims-l">GMP</div><div class="ims-v" style="color:#7D8AA8">Not available</div></div>
             }
             <div class="im-stat"><div class="ims-l">Open</div><div class="ims-v">{{selectedIpo.openDate}}</div></div>
             <div class="im-stat"><div class="ims-l">Close</div><div class="ims-v">{{selectedIpo.closeDate}}</div></div>

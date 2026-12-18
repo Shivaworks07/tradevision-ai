@@ -88,16 +88,16 @@
 
         <!-- Period -->
         <div class="cfg-field">
-          <label>Start Year</label>
-          <select [(ngModel)]="config.startYear">
+          <label for="bt-start">Start Year</label>
+          <select id="bt-start" [(ngModel)]="config.startYear">
             @for (y of YEARS; track y) {
               <option [value]="y">{{y}}</option>
             }
           </select>
         </div>
         <div class="cfg-field">
-          <label>End Year</label>
-          <select [(ngModel)]="config.endYear">
+          <label for="bt-end">End Year</label>
+          <select id="bt-end" [(ngModel)]="config.endYear">
             @for (y of YEARS; track y) {
               <option [value]="y">{{y}}</option>
             }
@@ -106,14 +106,14 @@
 
         <!-- Risk -->
         <div class="cfg-field">
-          <label>Risk Per Trade: <strong>{{config.riskPerTrade}}%</strong></label>
-          <input type="range" [(ngModel)]="config.riskPerTrade" min="0.5" max="3" step="0.5">
+          <label for="bt-risk">Risk Per Trade: <strong>{{config.riskPerTrade}}%</strong></label>
+          <input id="bt-risk" type="range" [(ngModel)]="config.riskPerTrade" min="0.5" max="3" step="0.5">
         </div>
 
         <!-- Min confidence -->
         <div class="cfg-field">
-          <label>Min Confidence: <strong>{{config.minConfidence}}%</strong></label>
-          <input type="range" [(ngModel)]="config.minConfidence" min="50" max="85" step="5">
+          <label for="bt-minconf">Min Confidence: <strong>{{config.minConfidence}}%</strong></label>
+          <input id="bt-minconf" type="range" [(ngModel)]="config.minConfidence" min="50" max="85" step="5">
         </div>
       </div>
 

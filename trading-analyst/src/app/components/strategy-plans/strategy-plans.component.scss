@@ -10,7 +10,7 @@
   max-width: 900px;
   margin: 0 auto 20px;
   h2 { font-size: 22px; font-weight: 800; margin: 0 0 4px; }
-  p  { font-size: 12px; color: #4A5568; margin: 0; }
+  p  { font-size: 12px; color: #7D8AA8; margin: 0; }
 }
 
 .sp-toast {
@@ -36,13 +36,13 @@
   flex-direction: column;
   gap: 14px;
   .ss-title { font-size: 14px; font-weight: 700; }
-  .ss-desc  { font-size: 12px; color: #4A5568; line-height: 1.6; }
+  .ss-desc  { font-size: 12px; color: #7D8AA8; line-height: 1.6; }
   .sp-subhead { margin-top: 6px; padding-top: 14px; border-top: 1px solid #1E2D4A; }
 }
 
 .sp-section-head { display: flex; align-items: center; justify-content: space-between; }
 
-.sp-empty { font-size: 13px; color: #4A5568; padding: 16px 0; text-align: center; }
+.sp-empty { font-size: 13px; color: #7D8AA8; padding: 16px 0; text-align: center; }
 
 select, input[type="text"], input[type="number"], input[type="time"] {
   background: #080C18; border: 1px solid #1E2D4A; border-radius: 8px;
@@ -56,7 +56,7 @@ select, input[type="text"], input[type="number"], input[type="time"] {
   .sp-span2 { grid-column: span 2; }
 }
 
-.sp-hint { font-size: 10px; color: #FFB020; margin-top: 2px; }
+.sp-hint { font-size: 11px; color: #FFB020; margin-top: 2px; }
 
 .toggle-row-inline {
   flex-direction: row !important; align-items: center; justify-content: space-between;
@@ -98,7 +98,7 @@ select, input[type="text"], input[type="number"], input[type="time"] {
 .sp-plan-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
 
 .sp-badge {
-  font-size: 9px; font-weight: 700; padding: 2px 7px; border-radius: 5px;
+  font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 5px;
   background: rgba(0,212,255,0.15); color: #00D4FF;
   &.off { background: rgba(74,85,104,0.3); color: #8895B3; }
 }

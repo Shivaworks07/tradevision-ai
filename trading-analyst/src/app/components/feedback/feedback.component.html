@@ -1,12 +1,10 @@
 <!-- Floating trigger button -->
-<button class="fb-trigger" (click)="toggle()" [class.open]="open" title="Send feedback or report a bug">
+<button class="fb-trigger" (click)="toggle()" [class.open]="open" title="Send feedback or report a bug"
+  [attr.aria-label]="open ? 'Close feedback' : 'Send feedback or report a bug'" [attr.aria-expanded]="open">
   @if (!open) {
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18">
       <path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/>
     </svg>
-  }
-  @if (!open) {
-    <span>Feedback</span>
   }
   @if (open) {
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16">

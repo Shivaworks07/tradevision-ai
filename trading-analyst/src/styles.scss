@@ -22,7 +22,8 @@
   --purple: #7B61FF;
   --text-primary: #E8EDF5;
   --text-secondary: #8895B3;
-  --text-muted: #4A5568;
+  --text-muted: #7D8AA8;   /* 4.5:1 or better on the card backgrounds (was #4A5568, too faint to read) */
+  --page-gutter: 40px;      /* horizontal page padding, shared by sections outside .section-container */
   --font-main: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-mono: ui-monospace, 'SF Mono', 'Cascadia Code', Consolas, 'Roboto Mono', monospace;
 }
@@ -56,7 +57,7 @@ html {
 
 /* ── Layout ─────────────────────────────────────────────── */
 .section-container {
-  padding: 24px 40px 40px;
+  padding: 24px var(--page-gutter) 40px;
 }
 
 .section-header {
@@ -115,7 +116,7 @@ html {
 
   .card-header { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10px; }
   .symbol-badge { font-family:var(--font-mono); font-size:12px; font-weight:600; padding:3px 9px; border-radius:6px; background:var(--bg-secondary); color:var(--cyan); border:1px solid var(--border); }
-  .sector-tag { font-size:10px; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px; }
+  .sector-tag { font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.5px; }
   .stock-name { font-size:12px; color:var(--text-secondary); margin-bottom:10px; }
   .price-row { display:flex; align-items:baseline; gap:8px; margin-bottom:6px;
     .price { font-family:var(--font-mono); font-size:20px; font-weight:600; color:var(--text-primary); }
@@ -161,7 +162,8 @@ html {
 
 /* ── Mobile Responsive ───────────────────────────────────── */
 @media (max-width: 768px) {
-  .section-container { padding: 16px 16px; }
+  :root { --page-gutter: 12px; }
+  .section-container { padding: 16px var(--page-gutter); }
 
   .section-header {
     gap: 10px;
@@ -256,7 +258,7 @@ router-outlet + * {
 @keyframes shimmer { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
 
 /* Number pill badges */
-.badge { display:inline-flex;align-items:center;justify-content:center;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;font-family:var(--font-mono); }
+.badge { display:inline-flex;align-items:center;justify-content:center;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:700;font-family:var(--font-mono); }
 .badge-green { background:rgba(0,255,136,0.12);color:#00FF88;border:1px solid rgba(0,255,136,0.25); }
 .badge-red   { background:rgba(255,59,92,0.12); color:#FF3B5C;border:1px solid rgba(255,59,92,0.25); }
 .badge-blue  { background:rgba(0,212,255,0.12); color:#00D4FF;border:1px solid rgba(0,212,255,0.25); }
@@ -297,7 +299,7 @@ html { -webkit-text-size-adjust:100%; scroll-behavior:smooth; }
   .ct-topbar { flex-wrap:wrap; gap:6px; padding:8px 10px !important; }
   .ct-search  { max-width:100% !important; }
   .tf-pills   { flex-wrap:wrap; gap:3px !important; }
-  .tf-pills button { padding:4px 7px !important; font-size:9px !important; }
+  .tf-pills button { padding:4px 7px !important; font-size:11px !important; }
   .ind-chips  { flex-wrap:wrap; gap:3px !important; }
   .phase1-panels { grid-template-columns:1fr !important; padding:8px !important; gap:8px !important; }
   .ai-explanation { margin:0 10px !important; }
@@ -309,12 +311,11 @@ html { -webkit-text-size-adjust:100%; scroll-behavior:smooth; }
 
   /* Indian stocks */
   .stocks-grid { grid-template-columns:1fr 1fr !important; gap:8px !important; }
-  .section-container { padding:12px 12px !important; }
-  .sector-filter { flex-wrap:wrap; gap:4px !important; }
-  .sector-filter button { padding:4px 8px !important; font-size:10px !important; }
+  .section-container { padding:12px var(--page-gutter) !important; }
+  .sector-filter { gap:6px !important; }
   .sig-filters { flex-wrap:wrap; gap:4px !important; padding-bottom:6px !important; }
-  .card-actions { flex-direction:column; gap:5px !important; }
-  .analyze-btn  { width:100% !important; }
+  .card-actions { gap:6px !important; }
+  .card-actions .analyze-btn { margin-top:10px; min-height:40px; padding:6px !important; font-size:11px !important; }
   .stock-signal-bar { flex-wrap:wrap; gap:6px !important; }
 
   /* Backtest */
@@ -326,7 +327,7 @@ html { -webkit-text-size-adjust:100%; scroll-behavior:smooth; }
   /* Analytics */
   .overall-grid  { grid-template-columns:1fr 1fr !important; }
   .insight-grid  { grid-template-columns:1fr !important; }
-  .analytics-tabs .tab-btn { padding:6px 10px !important; font-size:10px !important; }
+  .analytics-tabs .tab-btn { padding:6px 10px !important; font-size:11px !important; }
 
   /* IPO */
   .ipo-grid   { grid-template-columns:1fr 1fr !important; }
@@ -361,7 +362,7 @@ html { -webkit-text-size-adjust:100%; scroll-behavior:smooth; }
   .reasons-row { grid-template-columns:1fr !important; }
   .tp-targets  { grid-template-columns:1fr 1fr !important; }
   .tp-meta     { grid-template-columns:repeat(2,1fr) !important; }
-  .mtf-row     { grid-template-columns:40px 70px 60px 60px !important; font-size:9px !important; }
+  .mtf-row     { grid-template-columns:40px 70px 60px 60px !important; font-size:11px !important; }
 
   /* Forex */
   .forex-grid  { grid-template-columns:1fr 1fr !important; }
@@ -395,6 +396,10 @@ html { -webkit-text-size-adjust:100%; scroll-behavior:smooth; }
   .sf-chip,.seg button,.mkt-tabs button { min-height:36px !important; }
   .ipo-card  { cursor:pointer; }
   .wl-card   { cursor:default; }
+  input[type=text], input[type=search], input[type=email], input[type=number], input:not([type]), select { min-height:40px; }
+  input[type=range] { min-height:32px; }
+  input[type=checkbox] { width:22px; height:22px; }
+  .tf-pills button, .tf-btn { min-width:36px; }
 }
 
 /* ── Page transitions ────────────────────────────────────── */

@@ -26,7 +26,7 @@
     </div>
 
     <!-- Summary pills -->
-    @if (loadingCount === 0) {
+    @if (loadingCount === 0 && !allFailed) {
       <div class="ft-summary">
         <div class="fts-pill long"><span>▲ LONG</span><strong>{{longTrades.length}}</strong></div>
         <div class="fts-pill short"><span>▼ SHORT</span><strong>{{shortTrades.length}}</strong></div>
@@ -48,10 +48,18 @@
     }
   </div>
 
+  @if (allFailed) {
+    <div class="ft-error" role="status">
+      <span>Couldn't load live {{market === 'CRYPTO' ? 'crypto' : 'stock'}} prices right now.</span>
+      <button (click)="load()">Retry</button>
+    </div>
+  }
+
   <!-- Trades grid -->
+  @if (!allFailed) {
   <div class="ft-grid">
     @for (t of trades; track t) {
-      <div class="ft-card" [class.loading]="t.loading">
+      <div class="ft-card" [class.loading]="t.loading" [class.failed]="!t.loading && t.failed">
         <!-- Loading skeleton -->
         @if (t.loading) {
           <div class="ftc-skeleton">
@@ -60,8 +68,17 @@
             <div class="sk-foot"></div>
           </div>
         }
+        @if (!t.loading && t.failed) {
+          <div class="ftc-content ftc-failed">
+            <div class="ftc-top"><div class="ftc-sym">
+              <span class="ftcs-name">{{t.market === 'CRYPTO' ? t.symbol.replace('USDT','') : t.symbol}}</span>
+              <span class="ftcs-full">{{t.name}}</span>
+            </div></div>
+            <p>No data right now.</p>
+          </div>
+        }
         <!-- Loaded card -->
-        @if (!t.loading) {
+        @if (!t.loading && !t.failed) {
           <div class="ftc-content">
             <!-- Top: symbol + price -->
             <div class="ftc-top">
@@ -137,4 +154,5 @@
 </div>
 }
 </div>
+}
 </div>

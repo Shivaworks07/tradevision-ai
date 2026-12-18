@@ -56,7 +56,7 @@ export interface RegimeState {
 export class MarketRegimeService {
 
   detect(candles: OHLCV[], symbol: string): RegimeState {
-    if (candles.length < 50) return this.defaultRegime();
+    if (candles.length < 50) return this.defaultRegime(symbol);
 
     const closes  = candles.map(c => c.close);
     const highs   = candles.map(c => c.high);
@@ -427,7 +427,24 @@ export class MarketRegimeService {
     return colors[r];
   }
 
-  private defaultRegime(): RegimeState {
-    return this.detect([{time:0,open:100,high:105,low:95,close:100,volume:1000}], 'N/A');
+  /**
+   * Neutral answer for when there is too little history to judge (a newly listed coin,
+   * or a load that returned few candles). Built directly: it must never call detect(),
+   * which would come straight back here.
+   */
+  private defaultRegime(symbol: string): RegimeState {
+    const regime: RegimeType = 'RANGING';
+    return {
+      regime, confidence: 0,
+      label: this.regimeLabel(regime),
+      emoji: this.regimeEmoji(regime),
+      color: this.regimeColor(regime),
+      duration: 0,
+      adx: 0, bbWidth: 0, atrPct: 0, trendScore: 0, volumeRatio: 1,
+      strategy: this.getStrategy(regime, 0, 0),
+      weightAdjustments: this.getWeightAdjustments(regime),
+      summary: `Not enough price history for ${symbol} to judge the market (needs at least 50 candles).`,
+      warnings: ['Not enough price history: treat any signal with extra caution.'],
+    };
   }
 }

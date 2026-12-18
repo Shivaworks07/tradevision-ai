@@ -72,17 +72,17 @@ export interface ChartTradeLevels {
     .sc-header { display:flex; align-items:center; gap:10px; padding:10px 14px; background:#0F1525; border-bottom:1px solid #1E2D4A; flex-wrap:wrap; }
     .sc-sym { font-size:11px; font-weight:700; color:#E8EDF5; flex:1; min-width:160px; }
     .sc-tfs { display:flex; align-items:center; gap:3px; flex-wrap:wrap;
-      button { padding:3px 8px; border-radius:5px; border:1px solid #1E2D4A; background:transparent; color:#8895B3; font-family:'Space Grotesk',sans-serif; font-size:10px; cursor:pointer; transition:all 0.15s; &:hover,&.active { background:rgba(255,153,0,0.1); color:#FF9900; border-color:#FF9900; } }
+      button { padding:3px 8px; border-radius:5px; border:1px solid #1E2D4A; background:transparent; color:#8895B3; font-family:'Space Grotesk',sans-serif; font-size:11px; cursor:pointer; transition:all 0.15s; &:hover,&.active { background:rgba(255,153,0,0.1); color:#FF9900; border-color:#FF9900; } }
     }
-    .sc-tf-group-label { font-size:8px; color:#4A5568; text-transform:uppercase; letter-spacing:0.5px; margin-right:2px; }
+    .sc-tf-group-label { font-size:11px; color:#7D8AA8; text-transform:uppercase; letter-spacing:0.5px; margin-right:2px; }
     .sc-tf-divider { width:1px; height:14px; background:#1E2D4A; margin:0 4px; }
-    .sc-close { background:none; border:none; color:#4A5568; cursor:pointer; font-size:14px; &:hover { color:#FF3B5C; } }
+    .sc-close { background:none; border:none; color:#7D8AA8; cursor:pointer; font-size:14px; &:hover { color:#FF3B5C; } }
     .sc-loading { display:flex; align-items:center; gap:8px; padding:20px; color:#8895B3; font-size:12px; }
     .sc-spin { width:14px; height:14px; border:2px solid #1E2D4A; border-top-color:#FF9900; border-radius:50%; animation:spin 0.8s linear infinite; }
     .sc-error { padding:14px; color:#FF3B5C; font-size:12px; }
     .sc-canvas { width:100%; }
-    .sc-legend { display:flex; gap:10px; padding:6px 14px; background:#0A0E1A; font-size:10px; font-family:'JetBrains Mono',monospace; flex-wrap:wrap; }
-    .le { &.ema9 { color:#FFD700; } &.ema20 { color:#00D4FF; } &.ema50 { color:#FF9900; } &.entry { color:#7B61FF; } &.sl { color:#FF3B5C; } &.tgt { color:#00FF88; } }
+    .sc-legend { display:flex; gap:10px; padding:6px 14px; background:#0A0E1A; font-size:11px; font-family:'JetBrains Mono',monospace; flex-wrap:wrap; }
+    .le { &.ema9 { color:#FFD700; } &.ema20 { color:#00D4FF; } &.ema50 { color:#FF9900; } &.entry { color:#9D8CFF; } &.sl { color:#FF3B5C; } &.tgt { color:#00FF88; } }
     @keyframes spin { to { transform:rotate(360deg); } }
   `]
 })

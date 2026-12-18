@@ -19,8 +19,18 @@
 
   <div class="bs-body">
     @if (credentials.length === 0) {
-      <div class="bs-section">
-        <div class="ss-desc">No broker credentials connected yet. Connect one under Broker Settings first.</div>
+      <div class="bs-section empty-start">
+        <h3>No bot connected yet</h3>
+        <p class="ss-desc">Start with paper trading: the bot trades with pretend money, so you can see how it does before risking anything.</p>
+        <ol class="start-steps">
+          <li><strong>Connect paper trading.</strong> In Bot connection, choose Paper and paste a free Binance testnet key. No real money is involved.</li>
+          <li><strong>Check a strategy.</strong> Try it on past prices in Backtest.</li>
+          <li><strong>Watch the results here.</strong> Trades, profit and loss, and a comparison with simply holding BTC.</li>
+        </ol>
+        <div class="start-actions">
+          <a class="btn-primary" routerLink="/app/broker">Connect paper trading</a>
+          <a class="btn-link" routerLink="/app/backtest">Open Backtest</a>
+        </div>
       </div>
     }
 

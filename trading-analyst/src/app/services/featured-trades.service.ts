@@ -11,6 +11,8 @@ export interface FeaturedTrade {
   timeframes: string[];    // best TFs for this asset
   call:       TradeCall | null;
   loading:    boolean;
+  /** Prices could not be loaded (network, blocked source, or too little data to analyse). */
+  failed:     boolean;
   price:      number;
   change24h:  number;
   sidewaysMsg: string | null;
@@ -70,7 +72,7 @@ export class FeaturedTradesService {
   getFeaturedCrypto(limit = 10): FeaturedTrade[] {
     return TOP_CRYPTO.slice(0, limit).map(c => ({
       symbol: c.symbol, name: c.name, market: 'CRYPTO',
-      timeframes: c.tfs, call: null, loading: true,
+      timeframes: c.tfs, call: null, loading: true, failed: false,
       price: 0, change24h: 0, sidewaysMsg: null,
     }));
   }
@@ -78,7 +80,7 @@ export class FeaturedTradesService {
   getFeaturedStocks(limit = 10): FeaturedTrade[] {
     return TOP_STOCKS.slice(0, limit).map(s => ({
       symbol: s.symbol.replace('.NS',''), name: s.name, market: 'STOCK',
-      timeframes: s.tfs, call: null, loading: true,
+      timeframes: s.tfs, call: null, loading: true, failed: false,
       price: 0, change24h: 0, sidewaysMsg: null,
     }));
   }
@@ -87,18 +89,7 @@ export class FeaturedTradesService {
     const sym = trade.symbol;
     this.liveData.getCryptoKlinesOnce(sym, this.mapTf(tf), 300).pipe(
       catchError(() => of([]))
-    ).subscribe(candles => {
-      if (!candles?.length) { trade.loading = false; return; }
-      trade.price = candles[candles.length - 1].close;
-      const call  = this.taEngine.analyze(candles, sym, tf);
-      trade.call  = call;
-      trade.loading = false;
-      if (call.direction === 'WAIT') {
-        trade.sidewaysMsg = SIDEWAYS_MSGS[Math.floor(Math.random() * SIDEWAYS_MSGS.length)];
-      } else {
-        trade.sidewaysMsg = null;
-      }
-    });
+    ).subscribe(candles => this.apply(trade, candles, sym, tf));
   }
 
   loadStockSignal(trade: FeaturedTrade, tf: string): void {
@@ -106,18 +97,24 @@ export class FeaturedTradesService {
     const interval = tf === '1h' ? '60m' : tf === '30m' ? '30m' : tf === '15m' ? '15m' : '5m';
     this.liveData.getIndianKlinesOnce(nse, '5d', interval).pipe(
       catchError(() => of([]))
-    ).subscribe(candles => {
-      if (!candles?.length) { trade.loading = false; return; }
+    ).subscribe(candles => this.apply(trade, candles, nse, tf));
+  }
+
+  /** Turns loaded candles into the card's call; anything that goes wrong marks the card as failed. */
+  private apply(trade: FeaturedTrade, candles: any[], symbol: string, tf: string): void {
+    trade.loading = false;
+    if (!candles?.length) { trade.failed = true; return; }
+    try {
+      const call  = this.taEngine.analyze(candles, symbol, tf);
       trade.price = candles[candles.length - 1].close;
-      const call  = this.taEngine.analyze(candles, nse, tf);
       trade.call  = call;
-      trade.loading = false;
-      if (call.direction === 'WAIT') {
-        trade.sidewaysMsg = SIDEWAYS_MSGS[Math.floor(Math.random() * SIDEWAYS_MSGS.length)];
-      } else {
-        trade.sidewaysMsg = null;
-      }
-    });
+      trade.failed = false;
+      trade.sidewaysMsg = call.direction === 'WAIT'
+        ? SIDEWAYS_MSGS[Math.floor(Math.random() * SIDEWAYS_MSGS.length)]
+        : null;
+    } catch {
+      trade.failed = true;
+    }
   }
 
   private mapTf(tf: string): string {

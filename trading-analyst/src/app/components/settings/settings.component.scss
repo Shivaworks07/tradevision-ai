@@ -10,7 +10,7 @@
   max-width: 860px;
   margin: 0 auto 28px;
   h2 { font-size: 22px; font-weight: 800; color: #E8EDF5; margin: 0 0 4px; }
-  p  { font-size: 12px; color: #4A5568; margin: 0; }
+  p  { font-size: 12px; color: #7D8AA8; margin: 0; }
 }
 
 .set-body {
@@ -33,7 +33,7 @@
   &.disabled { opacity: 0.5; pointer-events: none; }
   &.preview  { background: rgba(0,212,255,0.03); border-color: rgba(0,212,255,0.2); }
   .ss-title { font-size: 14px; font-weight: 700; color: #E8EDF5; }
-  .ss-desc  { font-size: 12px; color: #4A5568; line-height: 1.6; margin-top: -8px; }
+  .ss-desc  { font-size: 12px; color: #7D8AA8; line-height: 1.6; margin-top: -8px; }
 }
 
 /* Permission row */
@@ -59,7 +59,7 @@
   .tr-left {
     flex: 1;
     .tr-label { font-size: 13px; font-weight: 600; color: #E8EDF5; }
-    .tr-desc  { font-size: 11px; color: #4A5568; margin-top: 2px; }
+    .tr-desc  { font-size: 11px; color: #7D8AA8; margin-top: 2px; }
   }
   .toggle-switch {
     position: relative; width: 44px; height: 24px; flex-shrink: 0;
@@ -81,7 +81,7 @@
 .pref-row {
   display: flex; align-items: flex-start; gap: 16px; flex-wrap: wrap;
   .pr-label {
-    font-size: 11px; font-weight: 700; color: #4A5568; text-transform: uppercase;
+    font-size: 11px; font-weight: 700; color: #7D8AA8; text-transform: uppercase;
     letter-spacing: 0.5px; min-width: 140px; padding-top: 6px; flex-shrink: 0;
   }
 }
@@ -108,7 +108,7 @@
   display: flex; justify-content: flex-end; gap: 10px; max-width: 860px; margin: 4px auto 0;
   .btn-reset {
     padding: 11px 22px; border-radius: 10px; border: 1px solid #2A3F6A; background: transparent;
-    color: #4A5568; font-family: 'Space Grotesk', sans-serif; font-size: 13px; font-weight: 700;
+    color: #7D8AA8; font-family: 'Space Grotesk', sans-serif; font-size: 13px; font-weight: 700;
     cursor: pointer; transition: all 0.15s;
     &:hover { color: #E8EDF5; border-color: #8895B3; }
   }

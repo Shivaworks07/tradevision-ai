@@ -11,6 +11,9 @@ import { of } from 'rxjs';
 
 interface TickerItem { label: string; price: string; change: number; }
 
+/** Fewer ticker items than this are shown standing still rather than scrolling. */
+const TICKER_MIN_TO_SCROLL = 3;
+
 @Component({
     selector: 'app-landing',
     imports: [CommonModule, DecimalPipe, AuthModalComponent],
@@ -28,6 +31,9 @@ export class LandingComponent implements OnInit, OnDestroy {
 
   // ── Live ticker data ──────────────────────────────────────
   tickers: TickerItem[] = [];
+  tickerScrolls = false;
+  /** The BTC price request failed and no earlier price is on screen. */
+  btcUnavailable = false;
 
   // ── BTC / Crypto ─────────────────────────────────────────
   btcPrice  = 0; btcChange = 0; btcHigh = 0; btcLow = 0; btcAtr = 0;
@@ -136,7 +142,8 @@ export class LandingComponent implements OnInit, OnDestroy {
           `${environment.binanceUrl}/api/v3/ticker/24hr?symbol=BTCUSDT`
         ).pipe(catchError(() => of(null))))
       ).subscribe(d => {
-        if (!d) return;
+        if (!d) { this.btcUnavailable = this.btcPrice === 0; return; }
+        this.btcUnavailable = false;
         this.btcPrice    = parseFloat(d.lastPrice);
         this.btcChange   = parseFloat(d.priceChangePercent);
         this.btcHigh     = parseFloat(d.highPrice);
@@ -219,8 +226,10 @@ export class LandingComponent implements OnInit, OnDestroy {
     if (this.btcPrice)    items.push({ label:'BTC/USDT', price: `$${Math.round(this.btcPrice).toLocaleString()}`, change: this.btcChange });
     if (this.usdInr)      items.push({ label:'USD/INR',  price: this.usdInr.toFixed(2), change: 0 });
     if (this.goldUsd)     items.push({ label:'GOLD/oz',  price: `$${Math.round(this.goldUsd).toLocaleString()}`, change: this.goldChange });
-    // Duplicate for seamless scroll
-    this.tickers = [...items, ...items];
+    // Scrolling needs a second copy to loop seamlessly, but with only a couple of
+    // items both copies are on screen at once and read as a repeated value.
+    this.tickerScrolls = items.length >= TICKER_MIN_TO_SCROLL;
+    this.tickers = this.tickerScrolls ? [...items, ...items] : items;
   }
 
   openAuth() {

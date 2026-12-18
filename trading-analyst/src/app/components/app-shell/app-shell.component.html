@@ -3,16 +3,17 @@
   <!-- Top Navbar -->
   <header class="topbar">
     <div class="tb-left">
-      <button class="hamburger" (click)="menuOpen=!menuOpen" [class.open]="menuOpen">
+      <button class="hamburger" (click)="menuOpen=!menuOpen" [class.open]="menuOpen"
+        [attr.aria-label]="menuOpen ? 'Close menu' : 'Open menu'" [attr.aria-expanded]="menuOpen">
         <span></span><span></span><span></span>
       </button>
-      <div class="brand" (click)="navigate('/app/stocks')">
+      <a class="brand" routerLink="/app/stocks" aria-label="TradeVision AI home">
         <tv-icon name="lightning" [size]="20" style="color:#00D4FF"></tv-icon>
         <span>TradeVision <strong>AI</strong></span>
-      </div>
+      </a>
     </div>
 
-    <nav class="tb-nav">
+    <nav class="tb-nav" aria-label="Main">
       @for (item of navItems; track item) {
         <button
           class="tb-link" [class.active]="isActive(item.route)"
@@ -22,10 +23,27 @@
           <span>{{item.label}}</span>
         </button>
       }
+      <div class="more-wrap">
+        <button class="tb-link" [class.active]="moreActive" (click)="moreOpen=!moreOpen"
+          aria-haspopup="menu" [attr.aria-expanded]="moreOpen">
+          <span>More</span><span class="caret" aria-hidden="true">▾</span>
+        </button>
+        @if (moreOpen) {
+          <div class="more-backdrop" (click)="moreOpen=false"></div>
+          <div class="more-menu" role="menu">
+            @for (item of moreItems; track item.route) {
+              <button role="menuitem" class="more-item" [class.active]="isActive(item.route)" (click)="navigate(item.route)">
+                <tv-icon [name]="item.icon" [size]="15"></tv-icon>
+                <span>{{item.label}}</span>
+              </button>
+            }
+          </div>
+        }
+      </div>
     </nav>
 
     <div class="tb-right">
-      <button class="cur-btn" (click)="currency.toggle()" title="Toggle currency">
+      <button class="cur-btn" (click)="currency.toggle()" title="Toggle currency" aria-label="Switch currency between US dollars and rupees">
         <span [class.active]="currency.currency()==='USD'">$ USD</span>
         <span class="sep">|</span>
         <span [class.active]="currency.currency()==='INR'">₹ INR</span>
@@ -33,7 +51,8 @@
       <div class="notif-wrap">
         <button class="icon-btn notif-btn" (click)="notif.isPermitted ? toggleNotifPanel() : enableNotifications()"
           [class.active]="notif.isPermitted" [class.has-alerts]="alertHistory.length > 0"
-          [title]="notif.isPermitted ? 'Signal alerts' : 'Enable signal alerts'">
+          [title]="notif.isPermitted ? 'Signal alerts' : 'Enable signal alerts'"
+          [attr.aria-label]="notif.isPermitted ? 'Signal alerts' : 'Enable signal alerts'">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15">
             <path d="M18 8A6 6 0 006 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/>
           </svg>
@@ -149,7 +168,6 @@
     <div class="drawer-backdrop" (click)="menuOpen=false"></div>
   }
   <aside class="drawer" [class.open]="menuOpen">
-    <a class="drawer-link" routerLink="/app/settings" (click)="menuOpen=false">⚙ Settings</a>
     @if (isAdmin) {
       <a class="drawer-link adm" routerLink="/admin" (click)="menuOpen=false">🛡 Admin</a>
     }
@@ -157,8 +175,17 @@
       <tv-icon name="lightning" [size]="18" style="color:#00D4FF"></tv-icon>
       TradeVision AI
     </div>
-    <nav class="drawer-nav">
-      @for (item of navItems; track item) {
+    <nav class="drawer-nav" aria-label="Main">
+      @for (item of navItems; track item.route) {
+        <button
+          class="dr-link" [class.active]="isActive(item.route)"
+          (click)="navigate(item.route)">
+          <tv-icon [name]="item.icon" [size]="18"></tv-icon>
+          <span>{{item.label}}</span>
+        </button>
+      }
+      <div class="dr-section">More</div>
+      @for (item of moreItems; track item.route) {
         <button
           class="dr-link" [class.active]="isActive(item.route)"
           (click)="navigate(item.route)">

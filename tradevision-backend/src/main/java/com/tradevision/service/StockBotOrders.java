@@ -49,6 +49,8 @@ public class StockBotOrders {
     static final long LOST_ORDER_GRACE_SEC = 10 * 60;
     /** Exit attempts in a row that may fail before the trade is flagged for a person to check. */
     static final int MAX_EXIT_ATTEMPTS = 3;
+    /** A live buy is skipped when Angel One's price and the quote the signal used differ by more than this. */
+    static final double MAX_PRICE_GAP = 0.015;
     /**
      * A trade claimed for an exit (CLOSING) with no sell sent yet is only given back to OPEN after
      * this long: until then another runner may be about to send that sell. The exit sends its sell
@@ -70,13 +72,32 @@ public class StockBotOrders {
     // ── Buy ─────────────────────────────────────────────────
 
     /**
-     * Sends a live delivery buy for {@code t.requestedQuantity}. The trade is saved as PENDING
+     * Sends a live delivery buy sized to {@code maxPerTradeInr} at Angel One's price. The trade is saved as PENDING
      * before anything is sent, so a crash or a lost reply can never leave an order without a
      * record. If that first save fails, no order is sent.
+     * Returns why the buy was skipped before anything was saved or sent (Angel One's price
+     * missing, too far from the quote, or outside the stop-loss and target), or null once the
+     * trade is PENDING or settled.
      */
-    void submitBuy(Session s, StockBotTrade t) {
+    String submitBuy(Session s, StockBotTrade t, double maxPerTradeInr) {
         Scrip scrip = angel.findNseEquity(s, t.getSymbol())
             .orElseThrow(() -> new AngelOneException("not found on NSE at Angel One", "", false));
+        // The order is sized and checked on Angel One's own price, not the third-party quote the
+        // signal came from: a stale or wrong quote must not decide a real order (SB-09).
+        double ltp = angel.ltp(s, scrip.tradingSymbol(), scrip.symbolToken());
+        if (ltp <= 0) return "no price from Angel One right now";
+        double quoted = t.getEntryPrice();
+        if (quoted > 0 && Math.abs(ltp - quoted) / quoted > MAX_PRICE_GAP) {
+            return String.format(java.util.Locale.ROOT, "Angel One's price ₹%.2f is more than %.1f%% from the quote ₹%.2f; skipped",
+                ltp, MAX_PRICE_GAP * 100, quoted);
+        }
+        if (!(t.getStopLoss() < ltp && ltp < t.getTarget())) {
+            return String.format(java.util.Locale.ROOT, "Angel One's price ₹%.2f is outside the stop-loss and target; skipped", ltp);
+        }
+        int qty = (int) Math.floor(maxPerTradeInr / ltp);
+        if (qty < 1) return String.format(java.util.Locale.ROOT, "one share costs more than ₹%.0f", maxPerTradeInr);
+        t.setRequestedQuantity(qty);
+        t.setEntryPrice(Math.round(ltp * 100) / 100.0);
         t.setTradingSymbol(scrip.tradingSymbol());
         t.setSymbolToken(scrip.symbolToken());
         t.setHeldBefore(angel.heldQuantity(s, scrip.tradingSymbol()));
@@ -95,16 +116,23 @@ public class StockBotOrders {
                     + "). It may have gone through: the bot checks Angel One's order book before doing anything else with "
                     + t.getSymbol() + ".");
                 trades.save(t);
-                return;
+                return null;
             }
             fail(t, "Angel One refused the buy: " + e.getMessage());
             trades.save(t);
             if (e.isSessionExpired()) throw e;
-            return;
+            return null;
         }
         // If this save fails the order book still finds the order on the next run (by symbol, side and quantity).
         trades.save(t);
         resolveBuy(s, t);
+        return null;
+    }
+
+    /** Angel One's last price for a live trade's listing, or 0 when it has none. */
+    double livePrice(Session s, StockBotTrade t) {
+        if (t.getTradingSymbol() == null || t.getSymbolToken() == null) return 0;
+        return angel.ltp(s, t.getTradingSymbol(), t.getSymbolToken());
     }
 
     /** Works out what happened to a PENDING buy. A missing reply alone never decides it. */

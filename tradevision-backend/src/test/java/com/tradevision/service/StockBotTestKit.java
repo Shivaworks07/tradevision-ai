@@ -208,6 +208,9 @@ class StockBotTestKit {
         Place buy = Place.FILL;
         Place sell = Place.FILL;
         boolean orderBookDown = false;
+        /** Angel One last prices by trading symbol; unset ones follow the quote. */
+        final Map<String, Double> ltp = new java.util.HashMap<>();
+        boolean ltpDown = false;
         /** The order book goes down right after the next order is accepted. */
         boolean bookDownAfterPlace = false;
         boolean gttCreateFails = false;
@@ -216,6 +219,13 @@ class StockBotTestKit {
 
         void wire() {
             when(angel.findNseEquity(any(), anyString())).thenAnswer(i -> Optional.of(sbin));
+            // Angel One's price: set per listing, else the same as the quote, or 0 when "down".
+            when(angel.ltp(any(), anyString(), anyString())).thenAnswer(i -> {
+                if (ltpDown) return 0.0;
+                String ts = i.getArgument(1);
+                if (ltp.containsKey(ts)) return ltp.get(ts);
+                return quotes.quote(ts.replace("-EQ", "")).map(StockQuoteService.Quote::price).orElse(0.0);
+            });
             when(angel.heldQuantity(any(), anyString())).thenAnswer(i -> {
                 if (orderBookDown) throw new AngelOneException(AngelOneClient.UNREACHABLE, "", false, true);
                 return held;

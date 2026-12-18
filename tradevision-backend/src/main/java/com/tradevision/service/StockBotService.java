@@ -64,6 +64,15 @@ public class StockBotService {
     static final int MIN_CANDLES = 60;
     /** The Nifty 100 scan costs 100 quote requests, so it runs at most this often (the starred list every run). */
     static final long SCAN_EVERY_SEC = 15 * 60 - 30;
+    /** Quotes fetched at once for a scan, and the most a run waits for them (SB-12). */
+    static final int QUOTE_THREADS = 8;
+    static final Duration SCAN_BUDGET = Duration.ofSeconds(60);
+    Duration scanBudget = SCAN_BUDGET;   // shortened in tests
+    private final java.util.concurrent.ExecutorService quotePool = java.util.concurrent.Executors.newFixedThreadPool(QUOTE_THREADS, r -> {
+        Thread th = new Thread(r, "stockbot-quote");
+        th.setDaemon(true);
+        return th;
+    });
 
     private final StockBotAccountRepository accounts;
     private final StockBotTradeRepository trades;
@@ -470,12 +479,12 @@ public class StockBotService {
 
         if (needSession) {
             try {
-                withSession(a, s -> { manageAndEnter(a, s, quote, now, notes, stillOwner); return null; });
+                withSession(a, s -> { manageAndEnter(a, s, quote, cache, now, notes, stillOwner); return null; });
             } catch (AngelOneException e) {
                 notes.add("Angel One: " + e.getMessage());
             }
         } else {
-            manageAndEnter(a, null, quote, now, notes, stillOwner);
+            manageAndEnter(a, null, quote, cache, now, notes, stillOwner);
         }
         a.setLastRunAt(clock.instant());
         a.setLastRunNote(String.join(" ", notes));
@@ -484,12 +493,14 @@ public class StockBotService {
 
     private void manageAndEnter(StockBotAccount a, Session s,
                                 Function<String, Optional<StockQuoteService.Quote>> quote,
+                                Map<String, Optional<StockQuoteService.Quote>> cache,
                                 ZonedDateTime now, List<String> notes, BooleanSupplier stillOwner) {
+        Map<String, Double> marks = new HashMap<>();   // trade id → the price the bot judged it on this run
         for (StockBotTrade t : trades.findByUserIdAndStatusIn(a.getUserId(), StockBotTrade.ACTIVE)) {
             if (t.isLive() && s == null) continue;
             if (t.isNeedsReview()) { notes.add(t.getSymbol() + " needs your check before the bot acts on it."); continue; }
             try {
-                manage(a, s, t, quote);
+                manage(a, s, t, quote, marks);
             } catch (AngelOneException e) {
                 if (e.isSessionExpired()) throw e;
                 t.setNote("Could not check with Angel One (" + e.getMessage() + "); trying again on the next run.");
@@ -512,10 +523,11 @@ public class StockBotService {
         long openInMode = stillActive.stream().filter(t -> t.isLive() == a.isLive()).count();
         if (openInMode >= a.getMaxOpenTrades()) { notes.add("At the limit of " + a.getMaxOpenTrades() + " open trades."); return; }
 
-        Instant dayStart = now.toLocalDate().atStartOfDay(IST).toInstant();
-        double todayPnl = trades.findByUserIdAndStatusAndClosedAtAfter(a.getUserId(), StockBotTrade.CLOSED, dayStart).stream()
-            .filter(t -> t.isLive() == a.isLive()).mapToDouble(StockBotTrade::getPnl).sum();
-        if (todayPnl <= -a.getDailyLossLimitInr()) { notes.add("Daily loss limit reached; no new buys today."); return; }
+        double today = todayResult(a, now, stillActive, marks);
+        if (today <= -a.getDailyLossLimitInr()) {
+            notes.add("Daily loss limit reached (" + inr(today) + " today, counting open losses and estimated charges); no new buys today.");
+            return;
+        }
 
         TreeSet<String> starred = new TreeSet<>();
         users.findById(a.getUserId()).map(User::getFavoriteStocks).ifPresent(f ->
@@ -532,6 +544,8 @@ public class StockBotService {
             NseUniverse.NIFTY_100.forEach(sym -> watch.putIfAbsent(sym, "NIFTY100"));
             a.setLastScanAt(now.toInstant());
         }
+
+        prefetch(watch.keySet().stream().filter(sym -> stillActive.stream().noneMatch(t -> sym.equals(t.getSymbol()))).toList(), cache);
 
         // Score every stock first, then buy the strongest calls (starred first on a tie) up to the limits.
         record Pick(String sym, String source, double price, ServerSignalEngine.Signal sig) {}
@@ -559,7 +573,8 @@ public class StockBotService {
             if (!stillOwner.getAsBoolean()) { notes.add("Stopped: another run took over."); break; }
             int qty = (int) Math.floor(a.getMaxPerTradeInr() / p.price());
             try {
-                StockBotTrade t = buy(a, s, p.sym(), p.source(), qty, p.price(), p.sig());
+                StockBotTrade t = buy(a, s, p.sym(), p.source(), qty, p.price(), p.sig(), notes);
+                if (t == null) continue;   // skipped before any order: Angel One's price did not allow it
                 openInMode++;
                 if (!StockBotTrade.FAILED.equals(t.getStatus())) bought++;
             } catch (AngelOneException e) {
@@ -573,7 +588,8 @@ public class StockBotService {
         notes.add(bought == 0 ? checked + "; no new buys." : checked + "; bought " + bought + ".");
     }
 
-    private StockBotTrade buy(StockBotAccount a, Session s, String sym, String source, int qty, double price, ServerSignalEngine.Signal sig) {
+    private StockBotTrade buy(StockBotAccount a, Session s, String sym, String source, int qty, double price,
+                              ServerSignalEngine.Signal sig, List<String> notes) {
         StockBotTrade t = new StockBotTrade();
         t.setUserId(a.getUserId());
         t.setLive(a.isLive());
@@ -591,12 +607,66 @@ public class StockBotService {
             t.setEntryConfirmed(true);
             return trades.save(t);
         }
-        orders.submitBuy(s, t);
+        String skipped = orders.submitBuy(s, t, a.getMaxPerTradeInr());
+        if (skipped != null) { notes.add(sym + ": " + skipped + "."); return null; }
         return t;
     }
 
+    /**
+     * Today's result in the account's current mode for the daily loss limit (SB-08): trades closed
+     * today, less estimated charges on them and on today's buys still open, plus the loss (never
+     * the gain) on each open trade at the price the bot judged it on this run.
+     */
+    double todayResult(StockBotAccount a, ZonedDateTime now, List<StockBotTrade> active, Map<String, Double> marks) {
+        Instant dayStart = now.toLocalDate().atStartOfDay(IST).toInstant();
+        double result = 0;
+        for (StockBotTrade t : trades.findByUserIdAndStatusAndClosedAtAfter(a.getUserId(), StockBotTrade.CLOSED, dayStart)) {
+            if (t.isLive() != a.isLive()) continue;
+            int sold = t.getSoldQuantity() > 0 ? t.getSoldQuantity() : t.getQuantity();
+            double soldValue = t.getSoldValue() > 0 ? t.getSoldValue() : t.getExitPrice() * sold;
+            result += t.getPnl() - StockBotCharges.buy(t.getEntryPrice() * sold) - StockBotCharges.sell(soldValue);
+        }
+        for (StockBotTrade t : active) {
+            if (t.isLive() != a.isLive() || t.getQuantity() <= 0) continue;
+            if (t.getOpenedAt() != null && !t.getOpenedAt().isBefore(dayStart)) {
+                result -= StockBotCharges.buy(t.getEntryPrice() * t.getQuantity());
+            }
+            Double mark = marks.get(t.getId());
+            if (mark != null) result += Math.min(0, (mark - t.getEntryPrice()) * t.getQuantity());
+        }
+        return round2(result);
+    }
+
+    /**
+     * Fetches the quotes a run still needs in parallel, with an overall time cap (SB-12). A quote
+     * not back in time counts as missing for this run: the stock is skipped, not waited on.
+     */
+    void prefetch(List<String> symbols, Map<String, Optional<StockQuoteService.Quote>> cache) {
+        List<String> missing = symbols.stream().filter(sym -> !cache.containsKey(sym)).distinct().toList();
+        if (missing.size() < 2) return;
+        Map<String, java.util.concurrent.Future<Optional<StockQuoteService.Quote>>> pending = new LinkedHashMap<>();
+        for (String sym : missing) pending.put(sym, quotePool.submit(() -> quotes.quote(sym)));
+        long deadline = System.nanoTime() + scanBudget.toNanos();
+        for (Map.Entry<String, java.util.concurrent.Future<Optional<StockQuoteService.Quote>>> e : pending.entrySet()) {
+            try {
+                long left = Math.max(0, deadline - System.nanoTime());
+                cache.put(e.getKey(), e.getValue().get(left, java.util.concurrent.TimeUnit.NANOSECONDS));
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+                e.getValue().cancel(true);
+                cache.put(e.getKey(), Optional.empty());
+            } catch (Exception ex) {
+                e.getValue().cancel(true);
+                cache.put(e.getKey(), Optional.empty());
+            }
+        }
+    }
+
+    @jakarta.annotation.PreDestroy
+    void stopQuotePool() { quotePool.shutdownNow(); }
+
     private void manage(StockBotAccount a, Session s, StockBotTrade t,
-                        Function<String, Optional<StockQuoteService.Quote>> quote) {
+                        Function<String, Optional<StockQuoteService.Quote>> quote, Map<String, Double> marks) {
         if (t.isLive()) {
             if (StockBotTrade.PENDING.equals(t.getStatus())) { orders.resolveBuy(s, t); return; }
             if (StockBotTrade.CLOSING.equals(t.getStatus())) { orders.resolveExit(s, t); return; }
@@ -617,12 +687,14 @@ public class StockBotService {
         }
         if (!StockBotTrade.OPEN.equals(t.getStatus())) return;
         Optional<StockQuoteService.Quote> q = quote.apply(t.getSymbol());
-        if (q.isEmpty()) return;
-        double price = q.get().price();
+        // A live trade's stop and target are judged on Angel One's own price (SB-09). Without one
+        // this run, only the signal is checked; the GTT at Angel One still guards the stop.
+        double price = t.isLive() ? orders.livePrice(s, t) : q.map(StockQuoteService.Quote::price).orElse(0.0);
+        if (price > 0) marks.put(t.getId(), price);
         String reason = null;
-        if (price <= t.getStopLoss()) reason = "STOP";
-        else if (price >= t.getTarget()) reason = "TARGET";
-        else if (q.get().daily().size() >= MIN_CANDLES) {
+        if (price > 0 && price <= t.getStopLoss()) reason = "STOP";
+        else if (price > 0 && price >= t.getTarget()) reason = "TARGET";
+        else if (q.isPresent() && q.get().daily().size() >= MIN_CANDLES) {
             ServerSignalEngine.Signal sig = engine.analyze(q.get().daily());
             if ("SHORT".equals(sig.direction()) && sig.confidence() >= a.getMinConfidence()) reason = "SIGNAL";
         }
@@ -716,4 +788,8 @@ public class StockBotService {
     private static String fmt(double v) { return v == Math.rint(v) ? String.valueOf((long) v) : String.valueOf(v); }
 
     static double round2(double v) { return Math.round(v * 100.0) / 100.0; }
+
+    static String inr(double v) {
+        return (v < 0 ? "−₹" : "₹") + String.format(java.util.Locale.ROOT, "%,.0f", Math.abs(v));
+    }
 }

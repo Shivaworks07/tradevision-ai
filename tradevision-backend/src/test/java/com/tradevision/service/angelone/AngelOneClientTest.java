@@ -150,6 +150,75 @@ class AngelOneClientTest {
     void anUnreachableOrUnreadableReplyIsAnAngelOneError() {
         server.expect(requestTo(BASE + AngelOneClient.ORDER_BOOK))
             .andRespond(withSuccess("<html>gateway</html>", MediaType.TEXT_HTML));
-        assertThatThrownBy(() -> client.orderBook(session)).isInstanceOf(AngelOneException.class);
+        assertThatThrownBy(() -> client.orderBook(session))
+            .isInstanceOfSatisfying(AngelOneException.class, e -> assertThat(e.isOutcomeUnknown()).isTrue());
+    }
+
+    @Test
+    void aServerErrorOrTimeoutLeavesTheOrderOutcomeUnknown() {
+        server.expect(requestTo(BASE + AngelOneClient.PLACE_ORDER)).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
+        assertThatThrownBy(() -> client.placeDeliveryMarketOrder(session, new AngelOneClient.Scrip("SBIN-EQ", "3045"), "BUY", 3))
+            .isInstanceOfSatisfying(AngelOneException.class, e -> assertThat(e.isOutcomeUnknown()).isTrue());
+
+        server.reset();
+        server.expect(requestTo(BASE + AngelOneClient.PLACE_ORDER))
+            .andRespond(r -> { throw new java.net.SocketTimeoutException("Read timed out"); });
+        assertThatThrownBy(() -> client.placeDeliveryMarketOrder(session, new AngelOneClient.Scrip("SBIN-EQ", "3045"), "BUY", 3))
+            .isInstanceOfSatisfying(AngelOneException.class, e -> assertThat(e.isOutcomeUnknown()).isTrue());
+    }
+
+    @Test
+    void aPlainRefusalIsAKnownOutcome() {
+        server.expect(requestTo(BASE + AngelOneClient.PLACE_ORDER))
+            .andRespond(withSuccess("{\"status\":false,\"message\":\"Insufficient funds\",\"errorcode\":\"AB4036\"}",
+                MediaType.APPLICATION_JSON));
+        assertThatThrownBy(() -> client.placeDeliveryMarketOrder(session, new AngelOneClient.Scrip("SBIN-EQ", "3045"), "BUY", 3))
+            .isInstanceOfSatisfying(AngelOneException.class, e -> {
+                assertThat(e.isOutcomeUnknown()).isFalse();
+                assertThat(e.getMessage()).isEqualTo("Insufficient funds");
+            });
+    }
+
+    @Test
+    void readsOrderStatusFillsAndAveragePriceFromTheOrderBook() {
+        String book = "[{\"orderid\":\"O1\",\"status\":\"complete\",\"orderstatus\":\"complete\",\"tradingsymbol\":\"SBIN-EQ\","
+            + "\"transactiontype\":\"BUY\",\"producttype\":\"DELIVERY\",\"ordertype\":\"MARKET\",\"quantity\":\"3\","
+            + "\"filledshares\":\"3\",\"unfilledshares\":\"0\",\"averageprice\":801.5,\"text\":\"\",\"variety\":\"NORMAL\"},"
+            + "{\"orderid\":\"O2\",\"status\":\"cancelled\",\"tradingsymbol\":\"SBIN-EQ\",\"transactiontype\":\"SELL\","
+            + "\"producttype\":\"DELIVERY\",\"ordertype\":\"MARKET\",\"quantity\":\"5\",\"filledshares\":\"2\","
+            + "\"unfilledshares\":\"3\",\"averageprice\":\"799.25\",\"text\":\"IOC cancelled\",\"variety\":\"NORMAL\"},"
+            + "{\"orderid\":\"O3\",\"status\":\"open\",\"tradingsymbol\":\"SBIN-EQ\",\"transactiontype\":\"SELL\","
+            + "\"producttype\":\"DELIVERY\",\"ordertype\":\"MARKET\",\"quantity\":\"1\",\"filledshares\":\"0\",\"averageprice\":0}]";
+        server.expect(requestTo(BASE + AngelOneClient.ORDER_BOOK)).andRespond(withSuccess(ok(book), MediaType.APPLICATION_JSON));
+        java.util.List<AngelOneClient.OrderInfo> orders = client.orders(session);
+        assertThat(orders).hasSize(3);
+        AngelOneClient.OrderInfo o1 = orders.get(0), o2 = orders.get(1), o3 = orders.get(2);
+        assertThat(o1.isFinal()).isTrue();
+        assertThat(o1.filled()).isEqualTo(3);
+        assertThat(o1.averagePrice()).isEqualTo(801.5);
+        assertThat(o2.isFinal()).isTrue();
+        assertThat(o2.filled()).isEqualTo(2);
+        assertThat(o2.averagePrice()).isEqualTo(799.25);
+        assertThat(o2.reason()).isEqualTo("IOC cancelled");
+        assertThat(o3.isFinal()).isFalse();
+        assertThat(o3.filled()).isZero();
+
+        server.reset();
+        server.expect(requestTo(BASE + AngelOneClient.ORDER_BOOK)).andRespond(withSuccess(ok(book), MediaType.APPLICATION_JSON));
+        assertThat(client.orderStatus(session, "O2").status()).isEqualTo("cancelled");
+        server.reset();
+        server.expect(requestTo(BASE + AngelOneClient.ORDER_BOOK)).andRespond(withSuccess(ok("null"), MediaType.APPLICATION_JSON));
+        assertThat(client.orderStatus(session, "O9")).isNull();
+    }
+
+    @Test
+    void cancelsAnOrderByVarietyAndId() {
+        server.expect(requestTo(BASE + AngelOneClient.CANCEL_ORDER))
+            .andExpect(method(HttpMethod.POST))
+            .andExpect(jsonPath("$.variety").value("NORMAL"))
+            .andExpect(jsonPath("$.orderid").value("O3"))
+            .andRespond(withSuccess(ok("{\"orderid\":\"O3\"}"), MediaType.APPLICATION_JSON));
+        client.cancelOrder(session, "NORMAL", "O3");
+        server.verify();
     }
 }

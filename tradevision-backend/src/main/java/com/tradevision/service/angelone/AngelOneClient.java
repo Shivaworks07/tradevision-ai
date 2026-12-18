@@ -45,6 +45,7 @@ public class AngelOneClient {
     static final String POSITIONS    = "/rest/secure/angelbroking/order/v1/getPosition";
     static final String GTT_CREATE   = "/gtt-service/rest/secure/angelbroking/gtt/v1/createRule";
     static final String GTT_CANCEL   = "/gtt-service/rest/secure/angelbroking/gtt/v1/cancelRule";
+    static final String CANCEL_ORDER = "/rest/secure/angelbroking/order/v1/cancelOrder";
 
     /** A signed-in session. The JWT is valid for the trading day. */
     public record Session(String apiKey, String jwtToken, String refreshToken) {}
@@ -211,19 +212,55 @@ public class AngelOneClient {
         return Math.max(0, held);
     }
 
-    /** One order from the order book, or null when it is not there. */
-    public OrderStatus orderStatus(Session s, String orderId) {
+    /**
+     * Today's order book, parsed. Field names follow Angel One's official SDKs (smartapigo's
+     * {@code Order}: orderid, status, filledshares, unfilledshares, averageprice, text, ...).
+     */
+    public List<OrderInfo> orders(Session s) {
+        List<OrderInfo> out = new ArrayList<>();
         for (JsonNode o : orderBook(s)) {
-            if (orderId.equals(text(o, "orderid"))) {
-                return new OrderStatus(text(o, "status").toLowerCase(Locale.ROOT),
-                    o.path("averageprice").asDouble(0), text(o, "text"));
-            }
+            out.add(new OrderInfo(text(o, "orderid"), text(o, "status").toLowerCase(Locale.ROOT),
+                text(o, "tradingsymbol"), text(o, "transactiontype").toUpperCase(Locale.ROOT),
+                text(o, "producttype").toUpperCase(Locale.ROOT), text(o, "ordertype").toUpperCase(Locale.ROOT),
+                o.path("quantity").asInt(0), o.path("filledshares").asInt(0), o.path("unfilledshares").asInt(0),
+                o.path("averageprice").asDouble(0), text(o, "text"), text(o, "variety"), text(o, "ordertag")));
+        }
+        return out;
+    }
+
+    /** One order from the order book, or null when it is not there. */
+    public OrderInfo orderStatus(Session s, String orderId) {
+        for (OrderInfo o : orders(s)) {
+            if (orderId.equals(o.orderId())) return o;
         }
         return null;
     }
 
-    /** {@code status} is Angel One's, lower case: "complete", "rejected", "cancelled", "open", ... */
-    public record OrderStatus(String status, double averagePrice, String reason) {}
+    /**
+     * One order-book row. {@code status} is Angel One's, lower case: "complete", "rejected" and
+     * "cancelled" are final; anything else ("open", "pending", "trigger pending", "validation
+     * pending", ...) means the order may still fill.
+     */
+    public record OrderInfo(String orderId, String status, String tradingSymbol, String side, String productType,
+                            String orderType, int quantity, int filledShares, int unfilledShares,
+                            double averagePrice, String reason, String variety, String orderTag) {
+        public boolean isFinal() {
+            return "complete".equals(status) || "rejected".equals(status) || "cancelled".equals(status);
+        }
+        /** Shares that filled. A "complete" order with no filledshares field filled in full. */
+        public int filled() {
+            if (filledShares > 0) return filledShares;
+            return "complete".equals(status) ? quantity : 0;
+        }
+    }
+
+    /** Cancels an order that has not fully filled yet. */
+    public void cancelOrder(Session s, String variety, String orderId) {
+        ObjectNode body = mapper.createObjectNode();
+        body.put("variety", variety == null || variety.isBlank() ? "NORMAL" : variety);
+        body.put("orderid", orderId);
+        call(HttpMethod.POST, CANCEL_ORDER, s.apiKey(), s.jwtToken(), body);
+    }
 
     /** Quantity held (delivery) per Angel One trading symbol. */
     public List<Holding> holdingList(Session s) {
@@ -261,12 +298,15 @@ public class AngelOneClient {
             String msg = err == null ? "" : text(err, "message");
             String code = err == null ? "" : text(err, "errorcode");
             boolean session = status == 401 || status == 403 || isSessionError(code);
-            throw new AngelOneException(msg.isEmpty() ? "Angel One returned HTTP " + status : msg, code, session);
+            // A 5xx says nothing about whether the request was carried out.
+            boolean unknown = status >= 500;
+            throw new AngelOneException(msg.isEmpty() ? "Angel One returned HTTP " + status : msg, code, session, unknown);
         } catch (ResourceAccessException e) {
-            throw new AngelOneException(UNREACHABLE, "", false);
+            // Timed out or the connection dropped: the request may still have been carried out.
+            throw new AngelOneException(UNREACHABLE, "", false, true);
         }
         JsonNode json = parse(raw);
-        if (json == null) throw new AngelOneException("Angel One sent an unreadable reply", "", false);
+        if (json == null) throw new AngelOneException("Angel One sent an unreadable reply", "", false, true);
         if (!json.path("status").asBoolean(false) && !json.path("success").asBoolean(false)) {
             String code = text(json, "errorcode");
             String msg = text(json, "message");

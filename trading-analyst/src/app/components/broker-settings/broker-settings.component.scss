@@ -10,7 +10,7 @@
   max-width: 860px;
   margin: 0 auto 20px;
   h2 { font-size: 22px; font-weight: 800; margin: 0 0 4px; }
-  p  { font-size: 12px; color: #4A5568; margin: 0; }
+  p  { font-size: 12px; color: #7D8AA8; margin: 0; }
   a  { color: #00D4FF; text-decoration: none; &:hover { text-decoration: underline; } }
 }
 
@@ -56,7 +56,7 @@
   gap: 14px;
   &.danger { border-color: rgba(255,59,92,0.3); background: rgba(255,59,92,0.03); }
   .ss-title { font-size: 14px; font-weight: 700; }
-  .ss-desc  { font-size: 12px; color: #4A5568; line-height: 1.6; }
+  .ss-desc  { font-size: 12px; color: #7D8AA8; line-height: 1.6; }
 }
 
 .bs-form-row {
@@ -105,9 +105,9 @@
   &.active { border-color: #00D4FF; }
   .bc-main { display: flex; align-items: center; gap: 10px; font-size: 13px; }
   .bc-broker { font-weight: 700; }
-  .bc-mode { font-size: 10px; padding: 2px 8px; border-radius: 6px; background: rgba(0,255,136,0.15); color: #00FF88; }
+  .bc-mode { font-size: 11px; padding: 2px 8px; border-radius: 6px; background: rgba(0,255,136,0.15); color: #00FF88; }
   .bc-mode.live { background: rgba(255,59,92,0.15); color: #FF3B5C; }
-  .bc-hint { color: #4A5568; font-size: 12px; }
+  .bc-hint { color: #7D8AA8; font-size: 12px; }
 }
 
 .bs-balances { display: flex; flex-direction: column; gap: 6px; }
@@ -117,7 +117,7 @@
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 12px 16px; background: #080C18; border-radius: 10px;
   .tr-label { font-size: 13px; font-weight: 600; }
-  .tr-sub { font-size: 11px; color: #4A5568; margin-top: 2px; }
+  .tr-sub { font-size: 11px; color: #7D8AA8; margin-top: 2px; }
 }
 
 .switch { position: relative; display: inline-block; width: 42px; height: 24px; flex-shrink: 0; }
@@ -136,7 +136,7 @@
 .bs-pager {
   display: flex; align-items: center; justify-content: center; gap: 14px;
   margin-top: 4px;
-  .bs-pager-info { font-size: 11px; color: #4A5568; }
+  .bs-pager-info { font-size: 11px; color: #7D8AA8; }
 }
 
 .bs-orders { display: flex; flex-direction: column; gap: 6px; }
@@ -147,9 +147,15 @@
 .ord-side { font-weight: 700; color: #00FF88; }
 .ord-side.sell { color: #FF3B5C; }
 .ord-status.err { color: #FF3B5C; }
-.ord-source { color: #4A5568; }
+.ord-source { color: #7D8AA8; }
 
 .bs-check {
   display: flex; align-items: center; gap: 8px; font-size: 13px; color: #E8EDF5; cursor: pointer;
-  input { width: 16px; height: 16px; accent-color: #00D4FF; }
+  input { width: 18px; height: 18px; accent-color: #00D4FF; flex-shrink: 0; }
+  @media (hover: none) and (pointer: coarse) { min-height: 44px; input { width: 22px; height: 22px; } }
+}
+
+.bs-links {
+  display: flex; flex-wrap: wrap; gap: 4px 20px;
+  a { display: inline-flex; align-items: center; min-height: 32px; }
 }

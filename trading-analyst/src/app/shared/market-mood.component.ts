@@ -25,18 +25,18 @@ import { TradeCall } from '../services/ta-engine.service';
         </div>
         <div class="mmd-item" *ngIf="call.regime">
           <span class="mmd-l">Regime</span>
-          <span class="mmd-v" style="font-size:9px">{{formatRegime(call.regime)}}</span>
+          <span class="mmd-v" style="font-size:11px">{{formatRegime(call.regime)}}</span>
         </div>
       </div>
     </div>
   `,
   styles: [`
     .mm-widget{background:#0F1525;border:1px solid #1E2D4A;border-radius:12px;padding:12px 14px;}
-    .mm-title{font-size:9px;color:#4A5568;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px;}
+    .mm-title{font-size:11px;color:#7D8AA8;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px;}
     .mm-mood{font-size:18px;font-weight:800;margin-bottom:8px;}
     .mm-details{display:flex;flex-direction:column;gap:4px;}
-    .mmd-item{display:flex;justify-content:space-between;font-size:10px;
-      .mmd-l{color:#4A5568;}.mmd-v{color:#E8EDF5;font-weight:600;}
+    .mmd-item{display:flex;justify-content:space-between;font-size:11px;
+      .mmd-l{color:#7D8AA8;}.mmd-v{color:#E8EDF5;font-weight:600;}
     }
   `]
 })

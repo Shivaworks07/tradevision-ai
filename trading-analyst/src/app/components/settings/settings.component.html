@@ -32,7 +32,7 @@
           <div class="tr-desc">Master on/off for all alerts</div>
         </div>
         <label class="toggle-switch">
-          <input type="checkbox" [(ngModel)]="prefs.enabled">
+          <input type="checkbox" [(ngModel)]="prefs.enabled" aria-label="Notifications enabled">
           <span class="ts-slider"></span>
         </label>
       </div>
@@ -95,7 +95,7 @@
           <div class="tr-desc">Skip alerts when a signal repeats (e.g. BUY → BUY)</div>
         </div>
         <label class="toggle-switch">
-          <input type="checkbox" [(ngModel)]="prefs.onlyOnChange">
+          <input type="checkbox" [(ngModel)]="prefs.onlyOnChange" aria-label="Only alert on signal change">
           <span class="ts-slider"></span>
         </label>
       </div>

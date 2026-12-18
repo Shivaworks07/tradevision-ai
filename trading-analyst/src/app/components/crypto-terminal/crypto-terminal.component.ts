@@ -4,7 +4,10 @@ import { CommonModule } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
-import { Subscription, debounceTime, Subject, distinctUntilChanged, switchMap, of, catchError, forkJoin, interval, filter } from 'rxjs';
+import { Subscription, debounceTime, Subject, distinctUntilChanged, switchMap, of, catchError, forkJoin, interval, filter, timeout } from 'rxjs';
+
+/** How long the chart waits for Binance before it shows an error with a Retry button. */
+const CHART_LOAD_TIMEOUT_MS = 20_000;
 import { createChart, IChartApi, ISeriesApi, CandlestickSeries, LineSeries, HistogramSeries, ColorType, Time, IPriceLine } from 'lightweight-charts';
 import { FeaturedTradesComponent } from '../featured-trades/featured-trades.component';
 import { LiveDataService } from '../../services/live-data.service';
@@ -566,8 +569,14 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
     const htf1$ = this.liveData.getCryptoKlinesOnce(this.selectedBinance, higherTF1, 150);
     const htf2$ = this.liveData.getCryptoKlinesOnce(this.selectedBinance, higherTF2, 100);
 
-    this.klineSub = forkJoin({ base: base$, htf1: htf1$, htf2: htf2$ }).subscribe({
+    this.klineSub = forkJoin({ base: base$, htf1: htf1$, htf2: htf2$ }).pipe(timeout(CHART_LOAD_TIMEOUT_MS)).subscribe({
       next: ({ base, htf1, htf2 }) => {
+        // A failed or blocked request comes back as an empty list, not an error.
+        if (!base.length) {
+          this.error = `Couldn't load ${this.selectedName} prices from Binance. Check your connection and try again.`;
+          this.loading = false; this.cdr.markForCheck();
+          return;
+        }
         this.candles = base;
         this.rebuildChart();
         this.updateRSIChart();
@@ -634,7 +643,7 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
           this.cdr.markForCheck();
         });
       },
-      error: ()=>{ this.error='Failed to fetch from Binance'; this.loading=false; this.cdr.markForCheck(); }
+      error: ()=>{ this.error=`Couldn't load ${this.selectedName} prices from Binance. Check your connection and try again.`; this.loading=false; this.cdr.markForCheck(); }
     });
   }
 

@@ -2,7 +2,7 @@ import { Component, OnInit, OnDestroy, ChangeDetectionStrategy } from '@angular/
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { PositionService, PositionSummary, TradingIncident, TradingPerformance } from '../../services/position.service';
 import { BrokerService, BrokerCredentialResponse } from '../../services/broker.service';
 import { environment } from '../../../environments/environment';
@@ -16,7 +16,7 @@ import { PagerComponent } from '../../shared/pager.component';
 
 @Component({
     selector: 'app-positions',
-    imports: [CommonModule, FormsModule, PagerComponent],
+    imports: [CommonModule, FormsModule, PagerComponent, RouterLink],
     templateUrl: './positions.component.html',
     changeDetection: ChangeDetectionStrategy.Eager,
     styleUrl: './positions.component.scss'

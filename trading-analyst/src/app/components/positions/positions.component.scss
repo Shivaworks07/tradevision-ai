@@ -13,7 +13,7 @@
   max-width: 860px;
   margin: 0 auto 20px;
   h2 { font-size: 22px; font-weight: 800; margin: 0 0 4px; }
-  p  { font-size: 12px; color: #4A5568; margin: 0; max-width: 560px; line-height: 1.6; }
+  p  { font-size: 12px; color: #7D8AA8; margin: 0; max-width: 560px; line-height: 1.6; }
 }
 
 .bs-back {
@@ -75,7 +75,7 @@
   display: flex;
   flex-direction: column;
   gap: 14px;
-  .ss-desc { font-size: 12px; color: #4A5568; line-height: 1.6; }
+  .ss-desc { font-size: 12px; color: #7D8AA8; line-height: 1.6; }
 }
 
 .bs-form-row {
@@ -103,7 +103,7 @@
 }
 
 .bc-mode {
-  font-size: 10px; padding: 2px 8px; border-radius: 6px;
+  font-size: 11px; padding: 2px 8px; border-radius: 6px;
   background: rgba(0,255,136,0.15); color: #00FF88; margin-left: 8px; font-weight: 700;
   &.live { background: rgba(255,59,92,0.15); color: #FF3B5C; }
 }
@@ -131,7 +131,7 @@
 }
 
 .pos-badge {
-  font-size: 10px; font-weight: 700; padding: 3px 10px; border-radius: 6px;
+  font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 6px;
   background: rgba(136,149,179,0.15); color: #8895B3;
   &.open   { background: rgba(0,212,255,0.15); color: #00D4FF; }
   &.closed { background: rgba(0,255,136,0.15); color: #00FF88; }
@@ -149,7 +149,7 @@
 
 .pos-field {
   display: flex; flex-direction: column; gap: 4px;
-  .pf-label { font-size: 11px; color: #4A5568; }
+  .pf-label { font-size: 11px; color: #7D8AA8; }
   .pf-value { font-size: 14px; font-weight: 700; color: #E8EDF5; }
 }
 
@@ -175,9 +175,22 @@
 }
 
 .pos-footer { display: flex; justify-content: flex-end; }
-.pos-footer-info { font-size: 11px; color: #4A5568; text-align: right; }
+.pos-footer-info { font-size: 11px; color: #7D8AA8; text-align: right; }
 
 .btn-ghost-sm.danger { color: #FF3B5C; border-color: rgba(255,59,92,0.45); }
 
 .perf .perf-title { font-size: 13px; font-weight: 700; color: #E8EDF5; margin-bottom: 10px; }
 .perf .pos-grid { margin-bottom: 10px; }
+
+/* First-visit guide shown when no bot is connected. */
+.empty-start {
+  h3 { font-size:16px; font-weight:700; color:#E8EDF5; margin:0 0 6px; }
+  .ss-desc { color:#A3AFC8; font-size:13px; }
+  .start-steps { margin:14px 0 18px 18px; display:flex; flex-direction:column; gap:8px; color:#A3AFC8; font-size:13px; line-height:1.5;
+    strong { color:#E8EDF5; }
+  }
+  .start-actions { display:flex; flex-wrap:wrap; gap:12px; align-items:center; }
+  .btn-primary { display:inline-flex; align-items:center; min-height:40px; padding:0 18px; border-radius:10px; text-decoration:none;
+    background:linear-gradient(135deg,#00D4FF,#7B61FF); color:#fff; font-weight:700; font-size:13px; }
+  .btn-link { color:#00D4FF; font-size:13px; font-weight:600; text-decoration:none; &:hover { text-decoration:underline; } }
+}

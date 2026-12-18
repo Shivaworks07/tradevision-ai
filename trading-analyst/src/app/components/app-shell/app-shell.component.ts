@@ -54,20 +54,30 @@ export class AppShellComponent implements OnInit, OnDestroy {
   currentRoute = '/app/stocks';
   menuOpen     = false;
 
+  /** Shown in the top bar on wide screens. Kept short so it fits a 1280px laptop. */
   readonly navItems = [
-    { label: 'Indian Stocks', icon: 'stocks',  route: '/app/stocks'   },
-    { label: 'Forex',         icon: 'globe',   route: '/app/forex'    },
-    { label: 'Crypto',        icon: 'crypto',  route: '/app/crypto'   },
-    { label: 'IPO',           icon: 'ipo',     route: '/app/ipo'      },
-    { label: 'Backtest',      icon: 'backtest', route: '/app/backtest' },
-    { label: 'Analytics',     icon: 'brain',    route: '/app/analytics' },
-    { label: 'Replay',        icon: 'history',  route: '/app/replay' },
-    { label: 'Watchlist',     icon: 'heart',    route: '/app/watchlist' },
-    { label: 'News',          icon: 'news',     route: '/app/news' },
-    { label: 'Strategy Plans', icon: 'brain',   route: '/app/strategy-plans' },
-    { label: 'Settings',      icon: 'settings', route: '/app/settings' },
-    { label: 'Track Record',  icon: 'star',     route: '/app/accuracy' },
+    { label: 'Stocks',     icon: 'stocks',   route: '/app/stocks'    },
+    { label: 'Crypto',     icon: 'crypto',   route: '/app/crypto'    },
+    { label: 'Forex',      icon: 'globe',    route: '/app/forex'     },
+    { label: 'IPO',        icon: 'ipo',      route: '/app/ipo'       },
+    { label: 'Backtest',   icon: 'backtest', route: '/app/backtest'  },
+    { label: 'Watchlist',  icon: 'heart',    route: '/app/watchlist' },
+    { label: 'Positions',  icon: 'target',   route: '/app/positions' },
   ];
+
+  /** Behind "More" in the top bar; listed in full in the drawer. */
+  readonly moreItems = [
+    { label: 'Analytics',      icon: 'brain',      route: '/app/analytics' },
+    { label: 'Replay',         icon: 'history',    route: '/app/replay' },
+    { label: 'Track Record',   icon: 'star',       route: '/app/accuracy' },
+    { label: 'News',           icon: 'info',       route: '/app/news' },
+    { label: 'Strategy Plans', icon: 'chart-line', route: '/app/strategy-plans' },
+    { label: 'Bot connection', icon: 'shield',     route: '/app/broker' },
+    { label: 'Settings',       icon: 'settings',   route: '/app/settings' },
+  ];
+
+  moreOpen = false;
+  get moreActive(): boolean { return this.moreItems.some(i => this.isActive(i.route)); }
 
   ngOnInit() {
     if (!this.auth.isLoggedIn) { this.router.navigate(['/']); return; }
@@ -75,13 +85,13 @@ export class AppShellComponent implements OnInit, OnDestroy {
     this.auth.refreshProfile().subscribe(() => this.signalAlerts.start(() => this.router.url.startsWith('/app/crypto')));
     this.router.events
       .pipe(filter(e => e instanceof NavigationEnd))
-      .subscribe((e: any) => { this.currentRoute = e.urlAfterRedirects; this.menuOpen = false; });
+      .subscribe((e: any) => { this.currentRoute = e.urlAfterRedirects; this.menuOpen = false; this.moreOpen = false; });
     this.currentRoute = this.router.url;
   }
 
   ngOnDestroy() { this.signalAlerts.stop(); }
 
-  navigate(route: string) { this.router.navigate([route]); }
+  navigate(route: string) { this.moreOpen = false; this.router.navigate([route]); }
   isActive(r: string) { return this.currentRoute.startsWith(r); }
   logout() { this.auth.logout(); this.router.navigate(['/']); }
 }

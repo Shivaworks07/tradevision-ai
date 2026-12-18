@@ -27,7 +27,7 @@
   position: absolute; top: 16px; right: 16px;
   width: 30px; height: 30px; border-radius: 8px;
   border: 1px solid rgba(42,63,106,0.5); background: transparent;
-  color: #4A5568; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  color: #7D8AA8; cursor: pointer; display: flex; align-items: center; justify-content: center;
   transition: all 0.15s;
   &:hover { background: rgba(255,59,92,0.08); border-color: rgba(255,59,92,0.3); color: #FF3B5C; }
 }
@@ -58,7 +58,7 @@
 
   button {
     flex: 1; padding: 9px 8px; border: none; background: transparent;
-    color: #4A5568; font-family: 'Space Grotesk', sans-serif; font-size: 13px; font-weight: 700;
+    color: #7D8AA8; font-family: 'Space Grotesk', sans-serif; font-size: 13px; font-weight: 700;
     cursor: pointer; border-radius: 9px; position: relative; z-index: 1;
     transition: color 0.2s;
     &.active { color: #E8EDF5; }
@@ -71,7 +71,7 @@
 
 .auth-heading {
   h2 { font-size: 22px; font-weight: 800; color: #E8EDF5; margin: 0 0 4px; letter-spacing: -0.5px; }
-  p  { font-size: 13px; color: #4A5568; margin: 0; line-height: 1.5;
+  p  { font-size: 13px; color: #7D8AA8; margin: 0; line-height: 1.5;
        strong { color: #8895B3; } }
 }
 
@@ -83,7 +83,7 @@
 .auth-input-group {
   display: flex; flex-direction: column; gap: 6px;
   label {
-    font-size: 10px; font-weight: 700; color: #4A5568;
+    font-size: 11px; font-weight: 700; color: #7D8AA8;
     text-transform: uppercase; letter-spacing: 0.6px;
   }
   input {
@@ -96,7 +96,7 @@
       border-color: #00D4FF;
       box-shadow: 0 0 0 3px rgba(0,212,255,0.08);
     }
-    &::placeholder { color: #2A3F6A; }
+    &::placeholder { color: #7D8AA8; }
   }
 }
 
@@ -104,14 +104,14 @@
   position: relative;
   .input-icon {
     position: absolute; left: 13px; top: 50%;
-    transform: translateY(-50%); color: #4A5568; pointer-events: none;
+    transform: translateY(-50%); color: #7D8AA8; pointer-events: none;
   }
   input { padding-left: 40px; }
 }
 
 /* ── OTP boxes ───────────────────────────────────────────── */
 .otp-label {
-  font-size: 10px; font-weight: 700; color: #4A5568;
+  font-size: 11px; font-weight: 700; color: #7D8AA8;
   text-transform: uppercase; letter-spacing: 0.6px;
   margin-bottom: -8px;
 }
@@ -177,8 +177,8 @@
 
 /* ── Legal / Links ───────────────────────────────────────── */
 .auth-legal {
-  font-size: 11px; color: #2A3F6A; text-align: center; line-height: 1.6;
-  a { color: #4A5568; text-decoration: none; &:hover { color: #00D4FF; } }
+  font-size: 11px; color: #7D8AA8; text-align: center; line-height: 1.6;
+  a { color: #7D8AA8; text-decoration: none; &:hover { color: #00D4FF; } }
 }
 
 .auth-resend {
@@ -187,13 +187,13 @@
 }
 .auth-back {
   display: flex; align-items: center; gap: 4px;
-  border: none; background: transparent; color: #4A5568;
+  border: none; background: transparent; color: #7D8AA8;
   font-family: 'Space Grotesk', sans-serif; font-size: 12px;
   cursor: pointer; padding: 4px 0; transition: color 0.15s;
   &:hover { color: #8895B3; }
 }
 .auth-resend-btn {
-  border: none; background: transparent; color: #4A5568;
+  border: none; background: transparent; color: #7D8AA8;
   font-family: 'Space Grotesk', sans-serif; font-size: 12px; font-weight: 600;
   cursor: pointer; padding: 4px 0; transition: color 0.15s;
   &:hover:not(:disabled) { color: #00D4FF; }

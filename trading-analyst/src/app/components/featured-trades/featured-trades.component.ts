@@ -18,6 +18,7 @@ export class FeaturedTradesComponent implements OnInit, OnDestroy {
   selectedTf   = '15m';
   loadedCount  = 0;
   private refreshTimer?: any;
+  private pending: ReturnType<typeof setTimeout>[] = [];
 
   readonly cryptoTfs = ['5m','15m','30m','1h'];
   readonly stockTfs  = ['15m','30m','1h'];
@@ -31,7 +32,7 @@ export class FeaturedTradesComponent implements OnInit, OnDestroy {
     this.refreshTimer = setInterval(() => this.load(), 300_000);
   }
 
-  ngOnDestroy() { clearInterval(this.refreshTimer); }
+  ngOnDestroy() { clearInterval(this.refreshTimer); this.pending.forEach(clearTimeout); }
 
   setTf(tf: string) {
     this.selectedTf = tf;
@@ -39,6 +40,9 @@ export class FeaturedTradesComponent implements OnInit, OnDestroy {
   }
 
   load() {
+    // A timeframe change mid-load must not let the old staggered requests land on the new cards.
+    this.pending.forEach(clearTimeout);
+    this.pending = [];
     this.loadedCount = 0;
     this.trades = this.market === 'CRYPTO'
       ? this.svc.getFeaturedCrypto(12)
@@ -46,14 +50,14 @@ export class FeaturedTradesComponent implements OnInit, OnDestroy {
 
     // Load signals with 300ms stagger to avoid rate limits
     this.trades.forEach((t, i) => {
-      setTimeout(() => {
+      this.pending.push(setTimeout(() => {
         if (this.market === 'CRYPTO') {
           this.svc.loadCryptoSignal(t, this.selectedTf);
         } else {
           this.svc.loadStockSignal(t, this.selectedTf);
         }
         this.loadedCount++;
-      }, i * 350);
+      }, i * 350));
     });
   }
 
@@ -61,6 +65,9 @@ export class FeaturedTradesComponent implements OnInit, OnDestroy {
   get shortTrades() { return this.trades.filter(t => !t.loading && t.call?.direction === 'SHORT'); }
   get waitTrades()  { return this.trades.filter(t => !t.loading && t.call?.direction === 'WAIT'); }
   get loadingCount(){ return this.trades.filter(t => t.loading).length; }
+  get failedCount() { return this.trades.filter(t => !t.loading && t.failed).length; }
+  /** Every card finished and none has data: show one message instead of a grid of empty cards. */
+  get allFailed()   { return this.trades.length > 0 && this.loadingCount === 0 && this.failedCount === this.trades.length; }
 
   dirLabel(t: FeaturedTrade): string {
     if (!t.call) return '';

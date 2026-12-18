@@ -30,8 +30,8 @@
   <!-- Ticker tape — Live data -->
   <div class="ticker-wrap">
     @if (tickers.length > 0) {
-      <div class="ticker">
-        @for (t of tickers; track t) {
+      <div class="ticker" [class.static]="!tickerScrolls">
+        @for (t of tickers; track $index) {
           <span class="tk" [class.up]="t.change >= 0" [class.dn]="t.change < 0">
             {{t.label}} {{t.price}}
             @if (t.change !== 0) {
@@ -149,12 +149,18 @@
               <span class="sc-name">BTC/USDT</span>
               <span class="sc-exch">Binance · 1h</span>
             </div>
-            <div class="sc-live"><span class="live-dot"></span>{{btcPrice ? "LIVE" : "LOADING…"}}</div>
+            <div class="sc-live" [class.off]="btcUnavailable"><span class="live-dot"></span>{{btcPrice ? "LIVE" : btcUnavailable ? "OFFLINE" : "LOADING…"}}</div>
           </div>
 
           <div class="sc-sample-tag">Sample signal layout — illustrative, not a live call</div>
 
-          <div class="sc-price">{{btcPrice ? fmtInr(btcInr) : "Loading…"}} <span class="sc-chg" [class.up]="btcChange>=0" [class.dn]="btcChange<0">{{btcChange>=0?"+":""}}{{btcChange | number:"1.2-2"}}%</span></div>
+          <div class="sc-price">
+            @if (btcPrice) {
+              {{fmtInr(btcInr)}} <span class="sc-chg" [class.up]="btcChange>=0" [class.dn]="btcChange<0">{{btcChange>=0?"+":""}}{{btcChange | number:"1.2-2"}}%</span>
+            } @else {
+              <span class="sc-price-wait">{{btcUnavailable ? "Live price unavailable right now" : "Loading…"}}</span>
+            }
+          </div>
 
           <div class="sc-signal-bar">
             <div class="ssb-dir long">▲ LONG</div>
@@ -309,7 +315,7 @@
           <div class="as-sub">Example layout · not a result</div>
         </div>
         <div class="acc-stat">
-          <div class="as-num" style="color:#7B61FF">R:R</div>
+          <div class="as-num" style="color:#9D8CFF">R:R</div>
           <div class="as-label">Risk:Reward Shown</div>
           <div class="as-sub">Example layout · not a result</div>
         </div>

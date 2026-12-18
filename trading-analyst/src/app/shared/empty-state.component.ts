@@ -19,7 +19,7 @@ import { Component, Input, Output, EventEmitter, ChangeDetectionStrategy } from 
     .empty-state{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:48px 24px;text-align:center;gap:8px;}
     .es-icon{font-size:40px;margin-bottom:4px;opacity:0.6;}
     .es-title{font-size:16px;font-weight:700;color:#E8EDF5;}
-    .es-desc{font-size:12px;color:#4A5568;max-width:280px;line-height:1.6;}
+    .es-desc{font-size:12px;color:#7D8AA8;max-width:280px;line-height:1.6;}
     .es-btn{margin-top:10px;padding:8px 20px;border-radius:9px;border:1px solid #2A3F6A;background:rgba(0,212,255,0.08);color:#00D4FF;font-family:'Space Grotesk',sans-serif;font-size:12px;font-weight:700;cursor:pointer;transition:all 0.15s;&:hover{background:rgba(0,212,255,0.15);}}
   `]
 })

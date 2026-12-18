@@ -29,7 +29,7 @@ import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
     changeDetection: ChangeDetectionStrategy.Eager,
     styles: [`
     .at-wrap { border:1px solid #1E2D4A; border-radius:10px; overflow:hidden; }
-    .at-header { display:grid; grid-template-columns:1.5fr 70px 70px 110px 70px 120px; gap:8px; padding:8px 14px; background:#080C18; font-size:9px; color:#4A5568; text-transform:uppercase; letter-spacing:0.5px; }
+    .at-header { display:grid; grid-template-columns:1.5fr 70px 70px 110px 70px 120px; gap:8px; padding:8px 14px; background:#080C18; font-size:11px; color:#7D8AA8; text-transform:uppercase; letter-spacing:0.5px; }
     .at-row { display:grid; grid-template-columns:1.5fr 70px 70px 110px 70px 120px; gap:8px; padding:8px 14px; font-size:11px; border-bottom:1px solid #0D1424; align-items:center; transition:background 0.1s;
       &:hover { background:rgba(255,255,255,0.02); }
       &:last-child { border-bottom:none; }
@@ -40,7 +40,7 @@ import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
     .at-bar-wrap { height:6px; background:#1A2340; border-radius:3px; overflow:hidden;
       .at-bar { height:100%; border-radius:3px; opacity:0.7; transition:width 0.5s ease; }
     }
-    .at-empty { padding:20px; text-align:center; color:#4A5568; font-size:12px; }
+    .at-empty { padding:20px; text-align:center; color:#7D8AA8; font-size:12px; }
   `]
 })
 export class AnalyticsTableComponent {

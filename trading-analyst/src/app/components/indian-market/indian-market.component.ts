@@ -68,6 +68,16 @@ export class IndianMarketComponent implements OnInit, OnDestroy {
     return this.nifty.stale || this.sensex.stale || !this.stocks.length || this.stocks.some(s => s.stale);
   }
 
+  /** Phones show the first few cards and a "Show all" button instead of one very long page. */
+  static readonly PHONE_CARD_LIMIT = 6;
+  showAll = false;
+  readonly isPhone = typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 600px)').matches;
+
+  get visible(): LiveQuote[] {
+    const all = this.filtered;
+    return this.showAll || !this.isPhone ? all : all.slice(0, IndianMarketComponent.PHONE_CARD_LIMIT);
+  }
+
   get filtered(): LiveQuote[] {
     if (this.selectedSector === 'All') return this.stocks;
     return this.stocks.filter(s => s.sector === this.selectedSector);
@@ -79,8 +89,8 @@ export class IndianMarketComponent implements OnInit, OnDestroy {
         this.stocks  = stocks;
         this.loading = false;
         this.lastUpdated = new Date().toLocaleTimeString('en-IN', { hour12: false });
-        const hasLive = stocks.some(s => Math.abs(s.changePct) > 0.001);
-        this.dataSource = hasLive ? '✅ Yahoo Finance (Live)' : '⚠️ Fallback Data';
+        const hasLive = stocks.some(s => !s.stale);
+        this.dataSource = hasLive ? '✅ Yahoo Finance (Live)' : '⚠️ Live prices unavailable';
       })
     );
     this.subs.push(
@@ -116,10 +126,10 @@ export class IndianMarketComponent implements OnInit, OnDestroy {
     this.searching = true;
     this.liveData.fetchStockQuote(item).subscribe(q => {
       if (q) {
-        // Add or replace in list
-        const idx = this.stocks.findIndex(s => s.symbol === q.symbol);
-        if (idx >= 0) this.stocks[idx] = q;
-        else this.stocks = [q, ...this.stocks];
+        // Put it first and clear the sector filter, so its card is on screen
+        // (phones only show the first few cards).
+        this.stocks = [q, ...this.stocks.filter(s => s.symbol !== q.symbol)];
+        this.selectedSector = 'All';
         // Open its chart immediately — picking a stock from the full NSE
         // search (not just the curated grid) should lead straight to
         // viewing it, not just silently add a row further down the page.
@@ -130,7 +140,7 @@ export class IndianMarketComponent implements OnInit, OnDestroy {
     });
   }
 
-  setSector(sec: string) { this.selectedSector = sec; }
+  setSector(sec: string) { this.selectedSector = sec; this.showAll = false; }
 
   analyze(stock: LiveQuote) {
     this.analyzing     = stock.symbol;

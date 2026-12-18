@@ -89,7 +89,7 @@
   <div class="chart-error" *ngIf="error&&!loading">⚠️ {{error}} <button (click)="loadCandles()">Retry</button></div>
 
   <!-- Main Chart -->
-  <div class="chart-wrap" [style.display]="loading?'none':'block'">
+  <div class="chart-wrap" [style.display]="loading || error ? 'none' : 'block'">
     <div class="chart-label">
       <span class="cl-sym">{{selectedSymbol}}/USDT</span>
       <span class="cl-tf">{{selectedInterval}} · {{currency.currency()==='INR'?'₹ INR':'$ USD'}}</span>
@@ -106,13 +106,13 @@
   </div>
 
   <!-- RSI Sub-chart -->
-  <div class="sub-wrap" *ngIf="showRSI && !loading">
+  <div class="sub-wrap" *ngIf="showRSI && !loading && !error">
     <div class="sub-label">RSI (14) <span class="sub-ref"><span class="ob">70 Overbought</span> · <span class="os">30 Oversold</span></span></div>
     <div #rsiContainer class="sub-container"></div>
   </div>
 
   <!-- MACD Sub-chart -->
-  <div class="sub-wrap" *ngIf="showMACD && !loading">
+  <div class="sub-wrap" *ngIf="showMACD && !loading && !error">
     <div class="sub-label">MACD (12,26,9) <span class="sub-ref"><span style="color:#00D4FF">MACD</span> · <span style="color:#FF9900">Signal</span> · <span style="color:#00FF88">Histogram</span></span></div>
     <div #macdContainer class="sub-container"></div>
   </div>
@@ -436,7 +436,7 @@
       </div>
       <div class="rp-card">
         <div class="rp-label">Kelly Size</div>
-        <div class="rp-val" style="color:#7B61FF">{{tradeRisk.kellyHalfSize}}%</div>
+        <div class="rp-val" style="color:#9D8CFF">{{tradeRisk.kellyHalfSize}}%</div>
         <div class="rp-sub">Half-Kelly (safer)</div>
       </div>
     </div>

@@ -178,5 +178,5 @@ export class IpoComponent implements OnInit, OnDestroy {
   getStatusClass(s: string){ return s.toLowerCase().replace(' ','-'); }
   fmt(s: string): string { return s ? s.replace(/_/g,' ') : ''; }
   verdictClass(v: string): string { return v ? v.toLowerCase().split('_').join('-') : ''; }
-  gmpColor(pct: number|null) { if (pct == null) return '#4A5568'; return pct>20?'#00FF88':pct>0?'#FFB800':'#FF3B5C'; }
+  gmpColor(pct: number|null) { if (pct == null) return 'var(--tv-text-3)'; return pct>20?'var(--tv-green)':pct>0?'var(--tv-gold)':'var(--tv-red)'; }
 }

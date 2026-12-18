@@ -6,8 +6,8 @@
       <div class="brand">
         <svg width="26" height="26" viewBox="0 0 26 26" fill="none">
           <rect width="26" height="26" rx="6" fill="url(#lg1)"/>
-          <path d="M5 18L9 12L13 15L17 8L21 10" stroke="#0A0E1A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-          <defs><linearGradient id="lg1" x1="0" y1="0" x2="26" y2="26"><stop stop-color="#00D4FF"/><stop offset="1" stop-color="#7B61FF"/></linearGradient></defs>
+          <path d="M5 18L9 12L13 15L17 8L21 10" stroke="var(--tv-bg-0)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <defs><linearGradient id="lg1" x1="0" y1="0" x2="26" y2="26"><stop stop-color="var(--tv-cyan)"/><stop offset="1" stop-color="var(--tv-purple)"/></linearGradient></defs>
         </svg>
         <span class="bn">TradeVision <span class="bai">AI</span></span>
       </div>
@@ -305,17 +305,17 @@
           <div class="as-sub">Example layout · not a result</div>
         </div>
         <div class="acc-stat">
-          <div class="as-num" style="color:#00FF88">Target 1-3</div>
+          <div class="as-num" style="color:var(--tv-green)">Target 1-3</div>
           <div class="as-label">Three Scaled Targets</div>
           <div class="as-sub">Example layout · not a result</div>
         </div>
         <div class="acc-stat">
-          <div class="as-num" style="color:#FF3B5C">Stop Loss</div>
+          <div class="as-num" style="color:var(--tv-red)">Stop Loss</div>
           <div class="as-label">Defined Risk Level</div>
           <div class="as-sub">Example layout · not a result</div>
         </div>
         <div class="acc-stat">
-          <div class="as-num" style="color:#9D8CFF">R:R</div>
+          <div class="as-num" style="color:var(--tv-purple-text)">R:R</div>
           <div class="as-label">Risk:Reward Shown</div>
           <div class="as-sub">Example layout · not a result</div>
         </div>
@@ -345,12 +345,12 @@
             </ul>
           </div>
           <div class="df-visual indicators-visual">
-            <div class="iv-row"><span class="iv-label">RSI (14)</span><div class="iv-bar"><div style="width:72%;background:#FFB800"></div></div><span class="iv-val">72 — Overbought</span></div>
-            <div class="iv-row"><span class="iv-label">MACD</span><div class="iv-bar"><div style="width:85%;background:#00FF88"></div></div><span class="iv-val">▲ Bullish Cross</span></div>
-            <div class="iv-row"><span class="iv-label">EMA Align</span><div class="iv-bar"><div style="width:95%;background:#00FF88"></div></div><span class="iv-val">Strong Uptrend</span></div>
-            <div class="iv-row"><span class="iv-label">Volume</span><div class="iv-bar"><div style="width:88%;background:#00D4FF"></div></div><span class="iv-val">2.1× above avg</span></div>
-            <div class="iv-row"><span class="iv-label">VWAP</span><div class="iv-bar"><div style="width:78%;background:#7B61FF"></div></div><span class="iv-val">Price above VWAP</span></div>
-            <div class="iv-row"><span class="iv-label">SMC Bias</span><div class="iv-bar"><div style="width:91%;background:#00FF88"></div></div><span class="iv-val">Bullish · BOS</span></div>
+            <div class="iv-row"><span class="iv-label">RSI (14)</span><div class="iv-bar"><div style="width:72%;background:var(--tv-gold)"></div></div><span class="iv-val">72 — Overbought</span></div>
+            <div class="iv-row"><span class="iv-label">MACD</span><div class="iv-bar"><div style="width:85%;background:var(--tv-green)"></div></div><span class="iv-val">▲ Bullish Cross</span></div>
+            <div class="iv-row"><span class="iv-label">EMA Align</span><div class="iv-bar"><div style="width:95%;background:var(--tv-green)"></div></div><span class="iv-val">Strong Uptrend</span></div>
+            <div class="iv-row"><span class="iv-label">Volume</span><div class="iv-bar"><div style="width:88%;background:var(--tv-cyan)"></div></div><span class="iv-val">2.1× above avg</span></div>
+            <div class="iv-row"><span class="iv-label">VWAP</span><div class="iv-bar"><div style="width:78%;background:var(--tv-purple)"></div></div><span class="iv-val">Price above VWAP</span></div>
+            <div class="iv-row"><span class="iv-label">SMC Bias</span><div class="iv-bar"><div style="width:91%;background:var(--tv-green)"></div></div><span class="iv-val">Bullish · BOS</span></div>
           </div>
         </div>
 
@@ -368,11 +368,11 @@
             </ul>
           </div>
           <div class="df-visual trade-plan-visual">
-            <div class="tpv-level t3"><span>T3</span><span class="tpv-r">5R</span><span class="tpv-pct" style="color:#00FF88">{{btcT3Inr ? fmtL(btcT3Inr) : "+5R"}}</span></div>
-            <div class="tpv-level t2"><span>T2</span><span class="tpv-r">3R</span><span class="tpv-pct" style="color:#00FF88">{{btcT2Inr ? fmtL(btcT2Inr) : "+3R"}}</span></div>
-            <div class="tpv-level t1"><span>T1</span><span class="tpv-r">1.5R</span><span class="tpv-pct" style="color:#00FF88">{{btcT1Inr ? fmtL(btcT1Inr) : "+1.5R"}}</span></div>
+            <div class="tpv-level t3"><span>T3</span><span class="tpv-r">5R</span><span class="tpv-pct" style="color:var(--tv-green)">{{btcT3Inr ? fmtL(btcT3Inr) : "+5R"}}</span></div>
+            <div class="tpv-level t2"><span>T2</span><span class="tpv-r">3R</span><span class="tpv-pct" style="color:var(--tv-green)">{{btcT2Inr ? fmtL(btcT2Inr) : "+3R"}}</span></div>
+            <div class="tpv-level t1"><span>T1</span><span class="tpv-r">1.5R</span><span class="tpv-pct" style="color:var(--tv-green)">{{btcT1Inr ? fmtL(btcT1Inr) : "+1.5R"}}</span></div>
             <div class="tpv-level entry"><span>ENTRY</span><span class="tpv-r">—</span><span class="tpv-pct">{{btcInr ? fmtL(btcInr) : "Live Price"}}</span></div>
-            <div class="tpv-level sl"><span>SL</span><span class="tpv-r">1.5R</span><span class="tpv-pct" style="color:#FF3B5C">{{btcSLInr ? fmtL(btcSLInr) : "-1.5R"}}</span></div>
+            <div class="tpv-level sl"><span>SL</span><span class="tpv-r">1.5R</span><span class="tpv-pct" style="color:var(--tv-red)">{{btcSLInr ? fmtL(btcSLInr) : "-1.5R"}}</span></div>
             <div class="tpv-rr">Risk:Reward = 1 : 3.0</div>
           </div>
         </div>
@@ -400,7 +400,7 @@
   <footer class="land-footer">
     <div class="lf-inner">
       <div class="lf-brand">
-        <svg width="18" height="18" viewBox="0 0 26 26" fill="none"><rect width="26" height="26" rx="6" fill="url(#lg2)"/><path d="M5 18L9 12L13 15L17 8L21 10" stroke="#0A0E1A" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><defs><linearGradient id="lg2" x1="0" y1="0" x2="26" y2="26"><stop stop-color="#00D4FF"/><stop offset="1" stop-color="#7B61FF"/></linearGradient></defs></svg>
+        <svg width="18" height="18" viewBox="0 0 26 26" fill="none"><rect width="26" height="26" rx="6" fill="url(#lg2)"/><path d="M5 18L9 12L13 15L17 8L21 10" stroke="var(--tv-bg-0)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><defs><linearGradient id="lg2" x1="0" y1="0" x2="26" y2="26"><stop stop-color="var(--tv-cyan)"/><stop offset="1" stop-color="var(--tv-purple)"/></linearGradient></defs></svg>
         TradeVision AI
       </div>
 

@@ -13,8 +13,8 @@ import { Component, EventEmitter, Input, Output, ChangeDetectionStrategy } from 
       </div>
     }`,
   styles: [`
-    .pager { display:flex; align-items:center; justify-content:center; gap:12px; flex-wrap:wrap; padding:10px 0; font-size:11px; color:#8895B3; }
-    button { background:#0F1525; border:1px solid #1E2D4A; border-radius:8px; color:#E8EDF5; padding:6px 12px; font-size:11px; cursor:pointer; }
+    .pager { display:flex; align-items:center; justify-content:center; gap:12px; flex-wrap:wrap; padding:10px 0; font-size:11px; color:var(--tv-text-2); }
+    button { background:var(--tv-bg-1); border:1px solid var(--tv-line); border-radius:8px; color:var(--tv-text-1); padding:6px 12px; font-size:11px; cursor:pointer; }
     button:disabled { opacity:0.4; cursor:default; }
   `]
 })

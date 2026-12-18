@@ -49,7 +49,7 @@
         </div>
         <div class="kpi-card">
           <div class="kpi-icon">🟢</div>
-          <div class="kpi-val" style="color:#00FF88">{{users.activeToday | number}}</div>
+          <div class="kpi-val" style="color:var(--tv-green)">{{users.activeToday | number}}</div>
           <div class="kpi-label">Active Today</div>
           <div class="kpi-sub">{{users.activeWeek}} this week</div>
         </div>
@@ -116,7 +116,7 @@
             <!-- Critical incidents -->
             <div class="ops-card">
               <div class="ops-card-title">Critical Incidents (24h)</div>
-              <div class="ops-card-val" [style.color]="recoveryHealth.criticalIncidentsLast24h.unresolved > 0 ? '#FF3B5C' : '#00FF88'">
+              <div class="ops-card-val" [style.color]="recoveryHealth.criticalIncidentsLast24h.unresolved > 0 ? 'var(--tv-red)' : 'var(--tv-green)'">
                 {{recoveryHealth.criticalIncidentsLast24h.total}}
               </div>
               <div class="ops-card-sub">
@@ -157,10 +157,10 @@
                   <span class="acr-name">{{m}}</span>
                 </div>
                 <div class="acr-bar-wrap">
-                  <div class="acr-bar" [style.width.%]="accuracyOf(m).winRate" [style.background]="accuracyOf(m).winRate>=60?'#00FF88':accuracyOf(m).winRate>=50?'#FFB800':'#FF3B5C'"></div>
+                  <div class="acr-bar" [style.width.%]="accuracyOf(m).winRate" [style.background]="accuracyOf(m).winRate>=60?'var(--tv-green)':accuracyOf(m).winRate>=50?'var(--tv-gold)':'var(--tv-red)'"></div>
                 </div>
                 <div class="acr-right">
-                  <span class="acr-wr" [style.color]="accuracyOf(m).winRate>=60?'#00FF88':accuracyOf(m).winRate>=50?'#FFB800':'#FF3B5C'">{{accuracyOf(m).winRate}}%</span>
+                  <span class="acr-wr" [style.color]="accuracyOf(m).winRate>=60?'var(--tv-green)':accuracyOf(m).winRate>=50?'var(--tv-gold)':'var(--tv-red)'">{{accuracyOf(m).winRate}}%</span>
                   <span class="acr-n">{{accuracyOf(m).total}} signals</span>
                 </div>
               </div>

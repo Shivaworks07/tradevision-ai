@@ -11,8 +11,8 @@
 
 /* ── Modal card ──────────────────────────────────────────── */
 .auth-modal {
-  background: #0C1220;
-  border: 1px solid rgba(42,63,106,0.6);
+  background: var(--tv-bg-0);
+  border: 1px solid rgba(var(--tv-line-2-rgb),0.6);
   border-radius: 22px;
   padding: 32px 28px 28px;
   width: 100%; max-width: 420px;
@@ -26,10 +26,10 @@
 .auth-close {
   position: absolute; top: 16px; right: 16px;
   width: 30px; height: 30px; border-radius: 8px;
-  border: 1px solid rgba(42,63,106,0.5); background: transparent;
-  color: #7D8AA8; cursor: pointer; display: flex; align-items: center; justify-content: center;
+  border: 1px solid rgba(var(--tv-line-2-rgb),0.5); background: transparent;
+  color: var(--tv-text-3); cursor: pointer; display: flex; align-items: center; justify-content: center;
   transition: all 0.15s;
-  &:hover { background: rgba(255,59,92,0.08); border-color: rgba(255,59,92,0.3); color: #FF3B5C; }
+  &:hover { background: rgba(255,59,92,0.08); border-color: rgba(255,59,92,0.3); color: var(--tv-red); }
 }
 
 /* ── Brand ───────────────────────────────────────────────── */
@@ -37,20 +37,20 @@
   display: flex; align-items: center; gap: 10px; margin-bottom: 24px;
   .auth-logo { flex-shrink: 0; }
   .auth-brand-text { display: flex; align-items: baseline; gap: 4px; }
-  .ab-name { font-size: 17px; font-weight: 800; color: #E8EDF5; letter-spacing: -0.3px; }
-  .ab-ai   { font-size: 17px; font-weight: 800; color: #00D4FF; }
+  .ab-name { font-size: 17px; font-weight: 800; color: var(--tv-text-1); letter-spacing: -0.3px; }
+  .ab-ai   { font-size: 17px; font-weight: 800; color: var(--tv-cyan); }
 }
 
 /* ── Tabs ────────────────────────────────────────────────── */
 .auth-tabs {
   display: flex; position: relative;
-  background: #080C18; border-radius: 12px; padding: 4px; gap: 4px;
+  background: var(--tv-bg-0); border-radius: 12px; padding: 4px; gap: 4px;
   margin-bottom: 24px;
 
   .auth-tab-indicator {
     position: absolute; top: 4px; left: 4px;
     width: calc(50% - 4px); height: calc(100% - 8px);
-    background: #0F1525; border-radius: 9px;
+    background: var(--tv-bg-1); border-radius: 9px;
     box-shadow: 0 2px 8px rgba(0,0,0,0.4);
     transition: transform 0.22s cubic-bezier(0.4,0,0.2,1);
     pointer-events: none;
@@ -58,11 +58,11 @@
 
   button {
     flex: 1; padding: 9px 8px; border: none; background: transparent;
-    color: #7D8AA8; font-family: 'Space Grotesk', sans-serif; font-size: 13px; font-weight: 700;
+    color: var(--tv-text-3); font-family: 'Space Grotesk', sans-serif; font-size: 13px; font-weight: 700;
     cursor: pointer; border-radius: 9px; position: relative; z-index: 1;
     transition: color 0.2s;
-    &.active { color: #E8EDF5; }
-    &:hover:not(.active) { color: #8895B3; }
+    &.active { color: var(--tv-text-1); }
+    &:hover:not(.active) { color: var(--tv-text-2); }
   }
 }
 
@@ -70,9 +70,9 @@
 .auth-form { display: flex; flex-direction: column; gap: 16px; }
 
 .auth-heading {
-  h2 { font-size: 22px; font-weight: 800; color: #E8EDF5; margin: 0 0 4px; letter-spacing: -0.5px; }
-  p  { font-size: 13px; color: #7D8AA8; margin: 0; line-height: 1.5;
-       strong { color: #8895B3; } }
+  h2 { font-size: 22px; font-weight: 800; color: var(--tv-text-1); margin: 0 0 4px; letter-spacing: -0.5px; }
+  p  { font-size: 13px; color: var(--tv-text-3); margin: 0; line-height: 1.5;
+       strong { color: var(--tv-text-2); } }
 }
 
 /* ── Inputs ──────────────────────────────────────────────── */
@@ -83,20 +83,20 @@
 .auth-input-group {
   display: flex; flex-direction: column; gap: 6px;
   label {
-    font-size: 11px; font-weight: 700; color: #7D8AA8;
+    font-size: 11px; font-weight: 700; color: var(--tv-text-3);
     text-transform: uppercase; letter-spacing: 0.6px;
   }
   input {
     width: 100%; padding: 12px 14px;
-    background: #080C18; border: 1px solid rgba(42,63,106,0.7);
-    border-radius: 11px; color: #E8EDF5;
+    background: var(--tv-bg-0); border: 1px solid rgba(var(--tv-line-2-rgb),0.7);
+    border-radius: 11px; color: var(--tv-text-1);
     font-family: 'Space Grotesk', sans-serif; font-size: 14px;
     outline: none; transition: border-color 0.15s, box-shadow 0.15s;
     &:focus {
-      border-color: #00D4FF;
+      border-color: var(--tv-cyan);
       box-shadow: 0 0 0 3px rgba(0,212,255,0.08);
     }
-    &::placeholder { color: #7D8AA8; }
+    &::placeholder { color: var(--tv-text-3); }
   }
 }
 
@@ -104,14 +104,14 @@
   position: relative;
   .input-icon {
     position: absolute; left: 13px; top: 50%;
-    transform: translateY(-50%); color: #7D8AA8; pointer-events: none;
+    transform: translateY(-50%); color: var(--tv-text-3); pointer-events: none;
   }
   input { padding-left: 40px; }
 }
 
 /* ── OTP boxes ───────────────────────────────────────────── */
 .otp-label {
-  font-size: 11px; font-weight: 700; color: #7D8AA8;
+  font-size: 11px; font-weight: 700; color: var(--tv-text-3);
   text-transform: uppercase; letter-spacing: 0.6px;
   margin-bottom: -8px;
 }
@@ -122,12 +122,12 @@
 
 .otp-box {
   width: 44px; height: 48px; flex-shrink: 0;
-  background: #080C18; border: 1px solid rgba(42,63,106,0.7);
-  border-radius: 10px; color: #00D4FF;
+  background: var(--tv-bg-0); border: 1px solid rgba(var(--tv-line-2-rgb),0.7);
+  border-radius: 10px; color: var(--tv-cyan);
   font-family: 'JetBrains Mono', monospace; font-size: 18px; font-weight: 800;
   text-align: center; outline: none; transition: all 0.15s;
   &:focus {
-    border-color: #00D4FF;
+    border-color: var(--tv-cyan);
     box-shadow: 0 0 0 2px rgba(0,212,255,0.12);
     background: rgba(0,212,255,0.03);
   }
@@ -142,21 +142,21 @@
   display: flex; align-items: center; gap: 8px;
   padding: 10px 13px; border-radius: 9px;
   background: rgba(255,59,92,0.07); border: 1px solid rgba(255,59,92,0.2);
-  font-size: 12px; color: #FF3B5C; line-height: 1.4;
+  font-size: 12px; color: var(--tv-red); line-height: 1.4;
   svg { flex-shrink: 0; }
 }
 
 /* ── Submit ──────────────────────────────────────────────── */
 .auth-submit {
   width: 100%; padding: 14px; border: none; border-radius: 13px;
-  background: linear-gradient(135deg, #00D4FF 0%, #7B61FF 100%);
+  background: linear-gradient(135deg, var(--tv-cyan) 0%, var(--tv-purple) 100%);
   color: #fff; font-family: 'Space Grotesk', sans-serif;
   font-size: 15px; font-weight: 800; cursor: pointer;
   transition: all 0.2s; display: flex; align-items: center; justify-content: center;
   position: relative; overflow: hidden;
   &::before {
     content: ''; position: absolute; inset: 0;
-    background: linear-gradient(135deg, rgba(255,255,255,0.15), transparent);
+    background: linear-gradient(135deg, rgba(var(--tv-ink-rgb),0.15), transparent);
   }
   &:hover:not(:disabled) {
     transform: translateY(-1px);
@@ -169,7 +169,7 @@
 
 .auth-spinner {
   width: 18px; height: 18px;
-  border: 2px solid rgba(255,255,255,0.3);
+  border: 2px solid rgba(var(--tv-ink-rgb),0.3);
   border-top-color: #fff; border-radius: 50%;
   animation: spin 0.8s linear infinite; display: block;
 }
@@ -177,8 +177,8 @@
 
 /* ── Legal / Links ───────────────────────────────────────── */
 .auth-legal {
-  font-size: 11px; color: #7D8AA8; text-align: center; line-height: 1.6;
-  a { color: #7D8AA8; text-decoration: none; &:hover { color: #00D4FF; } }
+  font-size: 11px; color: var(--tv-text-3); text-align: center; line-height: 1.6;
+  a { color: var(--tv-text-3); text-decoration: none; &:hover { color: var(--tv-cyan); } }
 }
 
 .auth-resend {
@@ -187,16 +187,16 @@
 }
 .auth-back {
   display: flex; align-items: center; gap: 4px;
-  border: none; background: transparent; color: #7D8AA8;
+  border: none; background: transparent; color: var(--tv-text-3);
   font-family: 'Space Grotesk', sans-serif; font-size: 12px;
   cursor: pointer; padding: 4px 0; transition: color 0.15s;
-  &:hover { color: #8895B3; }
+  &:hover { color: var(--tv-text-2); }
 }
 .auth-resend-btn {
-  border: none; background: transparent; color: #7D8AA8;
+  border: none; background: transparent; color: var(--tv-text-3);
   font-family: 'Space Grotesk', sans-serif; font-size: 12px; font-weight: 600;
   cursor: pointer; padding: 4px 0; transition: color 0.15s;
-  &:hover:not(:disabled) { color: #00D4FF; }
+  &:hover:not(:disabled) { color: var(--tv-cyan); }
   &:disabled { opacity: 0.5; cursor: default; }
 }
 

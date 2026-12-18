@@ -41,11 +41,11 @@ describe('WatchlistComponent', () => {
   });
 
   it('confColor should return green for high confidence', () => {
-    expect(component.confColor(80)).toBe('#00FF88');
+    expect(component.confColor(80)).toBe('var(--tv-green)');
   });
 
   it('confColor should return red for low confidence', () => {
-    expect(component.confColor(30)).toBe('#FF3B5C');
+    expect(component.confColor(30)).toBe('var(--tv-red)');
   });
 
   it('priceStr takes the currency from the market, whatever the size of the price', () => {

@@ -41,8 +41,8 @@ export class NewsroomComponent implements OnInit, OnDestroy {
   ];
 
   readonly catColors: Record<string,string> = {
-    CRYPTO:'#F7931A', STOCKS:'#00FF88', FOREX:'#00D4FF',
-    IPO:'#7B61FF', GOLD:'#FFB800', GLOBAL:'#8895B3'
+    CRYPTO:'#F7931A', STOCKS:'var(--tv-green)', FOREX:'var(--tv-cyan)',
+    IPO:'var(--tv-purple)', GOLD:'var(--tv-gold)', GLOBAL:'var(--tv-text-2)'
   };
 
   ngOnInit() { this.fetch(); }
@@ -90,6 +90,6 @@ export class NewsroomComponent implements OnInit, OnDestroy {
     return `${Math.floor(h/24)}d ago`;
   }
 
-  catColor(cat: string) { return this.catColors[cat] || '#4A5568'; }
+  catColor(cat: string) { return this.catColors[cat] || 'var(--tv-text-3)'; }
   trackById(_: number, item: NewsItem) { return item.id; }
 }

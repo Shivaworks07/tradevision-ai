@@ -169,8 +169,8 @@ export class AdminComponent implements OnInit, OnDestroy {
 
   // Age-based severity color: fine under 5 min, warning under 30 min, critical beyond that.
   ageColor(seconds: number): string {
-    if (!seconds) return '#4A5568';
-    return seconds < 300 ? '#00FF88' : seconds < 1800 ? '#FFB800' : '#FF3B5C';
+    if (!seconds) return 'var(--tv-text-3)';
+    return seconds < 300 ? 'var(--tv-green)' : seconds < 1800 ? 'var(--tv-gold)' : 'var(--tv-red)';
   }
 
   get reconciliationIncidentTypes(): { type: string; count: number }[] {
@@ -190,15 +190,15 @@ export class AdminComponent implements OnInit, OnDestroy {
   // ── Derived stats ─────────────────────────────────────────
   get errorRateColor(): string {
     const r = this.apiMetrics.errorRatePct || 0;
-    return r < 1 ? '#00FF88' : r < 5 ? '#FFB800' : '#FF3B5C';
+    return r < 1 ? 'var(--tv-green)' : r < 5 ? 'var(--tv-gold)' : 'var(--tv-red)';
   }
   get latencyColor(): string {
     const l = this.apiMetrics.avgLatencyMs || 0;
-    return l < 100 ? '#00FF88' : l < 300 ? '#FFB800' : '#FF3B5C';
+    return l < 100 ? 'var(--tv-green)' : l < 300 ? 'var(--tv-gold)' : 'var(--tv-red)';
   }
   get wrColor(): string {
     const w = this.signals.overallWinRate || 0;
-    return w >= 65 ? '#00FF88' : w >= 50 ? '#FFB800' : '#FF3B5C';
+    return w >= 65 ? 'var(--tv-green)' : w >= 50 ? 'var(--tv-gold)' : 'var(--tv-red)';
   }
   accuracyOf(market: string): MarketAccuracy {
     return this.signals.accuracyByMarket?.[market] ?? { total:0, wins:0, winRate:0 };

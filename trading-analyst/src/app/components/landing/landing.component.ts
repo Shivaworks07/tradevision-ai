@@ -75,11 +75,11 @@ export class LandingComponent implements OnInit, OnDestroy {
   }
   get sentimentColor(): string {
     const s = this.overallSentiment;
-    if (s==='STRONGLY_BULLISH') return '#00FF88';
-    if (s==='BULLISH')          return '#00D4FF';
-    if (s==='BEARISH')          return '#FF3B5C';
+    if (s==='STRONGLY_BULLISH') return 'var(--tv-green)';
+    if (s==='BULLISH')          return 'var(--tv-cyan)';
+    if (s==='BEARISH')          return 'var(--tv-red)';
     if (s==='STRONGLY_BEARISH') return '#FF0040';
-    return '#FFB800';
+    return 'var(--tv-gold)';
   }
 
   // ── Gold prices (INR) ─────────────────────────────────────

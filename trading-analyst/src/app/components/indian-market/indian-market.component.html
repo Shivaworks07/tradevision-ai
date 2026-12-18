@@ -11,7 +11,7 @@
       } @else {
         <span class="live-chip">🟢 LIVE</span>
       }
-      <span class="section-badge" style="background:rgba(255,153,0,0.1);color:#FF9900;border:1px solid rgba(255,153,0,0.2)">NSE/BSE</span>
+      <span class="section-badge" style="background:rgba(255,153,0,0.1);color:var(--tv-orange);border:1px solid rgba(255,153,0,0.2)">NSE/BSE</span>
     </div>
   </div>
 
@@ -125,7 +125,7 @@
           </div>
           <div class="stock-name">{{s.name}}</div>
           <div class="price-row">
-            <span class="price" [class.up]="s.changePct>0" [class.down]="s.changePct<0">{{formatPrice(s.price)}}</span>
+            <span class="price" [class.price-up]="s.changePct>0" [class.price-down]="s.changePct<0">{{formatPrice(s.price)}}</span>
             <span class="change" [class.up]="s.changePct>=0" [class.down]="s.changePct<0">
               <span aria-hidden="true">{{s.changePct>0?'▲':s.changePct<0?'▼':'•'}}</span>
               {{s.changePct>=0?'+':''}}{{s.changePct|number:'1.2-2'}}%
@@ -167,15 +167,15 @@
               </div>
               <div class="ssb-conf">
                 <svg viewBox="0 0 40 40" width="36" height="36">
-                  <circle cx="20" cy="20" r="16" fill="none" stroke="#1A2340" stroke-width="4"/>
+                  <circle cx="20" cy="20" r="16" fill="none" stroke="var(--tv-bg-3)" stroke-width="4"/>
                   <circle cx="20" cy="20" r="16" fill="none"
-                    [attr.stroke]="tradeCall.confidence>=75?'#00FF88':tradeCall.confidence>=55?'#FFB800':'#FF3B5C'"
+                    [attr.stroke]="tradeCall.confidence>=75?'var(--tv-green)':tradeCall.confidence>=55?'var(--tv-gold)':'var(--tv-red)'"
                     stroke-width="4" stroke-linecap="round"
                     [attr.stroke-dasharray]="100.5"
                     [attr.stroke-dashoffset]="100.5-(100.5*tradeCall.confidence/100)"
                     transform="rotate(-90 20 20)"/>
                   <text x="20" y="24" text-anchor="middle" font-size="9" font-weight="800"
-                  [attr.fill]="tradeCall.confidence>=75?'#00FF88':tradeCall.confidence>=55?'#FFB800':'#FF3B5C'">{{tradeCall.confidence}}%</text>
+                  [attr.fill]="tradeCall.confidence>=75?'var(--tv-green)':tradeCall.confidence>=55?'var(--tv-gold)':'var(--tv-red)'">{{tradeCall.confidence}}%</text>
                 </svg>
               </div>
               <div class="ssb-levels">

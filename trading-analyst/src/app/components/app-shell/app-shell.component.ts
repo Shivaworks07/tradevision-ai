@@ -8,6 +8,7 @@ import { IconComponent } from '../../shared/icon.component';
 import { FeedbackComponent } from '../feedback/feedback.component';
 import { NotificationService, NotificationPrefs } from '../../services/notification.service';
 import { SignalAlertService } from '../../services/signal-alert.service';
+import { ThemeService } from '../../services/theme.service';
 
 @Component({
     selector: 'app-shell',
@@ -21,6 +22,7 @@ export class AppShellComponent implements OnInit, OnDestroy {
   currency = inject(CurrencyService);
   router   = inject(Router);
   notif    = inject(NotificationService);
+  theme    = inject(ThemeService);
   private signalAlerts = inject(SignalAlertService);
   get notifPrefs() { return this.notif.prefs(); }
 

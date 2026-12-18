@@ -34,13 +34,13 @@
         @if (loadingCount === 0) {
           <div class="fts-sentiment">
             @if (longTrades.length > shortTrades.length + 2) {
-              <span style="color:#00FF88">📈 Market leaning Bullish</span>
+              <span style="color:var(--tv-green)">📈 Market leaning Bullish</span>
             }
             @if (shortTrades.length > longTrades.length + 2) {
-              <span style="color:#FF3B5C">📉 Market leaning Bearish</span>
+              <span style="color:var(--tv-red)">📉 Market leaning Bearish</span>
             }
             @if (waitTrades.length > longTrades.length && waitTrades.length > shortTrades.length) {
-              <span style="color:#FFB800">⚖️ Market sideways — wait for clear signals</span>
+              <span style="color:var(--tv-gold)">⚖️ Market sideways — wait for clear signals</span>
             }
           </div>
         }

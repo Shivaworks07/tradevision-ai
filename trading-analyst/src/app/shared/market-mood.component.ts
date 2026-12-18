@@ -21,7 +21,7 @@ import { TradeCall } from '../services/ta-engine.service';
         </div>
         <div class="mmd-item" *ngIf="call.smcBias">
           <span class="mmd-l">Smart Money</span>
-          <span class="mmd-v" [style.color]="call.smcBias==='BULLISH'?'#00FF88':call.smcBias==='BEARISH'?'#FF3B5C':'#FFB800'">{{call.smcBias}}</span>
+          <span class="mmd-v" [style.color]="call.smcBias==='BULLISH'?'var(--tv-green)':call.smcBias==='BEARISH'?'var(--tv-red)':'var(--tv-gold)'">{{call.smcBias}}</span>
         </div>
         <div class="mmd-item" *ngIf="call.regime">
           <span class="mmd-l">Regime</span>
@@ -31,12 +31,12 @@ import { TradeCall } from '../services/ta-engine.service';
     </div>
   `,
   styles: [`
-    .mm-widget{background:#0F1525;border:1px solid #1E2D4A;border-radius:12px;padding:12px 14px;}
-    .mm-title{font-size:11px;color:#7D8AA8;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px;}
+    .mm-widget{background:var(--tv-bg-1);border:1px solid var(--tv-line);border-radius:12px;padding:12px 14px;}
+    .mm-title{font-size:11px;color:var(--tv-text-3);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px;}
     .mm-mood{font-size:18px;font-weight:800;margin-bottom:8px;}
     .mm-details{display:flex;flex-direction:column;gap:4px;}
     .mmd-item{display:flex;justify-content:space-between;font-size:11px;
-      .mmd-l{color:#7D8AA8;}.mmd-v{color:#E8EDF5;font-weight:600;}
+      .mmd-l{color:var(--tv-text-3);}.mmd-v{color:var(--tv-text-1);font-weight:600;}
     }
   `]
 })
@@ -44,9 +44,9 @@ export class MarketMoodComponent implements OnChanges {
   @Input() call: TradeCall | null = null;
 
   mood       = 'Neutral';
-  moodColor  = '#FFB800';
+  moodColor  = 'var(--tv-gold)';
   trend      = 'Sideways';
-  trendColor = '#FFB800';
+  trendColor = 'var(--tv-gold)';
 
   ngOnChanges() {
     if (!this.call) return;
@@ -54,19 +54,19 @@ export class MarketMoodComponent implements OnChanges {
     const d = this.call.direction;
     if (d === 'LONG') {
       this.mood = c >= 75 ? 'Bullish' : 'Slightly Bullish';
-      this.moodColor = '#00FF88';
+      this.moodColor = 'var(--tv-green)';
     } else if (d === 'SHORT') {
       this.mood = c >= 75 ? 'Bearish' : 'Slightly Bearish';
-      this.moodColor = '#FF3B5C';
+      this.moodColor = 'var(--tv-red)';
     } else {
-      this.mood = 'Neutral'; this.moodColor = '#FFB800';
+      this.mood = 'Neutral'; this.moodColor = 'var(--tv-gold)';
     }
     const t = this.call.trendEMA || '';
-    if (t.includes('STRONG_UP'))       { this.trend='Strong Uptrend';  this.trendColor='#00FF88'; }
-    else if (t.includes('UPTREND'))    { this.trend='Uptrend';         this.trendColor='#00D4FF'; }
-    else if (t.includes('STRONG_BEAR')){ this.trend='Strong Downtrend';this.trendColor='#FF3B5C'; }
+    if (t.includes('STRONG_UP'))       { this.trend='Strong Uptrend';  this.trendColor='var(--tv-green)'; }
+    else if (t.includes('UPTREND'))    { this.trend='Uptrend';         this.trendColor='var(--tv-cyan)'; }
+    else if (t.includes('STRONG_BEAR')){ this.trend='Strong Downtrend';this.trendColor='var(--tv-red)'; }
     else if (t.includes('DOWNTREND'))  { this.trend='Downtrend';       this.trendColor='#FF6B35'; }
-    else                               { this.trend='Sideways';        this.trendColor='#FFB800'; }
+    else                               { this.trend='Sideways';        this.trendColor='var(--tv-gold)'; }
   }
 
   formatRegime(r: string): string {

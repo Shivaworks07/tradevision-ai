@@ -75,7 +75,7 @@
                   <span>{{s.total}}</span>
                   <span class="green">{{s.wins}}</span>
                   <span [style.color]="wrColor(s.winRate)">{{s.winRate}}%</span>
-                  <span [style.color]="s.avgR>=0?'#00FF88':'#FF3B5C'">{{s.avgR>=0?'+':''}}{{s.avgR}}R</span>
+                  <span [style.color]="s.avgR>=0?'var(--tv-green)':'var(--tv-red)'">{{s.avgR>=0?'+':''}}{{s.avgR}}R</span>
                 </div>
               }
             </div>
@@ -130,14 +130,14 @@
               <div class="ts-title">Transparency</div>
               <div class="ts-grid">
                 <div class="ts-item"><div class="tsi-v" [style.color]="wrColor(allTimeStats!.winRate)">{{allTimeStats!.winRate}}%</div><div class="tsi-l">Accuracy</div></div>
-                <div class="ts-item"><div class="tsi-v" style="color:#00D4FF">{{allTimeStats!.wins}}</div><div class="tsi-l">Winners</div></div>
-                <div class="ts-item"><div class="tsi-v" style="color:#FF3B5C">{{allTimeStats!.losses}}</div><div class="tsi-l">Losers</div></div>
+                <div class="ts-item"><div class="tsi-v" style="color:var(--tv-cyan)">{{allTimeStats!.wins}}</div><div class="tsi-l">Winners</div></div>
+                <div class="ts-item"><div class="tsi-v" style="color:var(--tv-red)">{{allTimeStats!.losses}}</div><div class="tsi-l">Losers</div></div>
                 <div class="ts-item"><div class="tsi-v" [style.color]="pfColor(allTimeStats!.profitFactor)">{{allTimeStats!.profitFactor}}</div><div class="tsi-l">Prof. Factor</div></div>
                 @if (allTimeStats!.avgGain > 0) {
-                  <div class="ts-item"><div class="tsi-v" style="color:#00FF88">+{{allTimeStats!.avgGain}}%</div><div class="tsi-l">Avg Gain</div></div>
+                  <div class="ts-item"><div class="tsi-v" style="color:var(--tv-green)">+{{allTimeStats!.avgGain}}%</div><div class="tsi-l">Avg Gain</div></div>
                 }
                 @if (allTimeStats!.avgLoss > 0) {
-                  <div class="ts-item"><div class="tsi-v" style="color:#FF3B5C">-{{allTimeStats!.avgLoss}}%</div><div class="tsi-l">Avg Loss</div></div>
+                  <div class="ts-item"><div class="tsi-v" style="color:var(--tv-red)">-{{allTimeStats!.avgLoss}}%</div><div class="tsi-l">Avg Loss</div></div>
                 }
               </div>
               <div class="ts-note">Based on {{allTimeStats!.total}} signals with marked outcomes. Past performance does not guarantee future results.</div>

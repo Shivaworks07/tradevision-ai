@@ -64,7 +64,7 @@
           <div class="nrf-body">
             <div class="nrf-meta">
               <span class="nr-cat-badge" [style.color]="catColor(articles[0].category)"
-                [style.border-color]="catColor(articles[0].category)+'33'">
+                [style.border-color]="'color-mix(in srgb, ' + catColor(articles[0].category) + ' 20%, transparent)'">
                 {{articles[0].category}}
               </span>
               <span class="nr-source">{{articles[0].source}}</span>
@@ -93,7 +93,7 @@
           <div class="nrc-body">
             <div class="nrc-meta">
               <span class="nr-cat-badge" [style.color]="catColor(a.category)"
-                [style.border-color]="catColor(a.category)+'33'">
+                [style.border-color]="'color-mix(in srgb, ' + catColor(a.category) + ' 20%, transparent)'">
                 {{a.category}}
               </span>
               <span class="nr-time">{{timeAgo(a.publishedMs)}}</span>

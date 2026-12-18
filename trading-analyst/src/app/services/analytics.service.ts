@@ -103,7 +103,7 @@ export class AnalyticsService {
       { feature: 'MTF Alignment',  score: this.featureScore(analytics.byMTF) * 0.8 },
     ];
     const total = features.reduce((a, b) => a + b.score, 0) || 1;
-    const colors = ['#00FF88','#00D4FF','#7B61FF','#FFB800','#FF9900','#FF6B35','#FF3B5C','#4A5568','#8895B3'];
+    const colors = ['var(--tv-green)','var(--tv-cyan)','var(--tv-purple)','var(--tv-gold)','var(--tv-orange)','#FF6B35','var(--tv-red)','var(--tv-text-3)','var(--tv-text-2)'];
     return features
       .map((f, i) => ({ feature: f.feature, importance: Math.round(f.score / total * 100), color: colors[i] }))
       .sort((a, b) => b.importance - a.importance);

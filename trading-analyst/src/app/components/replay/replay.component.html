@@ -197,9 +197,9 @@
         <div class="rps-card"><div class="rpsc-label">Signals</div><div class="rpsc-val">{{wins+losses}}</div></div>
         <div class="rps-card win"><div class="rpsc-label">Wins</div><div class="rpsc-val">{{wins}}</div></div>
         <div class="rps-card loss"><div class="rpsc-label">Losses</div><div class="rpsc-val">{{losses}}</div></div>
-        <div class="rps-card"><div class="rpsc-label">Win Rate</div><div class="rpsc-val" [style.color]="winRate>=60?'#00FF88':winRate>=50?'#FFB800':'#FF3B5C'">{{winRate}}%</div></div>
-        <div class="rps-card"><div class="rpsc-label">Avg P&L</div><div class="rpsc-val" [style.color]="avgPnl>=0?'#00FF88':'#FF3B5C'">{{avgPnl>=0?'+':''}}{{avgPnl}}%</div></div>
-        <div class="rps-card"><div class="rpsc-label">Total P&L</div><div class="rpsc-val" [style.color]="totalPnl>=0?'#00FF88':'#FF3B5C'">{{totalPnl>=0?'+':''}}{{totalPnl | number:'1.1-1'}}%</div></div>
+        <div class="rps-card"><div class="rpsc-label">Win Rate</div><div class="rpsc-val" [style.color]="winRate>=60?'var(--tv-green)':winRate>=50?'var(--tv-gold)':'var(--tv-red)'">{{winRate}}%</div></div>
+        <div class="rps-card"><div class="rpsc-label">Avg P&L</div><div class="rpsc-val" [style.color]="avgPnl>=0?'var(--tv-green)':'var(--tv-red)'">{{avgPnl>=0?'+':''}}{{avgPnl}}%</div></div>
+        <div class="rps-card"><div class="rpsc-label">Total P&L</div><div class="rpsc-val" [style.color]="totalPnl>=0?'var(--tv-green)':'var(--tv-red)'">{{totalPnl>=0?'+':''}}{{totalPnl | number:'1.1-1'}}%</div></div>
       </div>
       <!-- Comparison + Export -->
       @if (wins+losses > 0) {
@@ -208,13 +208,13 @@
           <div class="rpc-grid">
             <div class="rpc-col ai">
               <div class="rpc-label">AI Strategy</div>
-              <div class="rpc-val" [style.color]="totalPnl>=0?'#00FF88':'#FF3B5C'">{{totalPnl>=0?'+':''}}{{totalPnl | number:'1.1-1'}}%</div>
+              <div class="rpc-val" [style.color]="totalPnl>=0?'var(--tv-green)':'var(--tv-red)'">{{totalPnl>=0?'+':''}}{{totalPnl | number:'1.1-1'}}%</div>
               <div class="rpc-sub">{{wins}} wins · {{winRate}}% WR</div>
             </div>
             <div class="rpc-vs">VS</div>
             <div class="rpc-col bh">
               <div class="rpc-label">Buy & Hold</div>
-              <div class="rpc-val" [style.color]="buyHoldReturn>=0?'#00D4FF':'#FF3B5C'">{{buyHoldReturn>=0?'+':''}}{{buyHoldReturn}}%</div>
+              <div class="rpc-val" [style.color]="buyHoldReturn>=0?'var(--tv-cyan)':'var(--tv-red)'">{{buyHoldReturn>=0?'+':''}}{{buyHoldReturn}}%</div>
               <div class="rpc-sub">{{displaySymbol}} · same period</div>
             </div>
           </div>

@@ -10,7 +10,7 @@ import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
     changeDetection: ChangeDetectionStrategy.Eager,
     styles: [`
     .sk-wrap {
-      background: linear-gradient(90deg, #141B2D 25%, #1E2D4A 50%, #141B2D 75%);
+      background: linear-gradient(90deg, var(--tv-bg-2) 25%, var(--tv-line) 50%, var(--tv-bg-2) 75%);
       background-size: 200% 100%;
       animation: shimmer 1.4s infinite;
       border-radius: 8px;
@@ -42,7 +42,7 @@ export class SkeletonComponent {
   `,
     changeDetection: ChangeDetectionStrategy.Eager,
     styles: [`
-    .sk-card { background:#0F1525; border:1px solid #1E2D4A; border-radius:12px; padding:16px; }
+    .sk-card { background:var(--tv-bg-1); border:1px solid var(--tv-line); border-radius:12px; padding:16px; }
     .sk-card-top { display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; }
   `]
 })
@@ -69,11 +69,11 @@ export class SkeletonCardComponent {}
     `,
     changeDetection: ChangeDetectionStrategy.Eager,
     styles: [`
-    .sk-chart-wrap { background:#0F1525; border:1px solid #1E2D4A; border-radius:12px; overflow:hidden; }
-    .sk-chart-header { display:flex; justify-content:space-between; padding:12px 16px; border-bottom:1px solid #1A2340; }
+    .sk-chart-wrap { background:var(--tv-bg-1); border:1px solid var(--tv-line); border-radius:12px; overflow:hidden; }
+    .sk-chart-header { display:flex; justify-content:space-between; padding:12px 16px; border-bottom:1px solid var(--tv-bg-3); }
     .sk-chart-body { height:300px; padding:16px; display:flex; align-items:flex-end; gap:3px; }
     .sk-candles { display:flex; align-items:flex-end; gap:3px; width:100%; height:100%; }
-    .sk-bar { flex:1; background:linear-gradient(180deg,#1E2D4A,#141B2D); border-radius:2px 2px 0 0; animation: pulse 1.4s ease-in-out infinite alternate; }
+    .sk-bar { flex:1; background:linear-gradient(180deg,var(--tv-line),var(--tv-bg-2)); border-radius:2px 2px 0 0; animation: pulse 1.4s ease-in-out infinite alternate; }
     @keyframes pulse { 0%{opacity:0.4} 100%{opacity:0.9} }
   `]
 })

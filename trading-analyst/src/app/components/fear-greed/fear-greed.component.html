@@ -8,15 +8,15 @@
     <div class="fg-gauge">
       <svg viewBox="0 0 180 100" class="gauge-svg">
         <!-- Background arc -->
-        <path d="M20,90 A70,70 0 0,1 160,90" fill="none" stroke="#1E2D4A" stroke-width="16" stroke-linecap="round"/>
+        <path d="M20,90 A70,70 0 0,1 160,90" fill="none" stroke="var(--tv-line)" stroke-width="16" stroke-linecap="round"/>
         <!-- Colored arc -->
         <path [attr.d]="gaugeArc" fill="none" [attr.stroke]="data.color" stroke-width="16" stroke-linecap="round"/>
         <!-- Zone labels -->
-        <text x="18" y="108" font-size="8" fill="#4A5568">Fear</text>
-        <text x="148" y="108" font-size="8" fill="#4A5568">Greed</text>
+        <text x="18" y="108" font-size="8" fill="var(--tv-text-3)">Fear</text>
+        <text x="148" y="108" font-size="8" fill="var(--tv-text-3)">Greed</text>
         <!-- Value -->
         <text x="90" y="82" text-anchor="middle" font-size="32" font-weight="800" [attr.fill]="data.color">{{data.value}}</text>
-        <text x="90" y="96" text-anchor="middle" font-size="9" fill="#8895B3">{{data.emoji}}</text>
+        <text x="90" y="96" text-anchor="middle" font-size="9" fill="var(--tv-text-2)">{{data.emoji}}</text>
       </svg>
     </div>
     <!-- History -->
@@ -24,21 +24,21 @@
       <div class="fh-row">
         <span class="fh-l">Yesterday</span>
         <span class="fh-v" [style.color]="getZoneColor(data.yesterday)">{{data.yesterday}} — {{fgSvc.getEmoji(data.yesterday)}}</span>
-        <span class="fh-delta" [style.color]="data.value>data.yesterday?'#00FF88':'#FF3B5C'">{{data.value>data.yesterday?'+':''}}{{data.value-data.yesterday}}</span>
+        <span class="fh-delta" [style.color]="data.value>data.yesterday?'var(--tv-green)':'var(--tv-red)'">{{data.value>data.yesterday?'+':''}}{{data.value-data.yesterday}}</span>
       </div>
       <div class="fh-row">
         <span class="fh-l">Last Week</span>
         <span class="fh-v" [style.color]="getZoneColor(data.lastWeek)">{{data.lastWeek}} — {{fgSvc.getEmoji(data.lastWeek)}}</span>
-        <span class="fh-delta" [style.color]="data.value>data.lastWeek?'#00FF88':'#FF3B5C'">{{data.value>data.lastWeek?'+':''}}{{data.value-data.lastWeek}}</span>
+        <span class="fh-delta" [style.color]="data.value>data.lastWeek?'var(--tv-green)':'var(--tv-red)'">{{data.value>data.lastWeek?'+':''}}{{data.value-data.lastWeek}}</span>
       </div>
       <div class="fh-row">
         <span class="fh-l">Last Month</span>
         <span class="fh-v" [style.color]="getZoneColor(data.lastMonth)">{{data.lastMonth}} — {{fgSvc.getEmoji(data.lastMonth)}}</span>
-        <span class="fh-delta" [style.color]="data.value>data.lastMonth?'#00FF88':'#FF3B5C'">{{data.value>data.lastMonth?'+':''}}{{data.value-data.lastMonth}}</span>
+        <span class="fh-delta" [style.color]="data.value>data.lastMonth?'var(--tv-green)':'var(--tv-red)'">{{data.value>data.lastMonth?'+':''}}{{data.value-data.lastMonth}}</span>
       </div>
     </div>
     <!-- Signal -->
-    <div class="fg-signal-box" [style.border-color]="data.color + '44'">
+    <div class="fg-signal-box" [style.border-color]="'color-mix(in srgb, ' + data.color + ' 27%, transparent)'">
       <div class="fsb-signal" [style.color]="data.color">{{data.signal.replace('_',' ')}}</div>
       <div class="fsb-reason">{{data.signalReason}}</div>
     </div>

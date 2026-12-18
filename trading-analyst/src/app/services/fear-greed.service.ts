@@ -107,14 +107,14 @@ export class FearGreedService {
   }
 
   getColor(val: number): string {
-    if (val <= 20)  return '#FF3B5C';
+    if (val <= 20)  return 'var(--tv-red)';
     if (val <= 40)  return '#FF6B35';
-    if (val <= 60)  return '#FFB800';
+    if (val <= 60)  return 'var(--tv-gold)';
     // Greed (61-80) sits between the Neutral yellow and Extreme Greed green on the
-    // fear->greed spectrum -- this used to return '#00D4FF', the app's unrelated cyan
+    // fear->greed spectrum -- this used to return 'var(--tv-cyan)', the app's unrelated cyan
     // brand accent, which read as a totally different (and misleading) color here.
     if (val <= 80)  return '#AEEA00';
-    return '#00FF88';
+    return 'var(--tv-green)';
   }
 
   getEmoji(val: number): string {
@@ -133,7 +133,7 @@ export class FearGreedService {
    */
   private unavailableData(): FearGreedData {
     return { value:0, classification:'Unavailable', timestamp:Date.now(), yesterday:0, lastWeek:0, lastMonth:0,
-      signal:'NEUTRAL', signalReason:'Data unavailable — source did not respond.', color:'#4A5568', emoji:'—',
+      signal:'NEUTRAL', signalReason:'Data unavailable — source did not respond.', color:'var(--tv-text-3)', emoji:'—',
       history:[], available:false };
   }
 }

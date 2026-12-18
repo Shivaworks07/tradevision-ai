@@ -26,7 +26,7 @@
             <!-- Circular Confidence Meter -->
             <div class="conf-circle-wrap">
               <svg class="conf-svg" viewBox="0 0 120 120">
-                <circle cx="60" cy="60" r="50" fill="none" stroke="#1A2340" stroke-width="10"/>
+                <circle cx="60" cy="60" r="50" fill="none" stroke="var(--tv-bg-3)" stroke-width="10"/>
                 <circle cx="60" cy="60" r="50" fill="none"
                   [attr.stroke]="getConfColor(result.confidence)"
                   stroke-width="10" stroke-linecap="round"
@@ -34,8 +34,8 @@
                   [attr.stroke-dashoffset]="314 - (314 * result.confidence / 100)"
                   transform="rotate(-90 60 60)"/>
                 <text x="60" y="55" text-anchor="middle" font-size="26" font-weight="800" [attr.fill]="getConfColor(result.confidence)">{{result.confidence}}%</text>
-                <text x="60" y="73" text-anchor="middle" font-size="10" fill="#4A5568">AI CONFIDENCE</text>
-                <text x="60" y="88" text-anchor="middle" font-size="9" fill="#8895B3">{{getStars(result.confidence)}}</text>
+                <text x="60" y="73" text-anchor="middle" font-size="10" fill="var(--tv-text-3)">AI CONFIDENCE</text>
+                <text x="60" y="88" text-anchor="middle" font-size="9" fill="var(--tv-text-2)">{{getStars(result.confidence)}}</text>
               </svg>
               <div class="cc-sub">{{result.signal}}</div>
             </div>
@@ -100,7 +100,7 @@
                 </div>
                 <div class="tp-meta">
                   <div class="tpm-item"><div class="tpm-l">R:R Ratio</div><div class="tpm-v">{{result.rrRatio}}</div></div>
-                  <div class="tpm-item"><div class="tpm-l">Expected Move</div><div class="tpm-v" [style.color]="result.direction==='LONG'?'#00FF88':'#FF3B5C'">{{result.expectedMove || 'N/A'}}</div></div>
+                  <div class="tpm-item"><div class="tpm-l">Expected Move</div><div class="tpm-v" [style.color]="result.direction==='LONG'?'var(--tv-green)':'var(--tv-red)'">{{result.expectedMove || 'N/A'}}</div></div>
                   <div class="tpm-item"><div class="tpm-l">Hold Period</div><div class="tpm-v">{{result.expectedHolding}}</div></div>
                   <div class="tpm-item"><div class="tpm-l">Risk Level</div><div class="tpm-v" [class]="'risk-'+(result.risk || '').toLowerCase()">{{result.risk}}</div></div>
                 </div>
@@ -138,7 +138,7 @@
               <div class="igc-label">RSI (14)</div>
               <div class="igc-val">{{result.rsi | number:'1.0-1'}}</div>
               <div class="igc-sub" [class.green]="result.rsi<35" [class.red]="result.rsi>65">{{result.rsiZone}}</div>
-              <div class="igc-bar"><div class="igcb-fill" [style.left.%]="result.rsi" [style.background]="result.rsi<35?'#00FF88':result.rsi>65?'#FF3B5C':'#FFB800'"></div></div>
+              <div class="igc-bar"><div class="igcb-fill" [style.left.%]="result.rsi" [style.background]="result.rsi<35?'var(--tv-green)':result.rsi>65?'var(--tv-red)':'var(--tv-gold)'"></div></div>
             </div>
             <div class="ig-card" [class.bull]="result.macdBull" [class.bear]="!result.macdBull">
               <div class="igc-label">MACD</div>

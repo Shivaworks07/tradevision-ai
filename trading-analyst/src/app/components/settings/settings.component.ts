@@ -84,5 +84,5 @@ export class SettingsComponent {
   }
 
   get browserPermission(): string { return typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'; }
-  get permColor(): string { return this.browserPermission === 'granted' ? '#00FF88' : this.browserPermission === 'denied' ? '#FF3B5C' : '#FFB800'; }
+  get permColor(): string { return this.browserPermission === 'granted' ? 'var(--tv-green)' : this.browserPermission === 'denied' ? 'var(--tv-red)' : 'var(--tv-gold)'; }
 }

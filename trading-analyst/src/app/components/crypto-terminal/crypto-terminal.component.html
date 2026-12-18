@@ -49,7 +49,7 @@
       <div class="ind-chips">
         <button *ngFor="let ind of indicators" class="ind-chip" [class.active]="ind.active"
                 [style.--ic]="ind.color" (click)="toggleIndicator(ind)" [title]="ind.desc">
-          <span class="id-dot" [style.background]="ind.active?ind.color:'#4A5568'"></span>
+          <span class="id-dot" [style.background]="ind.active?ind.color:'var(--tv-text-3)'"></span>
           {{ind.label}}
         </button>
       </div>
@@ -113,7 +113,7 @@
 
   <!-- MACD Sub-chart -->
   <div class="sub-wrap" *ngIf="showMACD && !loading && !error">
-    <div class="sub-label">MACD (12,26,9) <span class="sub-ref"><span style="color:#00D4FF">MACD</span> · <span style="color:#FF9900">Signal</span> · <span style="color:#00FF88">Histogram</span></span></div>
+    <div class="sub-label">MACD (12,26,9) <span class="sub-ref"><span style="color:var(--tv-cyan)">MACD</span> · <span style="color:var(--tv-orange)">Signal</span> · <span style="color:var(--tv-green)">Histogram</span></span></div>
     <div #macdContainer class="sub-container"></div>
   </div>
 
@@ -421,22 +421,22 @@
     <div class="rp-grid">
       <div class="rp-card">
         <div class="rp-label">Risk Amount</div>
-        <div class="rp-val" style="color:#FF3B5C">${{tradeRisk.riskAmount | number:'1.0-2'}}</div>
+        <div class="rp-val" style="color:var(--tv-red)">${{tradeRisk.riskAmount | number:'1.0-2'}}</div>
         <div class="rp-sub">{{tradeRisk.riskPct}}% of account</div>
       </div>
       <div class="rp-card">
         <div class="rp-label">Position Size</div>
-        <div class="rp-val" style="color:#00D4FF">${{tradeRisk.positionSize | number:'1.0-0'}}</div>
+        <div class="rp-val" style="color:var(--tv-cyan)">${{tradeRisk.positionSize | number:'1.0-0'}}</div>
         <div class="rp-sub">{{tradeRisk.positionSizePct}}% exposure</div>
       </div>
       <div class="rp-card">
         <div class="rp-label">Reward at T2</div>
-        <div class="rp-val" style="color:#00FF88">${{tradeRisk.rewardT2 | number:'1.0-2'}}</div>
+        <div class="rp-val" style="color:var(--tv-green)">${{tradeRisk.rewardT2 | number:'1.0-2'}}</div>
         <div class="rp-sub">RR: {{tradeRisk.rrRatioT2}}</div>
       </div>
       <div class="rp-card">
         <div class="rp-label">Kelly Size</div>
-        <div class="rp-val" style="color:#9D8CFF">{{tradeRisk.kellyHalfSize}}%</div>
+        <div class="rp-val" style="color:var(--tv-purple-text)">{{tradeRisk.kellyHalfSize}}%</div>
         <div class="rp-sub">Half-Kelly (safer)</div>
       </div>
     </div>

@@ -70,6 +70,12 @@ export class AppShellComponent implements OnInit, OnDestroy {
     return h < 24 ? `${h} h ago` : new Date(ts).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
   }
   get alertHistory() { return this.notif.getHistory().slice(0, 10); }
+  get watch() { return this.signalAlerts.status; }
+  watchSummary(): string {
+    const { coins, stocks } = this.watch();
+    const part = (n: number, one: string, many: string) => n ? `${n} ${n === 1 ? one : many}` : '';
+    return [part(coins, 'coin', 'coins'), part(stocks, 'stock', 'stocks')].filter(Boolean).join(' and ');
+  }
   clearAlerts() { this.notif.clearHistory(); }
 
   currentRoute = '/app/stocks';

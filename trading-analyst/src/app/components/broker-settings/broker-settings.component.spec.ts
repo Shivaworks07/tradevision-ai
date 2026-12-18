@@ -77,6 +77,21 @@ describe('BrokerSettingsComponent', () => {
 
   // Covers that the connect form's connectMode field genuinely reaches the outgoing
   // request, for both values it can take.
+  it('daily results email: shows the saved choice and saves a change', () => {
+    fixture.detectChanges();
+    http.expectOne(`${environment.apiUrl}/broker/list`).flush({ success: true, data: [] });
+    http.expectOne(`${environment.apiUrl}/user/profile`).flush({ success: true, data: { dailySummaryEmail: true } });
+    expect(component.dailySummaryEmail).toBeTrue();
+
+    component.dailySummaryEmail = false;
+    component.saveDailySummary(false);
+    const req = http.expectOne(`${environment.apiUrl}/user/daily-summary`);
+    expect(req.request.method).toBe('PUT');
+    expect(req.request.body).toEqual({ enabled: false });
+    req.flush({ success: false, message: 'User not found.' });
+    expect(component.dailySummaryEmail).toBeTrue(); // a refused change is undone on screen
+  });
+
   it('connect: defaults to TESTNET when the mode selector is left untouched', () => {
     fixture.detectChanges();
     http.expectOne(`${environment.apiUrl}/broker/list`).flush({ success: true, data: [] });

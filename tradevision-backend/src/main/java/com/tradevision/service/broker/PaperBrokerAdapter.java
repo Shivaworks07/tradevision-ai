@@ -147,6 +147,9 @@ public class PaperBrokerAdapter implements BrokerAdapter {
         this.random = random;
     }
 
+    /** The USDT a new paper account starts with; performance reports measure returns against it. */
+    public static final BigDecimal STARTING_BALANCE_USDT = BigDecimal.valueOf(100_000);
+
     /**
      * The connect-validation-only construction path (BrokerCredentialService.doConnect) and any
      * test that has no PAPER credential yet -- balance is in-memory-only for the lifetime of
@@ -169,7 +172,7 @@ public class PaperBrokerAdapter implements BrokerAdapter {
         this.paperOcoRepo = paperOcoRepo;
         this.paperAccountBalanceRepo = paperAccountBalanceRepo;
         this.credentialId = credentialId;
-        BigDecimal initialBalance = BigDecimal.valueOf(100_000);
+        BigDecimal initialBalance = STARTING_BALANCE_USDT;
         java.util.Map<String, BigDecimal> initialAssetBalances = new java.util.HashMap<>();
         if (paperAccountBalanceRepo != null && credentialId != null) {
             var existing = paperAccountBalanceRepo.findById(credentialId);

@@ -133,6 +133,20 @@ class HistoricalReplayServiceTest {
     }
 
     @Test
+    @DisplayName("tradableSignals: returns both windows' confidence, so a higher threshold can be applied afterwards")
+    void tradableSignals_returnsBothConfidences() {
+        var candles = series(HistoricalReplayService.SCAN_WINDOW);
+        when(serverSignalEngine.analyze(any())).thenAnswer(inv -> {
+            List<Candle> window = inv.getArgument(0);
+            return window.size() == HistoricalReplayService.SCAN_WINDOW ? signal("LONG", 80, 90) : signal("LONG", 65, 95);
+        });
+        var results = service.tradableSignals(candles, 60);
+        assertThat(results).hasSize(1);
+        assertThat(results.get(0).confidence()).isEqualTo(65);
+        assertThat(results.get(0).scanConfidence()).isEqualTo(80);
+    }
+
+    @Test
     @DisplayName("tradableSignals: a SHORT, a low confidence, or disagreement by the execution window is not tradable")
     void tradableSignals_filtersWhatLiveWouldRefuse() {
         var candles = series(HistoricalReplayService.SCAN_WINDOW);

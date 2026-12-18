@@ -34,7 +34,7 @@ test('a stock backtest asks for the chosen years and shows its result', async ({
   await page.getByRole('button', { name: '🇮🇳 Indian' }).click();
   await page.locator('select').nth(0).selectOption({ label: '2023' });
   await page.locator('select').nth(1).selectOption({ label: '2023' });
-  await page.locator('.run-btn').click();
+  await page.locator('.run-btn:not(.sweep-run)').click();
 
   await expect(page.locator('.results-tip')).toContainText('RELIANCE', { timeout: 30_000 });
   await expect(page.locator('.results-tip')).not.toContainText('candles present');

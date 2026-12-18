@@ -10,6 +10,7 @@ public interface UserRepository extends MongoRepository<User, String> {
     Optional<User> findByEmailOrMobile(String email, String mobile);
     boolean existsByEmail(String email);
     boolean existsByMobile(String mobile);
+    java.util.List<User> findByDailySummaryEmailTrueAndBlockedFalse();
     long countByCreatedAtAfter(java.time.LocalDateTime since);
     long countByLastLoginAfter(java.time.LocalDateTime since);
     long countByRole(String role);

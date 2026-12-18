@@ -10,6 +10,8 @@ public interface PositionRepository extends MongoRepository<Position, String> {
                                                                    org.springframework.data.domain.Pageable pageable);
     long countByUserIdAndCredentialId(String userId, String credentialId);
     long countByUserIdAndCredentialIdAndStatus(String userId, String credentialId, String status);
+    long countByUserIdAndCredentialIdAndStatusIn(String userId, String credentialId, java.util.Collection<String> statuses);
+    List<Position> findByUserIdAndCredentialIdAndStatusIn(String userId, String credentialId, java.util.Collection<String> statuses);
     List<Position> findByUserIdAndCredentialIdAndStatus(String userId, String credentialId, String status);
     /**
      * Counts open positions across every credential for a user, so a destructive action

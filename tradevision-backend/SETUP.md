@@ -115,6 +115,29 @@ APP_PROXY_TRUST_FORWARDED_FOR=false   # true only if genuinely behind a reverse 
 OTLP_METRICS_ENABLED=false # push metrics over OTLP too (to OTLP_METRICS_ENDPOINT); Prometheus scraping works either way
 ```
 
+## Outbound hosts the server needs
+
+- `api.binance.com` — market data, trading, paper fills and the backtest's candle downloads all go
+  through the server. Binance refuses US-based servers ("Service unavailable from a restricted
+  location"), so host the backend in a region Binance serves (for example Frankfurt on Render).
+- `api.brevo.com` — sign-in codes and the daily results email (`MAIL_ENABLED=true`).
+- `api.frankfurter.app` — USD/INR rates for the tax CSV. If it can't be reached the CSV still
+  downloads, with the INR columns empty.
+
+## Results, daily email and tax export
+
+- **Results so far** (Positions page): `GET /api/positions/credential/{id}/performance`.
+- **Daily results email**: opt-in per user under Broker settings. Sent once a day from 08:00 IST
+  about the previous IST day; the check runs every 30 minutes, so a server that was asleep at
+  08:00 sends it when it wakes, and a failed send is retried on the next run. Needs working email.
+- **Tax CSV** (Positions page): `GET /api/positions/credential/{id}/tax-export?fy=2025` for
+  1 April 2025 to 31 March 2026 (IST). Per trade: buy and sale values, gain (sale minus cost;
+  fees are listed but not deducted), 30% tax on each gain with no loss set-off, and 1% TDS on the
+  sale value, in USDT and in INR at the sale date's rate. Cess, surcharge and TDS already withheld
+  by an exchange are not included: an aid for filing, not tax advice.
+- **Compare settings** (Backtest page): several coins × confidence levels in one run. The best
+  level per coin is picked on the first 70% of its history and judged on the last 30%.
+
 ## Local development: OTPs without a real SMS/email provider
 
 `application-local.properties` already sets `app.otp.allow-console-fallback=true`, so OTPs print

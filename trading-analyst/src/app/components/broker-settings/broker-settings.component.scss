@@ -148,3 +148,8 @@
 .ord-side.sell { color: #FF3B5C; }
 .ord-status.err { color: #FF3B5C; }
 .ord-source { color: #4A5568; }
+
+.bs-check {
+  display: flex; align-items: center; gap: 8px; font-size: 13px; color: #E8EDF5; cursor: pointer;
+  input { width: 16px; height: 16px; accent-color: #00D4FF; }
+}

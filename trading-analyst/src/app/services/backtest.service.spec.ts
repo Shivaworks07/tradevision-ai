@@ -97,21 +97,53 @@ describe('BacktestService', () => {
     });
   });
 
-  describe('equity-curve math (private runStrategyAsync, exercised indirectly via the public run() -> processChunk path is async/chunked; the fixed formula itself is verified directly here)', () => {
-    it('a completed trade\'s equity impact is riskPerTrade% * pnlR, not riskPerTrade% * pnlPct', () => {
-      // Directly verifies the corrected formula shape from runStrategyAsync's own processChunk:
-      // equity *= (1 + (riskPerTrade/100) * trade.pnlR).
-      const riskPerTrade = 2; // 2% risk per trade
-      const trade = { pnlR: 1.5, pnlPct: 37 } as any; // a trade whose price-move % is wildly different from its R-multiple
-      const equityBefore = 100;
-      const equityAfterFixed = equityBefore * (1 + (riskPerTrade / 100) * trade.pnlR);
-      const equityAfterOldBuggyFormula = equityBefore * (1 + (trade.pnlPct * (riskPerTrade / 100)) / 100);
-      // The fixed formula scales with the R-multiple (a 1.5R win at 2% risk -> +3% equity)...
-      expect(equityAfterFixed).toBeCloseTo(103, 5);
-      // ...while the old formula scaled with the raw price-move percentage instead, producing an
-      // entirely different (here, much larger and disconnected-from-risk) equity change -- this
-      // assertion documents exactly why the old formula was wrong, not merely different.
-      expect(equityAfterOldBuggyFormula).not.toBeCloseTo(103, 5);
+  describe('position sizing (applyTrade)', () => {
+    it('risks riskPerTrade% at the stop: a 1.5R win at 2% risk adds 3% (wide stop, no cap)', () => {
+      // Stop 10% away: 2% risk needs a position of 20% of equity, well within the balance.
+      const trade = { entryPrice: 100, stopLoss: 90, pnlPct: 15, pnlR: 1.5 } as any;
+      expect(BacktestService.applyTrade(100, trade, baseConfig({ riskPerTrade: 2 }))).toBeCloseTo(103, 6);
+    });
+
+    it('caps the position at the balance, as live spot trading does, when the stop is tight', () => {
+      // Stop 0.5% away: 2% risk would need 400% of equity. Live caps it at 98%, so a +2% move
+      // earns about 1.96%, not the 8% an uncapped 4R would claim.
+      const trade = { entryPrice: 100, stopLoss: 99.5, pnlPct: 2, pnlR: 4 } as any;
+      expect(BacktestService.applyTrade(100, trade, baseConfig({ riskPerTrade: 2 }))).toBeCloseTo(101.96, 6);
+    });
+
+    it('a loss on a capped position is the price move on that capped size', () => {
+      const trade = { entryPrice: 100, stopLoss: 99.5, pnlPct: -0.8, pnlR: -1.6 } as any;
+      expect(BacktestService.applyTrade(100, trade, baseConfig({ riskPerTrade: 2 }))).toBeCloseTo(100 - 0.784, 6);
+    });
+  });
+
+  describe('buy-and-hold comparison', () => {
+    it('buys at the first open and sells at the last close, paying the same fees and slippage', () => {
+      const candles = [candle(0, 100, 101, 99, 100), candle(1, 100, 130, 100, 120), candle(2, 120, 121, 90, 110)];
+      const hold = BacktestService.buyAndHold(candles);
+      const entry = 100 * 1.0005, exit = 110 * 0.9995;
+      expect(hold.pnlPct).toBeCloseTo(+((exit - entry) / entry * 100 - 0.2).toFixed(2), 6);
+      // Worst fall on closes: from 120 down to 110.
+      expect(hold.maxDrawdownPct).toBeCloseTo(8.33, 2);
+    });
+
+    it('every result reports it, and says plainly when holding would have done better', () => {
+      const flat = (i: number) => candle(i, 100, 101, 99, 100);
+      const candles = Array.from({ length: 302 }, (_, i) => flat(i));
+      candles[301] = candle(301, 100, 151, 99, 150); // the coin rises 50% at the end
+      const signal = { time: 298, signal: 'BUY', confidence: 70, stopLoss: 95, target1: 101.5, target2: 120, target3: 130 };
+      const result = (service as any).simulateServerSignals(candles, [signal], baseConfig());
+      expect(result.buyHoldPnlPct).toBeGreaterThan(40);
+      expect(result.beatsBuyHold).toBeFalse();
+      expect(result.summary).toContain('Buying and holding over the same period');
+      expect(result.summary).toContain('holding would have been the better choice');
+      expect(result.timeInMarketPct).toBeGreaterThan(0);
+    });
+
+    it('credits the strategy when it beat holding', () => {
+      expect(BacktestService.versusHold(12, 5, { pnlPct: 4, maxDrawdownPct: 20 })).toContain('The strategy did better.');
+      expect(BacktestService.versusHold(2, 5, { pnlPct: 4, maxDrawdownPct: 20 })).toContain('Holding would have made more, though');
+      expect(BacktestService.versusHold(2, 15, { pnlPct: 4, maxDrawdownPct: 20 })).toContain('holding would have been the better choice');
     });
   });
 
@@ -159,6 +191,89 @@ describe('BacktestService', () => {
       expect(req.request.body.candles.length).toBe(361);
       req.flush({ data: [signal] });
       expect(trades).toBe(1);
+    });
+  });
+
+  describe('settings comparison (sweep)', () => {
+    const flat = (i: number) => candle(i, 100, 101, 99, 100);
+    // 298 warm-up candles + 1000: tuning is the first 700 tradable candles, held back the last 300.
+    const series = () => {
+      const all = Array.from({ length: 1298 }, (_, i) => flat(i));
+      all[501] = candle(501, 100, 111, 99, 110);   // the tuning-period signal at 499 reaches its target
+      all[1101] = candle(1101, 100, 111, 99, 110); // the held-back signal at 1099 reaches its target
+      return all;
+    };
+    const sig = (time: number, confidence: number, scanConfidence: number) =>
+      ({ time, signal: 'BUY', confidence, scanConfidence, stopLoss: 95, target1: 110, target2: 120, target3: 130 });
+
+    it('judges each level on the held-back part separately, and needs both windows to reach the level', () => {
+      const rows = service.sweepCoin('BTC', series(), [sig(499, 70, 70), sig(1099, 60, 80)], [55, 65], baseConfig(), 30);
+      expect(rows.map(r => [r.confidence, r.tune.trades, r.test.trades])).toEqual([[55, 1, 1], [65, 1, 0]]);
+      expect(rows[0].test.pnlPct).toBeGreaterThan(0);
+      expect(rows[0].test.from).toBeTruthy();
+    });
+
+    it('a trade still open when tuning ends is closed there, never using held-back candles', () => {
+      const candles = Array.from({ length: 1298 }, (_, i) => flat(i));
+      candles[1100] = candle(1100, 100, 111, 99, 110); // would only hit the target in the held-back part
+      const [row] = service.sweepCoin('BTC', candles, [sig(990, 70, 70)], [55], baseConfig(), 30);
+      expect(row.tune.trades).toBe(1);
+      expect(row.tune.pnlPct).toBeLessThan(0); // closed flat at the end of tuning, minus costs
+      expect(row.test.trades).toBe(0);
+    });
+
+    const stats = (pnlPct: number, trades: number, buyHoldPnlPct = 0) =>
+      ({ trades, winRate: 50, pnlPct, maxDrawdownPct: 5, profitFactor: 1.2, buyHoldPnlPct, from: '', to: '' });
+
+    it('picks the level on tuning results only, ignoring levels with too few trades, and calls it reliable only when it holds up', () => {
+      const result = BacktestService.summarizeSweep([
+        { symbol: 'BTC', confidence: 60, tune: stats(30, 40), test: stats(8, 25, 3), chosen: false },
+        { symbol: 'BTC', confidence: 70, tune: stats(90, 4), test: stats(50, 2, 3), chosen: false },   // too few tuning trades
+        { symbol: 'BTC', confidence: 75, tune: stats(10, 20), test: stats(40, 30, 3), chosen: false },  // great held back, but not chosen
+      ], '4h', 30);
+      expect(result.coins[0].chosen).toBe(60);
+      expect(result.coins[0].reliable).toBeTrue();
+      expect(result.rows.filter(r => r.chosen).map(r => r.confidence)).toEqual([60]);
+      expect(result.verdict).toContain('held up');
+    });
+
+    it('says so plainly when nothing holds up, or when results are mixed', () => {
+      const none = BacktestService.summarizeSweep([
+        { symbol: 'BTC', confidence: 60, tune: stats(30, 40), test: stats(-4, 25, 3), chosen: false },
+        { symbol: 'ETH', confidence: 60, tune: stats(20, 40), test: stats(2, 25, 9), chosen: false },
+      ], '4h', 30);
+      expect(none.coins.map(c => c.reliable)).toEqual([false, false]);
+      expect(none.coins[1].reason).toContain('less than holding');
+      expect(none.verdict).toContain('No setting held up');
+
+      const mixed = BacktestService.summarizeSweep([
+        { symbol: 'BTC', confidence: 60, tune: stats(30, 40), test: stats(10, 25, 3), chosen: false },
+        { symbol: 'ETH', confidence: 70, tune: stats(20, 40), test: stats(-1, 25, 9), chosen: false },
+      ], '4h', 30);
+      expect(mixed.commonLevel).toBeNull();
+      expect(mixed.verdict).toContain('1 of 2 coins');
+
+      const fewTrades = BacktestService.summarizeSweep([
+        { symbol: 'SOL', confidence: 60, tune: stats(30, 40), test: stats(10, 5, 3), chosen: false },
+      ], '4h', 30);
+      expect(fewTrades.coins[0].reliable).toBeFalse();
+      expect(fewTrades.coins[0].reason).toContain('too few to judge');
+    });
+
+    it('asks the server once per coin, at the lowest level', () => {
+      const http = TestBed.inject(HttpTestingController);
+      let result: any;
+      service.sweep(['BTC'], [70, 60], baseConfig({ timeframe: '1d', startYear: 2024, endYear: 2024 })).subscribe(r => result = r);
+      const day = 86_400_000;
+      const from = Date.UTC(2024, 0, 1) - 298 * day;
+      // One page of 1000 daily candles already reaches past the end of 2024, so no second page is asked for.
+      http.expectOne(r => r.url.includes('/api/v3/klines'))
+        .flush(Array.from({ length: 1000 }, (_, i) => [from + i * day, '100', '101', '99', '100', '1']));
+      const signals = http.expectOne(r => r.url.endsWith('/backtest/signals'));
+      expect(signals.request.body.minConfidence).toBe(60);
+      signals.flush({ data: [] });
+      expect(result.rows.map((r: any) => r.confidence)).toEqual([60, 70]);
+      http.verify();
     });
   });
 

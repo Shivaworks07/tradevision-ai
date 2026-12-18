@@ -2,6 +2,8 @@ package com.tradevision.controller;
 
 import com.tradevision.dto.ApiResponse;
 import com.tradevision.service.PositionDashboardService;
+import com.tradevision.service.TaxExportService;
+import com.tradevision.service.TradingPerformanceService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -21,6 +23,8 @@ import java.util.UUID;
 public class PositionController {
 
     private final PositionDashboardService dashboardService;
+    private final TradingPerformanceService performanceService;
+    private final TaxExportService taxExportService;
 
     @GetMapping("/{credentialId}")
     public ResponseEntity<?> list(@AuthenticationPrincipal String userId, @PathVariable String credentialId,
@@ -88,6 +92,37 @@ public class PositionController {
             org.slf4j.LoggerFactory.getLogger(PositionController.class)
                 .error("Manual reconcile failed [{}]: {}", refId, e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(ApiResponse.error("Reconcile request failed. Reference ID: " + refId));
+        }
+    }
+
+    /** Net results of this connection's closed positions: profit after fees, win rate, drawdown. */
+    @GetMapping("/credential/{credentialId}/performance")
+    public ResponseEntity<?> performance(@AuthenticationPrincipal String userId, @PathVariable String credentialId) {
+        try {
+            return ResponseEntity.ok(ApiResponse.ok("OK", performanceService.performance(userId, credentialId)));
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponse.error(e.getMessage()));
+        }
+    }
+
+    /** Closed trades of one Indian financial year as CSV, e.g. fy=2025 for 1 April 2025 to 31 March 2026. */
+    @GetMapping("/credential/{credentialId}/tax-export")
+    public ResponseEntity<?> taxExport(@AuthenticationPrincipal String userId, @PathVariable String credentialId,
+                                       @RequestParam int fy) {
+        if (fy < 2017 || fy > java.time.LocalDate.now().getYear()) {
+            return ResponseEntity.badRequest().body(ApiResponse.error("Choose a financial year from 2017 to this year."));
+        }
+        try {
+            var export = taxExportService.export(userId, credentialId, fy);
+            return ResponseEntity.ok()
+                .contentType(new org.springframework.http.MediaType("text", "csv", java.nio.charset.StandardCharsets.UTF_8))
+                .header(org.springframework.http.HttpHeaders.CONTENT_DISPOSITION,
+                    org.springframework.http.ContentDisposition.attachment().filename(export.fileName()).build().toString())
+                .header("X-Inr-Rates", export.inrRatesAvailable() ? "available" : "unavailable")
+                // Spreadsheet apps detect UTF-8 from the byte order mark.
+                .body("\uFEFF" + export.csv());
+        } catch (IllegalArgumentException e) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(ApiResponse.error(e.getMessage()));
         }
     }
 

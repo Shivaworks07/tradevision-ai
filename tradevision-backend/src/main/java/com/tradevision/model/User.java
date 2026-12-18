@@ -25,6 +25,10 @@ public class User {
      * blocking the underlying safety action, same as email alerts.
      */
     private String alertWebhookUrl;
+    /** Opted in to the daily results email (DailySummaryService). */
+    private boolean dailySummaryEmail = false;
+    /** The IST date the last daily results email went out; at most one a day. */
+    private java.time.LocalDate dailySummarySentOn;
     @Indexed(unique = true, sparse = true) private String mobile;  // optional
     private String tradingPlatform;
     private boolean verified     = false;

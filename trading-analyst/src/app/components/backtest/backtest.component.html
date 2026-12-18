@@ -214,6 +214,23 @@
                 <div class="mc-sub">Peak-to-trough</div>
               </div>
             </div>
+            <div class="metrics-grid">
+              <div class="mc primary" [style.border-color]="result.beatsBuyHold?'#00FF88':'#FF3B5C'">
+                <div class="mc-label">Buy &amp; Hold {{result.symbol}}</div>
+                <div class="mc-val" [style.color]="pnlColor(result.buyHoldPnlPct)">{{result.buyHoldPnlPct>=0?'+':''}}{{result.buyHoldPnlPct}}%</div>
+                <div class="mc-sub">Same period, same fees · worst fall {{result.buyHoldMaxDrawdownPct}}%</div>
+              </div>
+              <div class="mc primary">
+                <div class="mc-label">Strategy vs Hold</div>
+                <div class="mc-val" [style.color]="result.beatsBuyHold?'#00FF88':'#FF3B5C'">{{result.beatsBuyHold ? 'Better' : 'Worse'}}</div>
+                <div class="mc-sub">{{(result.totalPnlPct - result.buyHoldPnlPct)>=0?'+':''}}{{(result.totalPnlPct - result.buyHoldPnlPct).toFixed(1)}} points</div>
+              </div>
+              <div class="mc primary">
+                <div class="mc-label">Time In Market</div>
+                <div class="mc-val">{{result.timeInMarketPct}}%</div>
+                <div class="mc-sub">Share of candles with a position open</div>
+              </div>
+            </div>
             <div class="metrics-grid secondary">
               <div class="mc"><div class="mc-label">Sharpe Ratio</div><div class="mc-val sm" [style.color]="result.sharpeRatio>=1?'#00FF88':result.sharpeRatio>=0.5?'#FFB800':'#FF3B5C'">{{result.sharpeRatio}}</div></div>
               <div class="mc"><div class="mc-label">Sortino Ratio</div><div class="mc-val sm" [style.color]="result.sortinoRatio>=1.5?'#00FF88':'#FFB800'">{{result.sortinoRatio}}</div></div>
@@ -322,4 +339,73 @@
             </div>
           }
         </div>
+
+  <!-- Settings comparison: several coins and confidence levels, judged on held-back data -->
+  <div class="sweep">
+    <div class="sweep-head">
+      <div>
+        <div class="cfg-title">🧪 Compare settings</div>
+        <div class="sweep-desc">
+          Runs every chosen coin at every chosen confidence level, with the timeframe, years and risk set above. Each coin's history is split in time:
+          the best level is picked on the first {{100 - sweepHoldOut}}% only, then judged on the last {{sweepHoldOut}}%, which it never saw.
+          A setting that only looks good on the data it was picked on is how most backtests mislead.
+        </div>
+      </div>
+    </div>
+    <div class="sweep-pickers">
+      <div>
+        <label>Coins</label>
+        <div class="cr-chips">
+          @for (c of SWEEP_COINS; track c) {
+            <button class="cr-chip" [class.active]="sweepSymbols.includes(c)" (click)="toggleSweep(sweepSymbols, c)">{{c}}</button>
+          }
+        </div>
+      </div>
+      <div>
+        <label>Confidence levels</label>
+        <div class="cr-chips">
+          @for (l of SWEEP_LEVELS; track l) {
+            <button class="cr-chip" [class.active]="sweepLevels.includes(l)" (click)="toggleSweep(sweepLevels, l)">{{l}}</button>
+          }
+        </div>
+      </div>
+    </div>
+    <button class="run-btn sweep-run" (click)="runSweep()" [disabled]="sweepRunning || running">
+      @if (!sweepRunning) { <span>▶ Compare {{sweepSymbols.length}} coin{{sweepSymbols.length === 1 ? '' : 's'}} × {{sweepLevels.length}} level{{sweepLevels.length === 1 ? '' : 's'}}</span> }
+      @if (sweepRunning) { <span class="run-loading"><span class="run-spin"></span> {{bt.progressMessage}}</span> }
+    </button>
+    @if (sweepRunning) {
+      <div class="progress-bar"><div class="pb-fill" [style.width.%]="bt.progress"></div></div>
+    }
+    @if (sweepError) { <div class="bt-error">⚠️ {{sweepError}}</div> }
+
+    @if (sweepResult; as sr) {
+      <div class="bt-summary sweep-verdict" [class.good]="sr.coins.length && sr.coins.every(c => c.reliable)">{{sr.verdict}}</div>
+      <div class="sweep-coins">
+        @for (c of sr.coins; track c.symbol) {
+          <div class="sweep-coin" [class.good]="c.reliable">
+            <strong>{{c.symbol}}</strong> · best on tuning data: confidence {{c.chosen}} · held back ({{c.test.from}} → {{c.test.to}}): {{c.reason}}.
+          </div>
+        }
+      </div>
+      <div class="sweep-table">
+        <div class="st-row st-head">
+          <span>Coin</span><span>Confidence</span>
+          <span>Tuning P&amp;L</span><span>Trades</span><span>Win rate</span>
+          <span>Held-back P&amp;L</span><span>Trades</span><span>Max DD</span><span>Hold</span>
+        </div>
+        @for (r of sr.rows; track r.symbol + r.confidence) {
+          <div class="st-row" [class.chosen]="r.chosen">
+            <span>{{r.symbol}}</span><span>{{r.confidence}}{{r.chosen ? ' ★' : ''}}</span>
+            <span [style.color]="pnlColor(r.tune.pnlPct)">{{r.tune.pnlPct >= 0 ? '+' : ''}}{{r.tune.pnlPct}}%</span>
+            <span>{{r.tune.trades}}</span><span>{{r.tune.winRate}}%</span>
+            <span [style.color]="pnlColor(r.test.pnlPct)">{{r.test.pnlPct >= 0 ? '+' : ''}}{{r.test.pnlPct}}%</span>
+            <span>{{r.test.trades}}</span><span>{{r.test.maxDrawdownPct}}%</span>
+            <span [style.color]="pnlColor(r.test.buyHoldPnlPct)">{{r.test.buyHoldPnlPct >= 0 ? '+' : ''}}{{r.test.buyHoldPnlPct}}%</span>
+          </div>
+        }
+      </div>
+      <div class="sweep-desc">★ marks the level picked on the tuning data. Judge it by its held-back columns only: the tuning columns are flattered by the picking itself.</div>
+    }
+  </div>
       </div>

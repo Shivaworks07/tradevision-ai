@@ -1,7 +1,7 @@
 import { Component, inject, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
-import { BacktestService, BacktestConfig, BacktestResult, BacktestTrade } from '../../services/backtest.service';
+import { BacktestService, BacktestConfig, BacktestResult, BacktestTrade, SweepResult } from '../../services/backtest.service';
 
 @Component({
     selector: 'app-backtest',
@@ -142,6 +142,34 @@ export class BacktestComponent implements OnDestroy {
         this.error   = e.message || 'Backtest failed. Check symbol and try again.';
         this.running = false;
       }
+    });
+  }
+
+  // Settings comparison
+  readonly SWEEP_COINS  = ['BTC', 'ETH', 'SOL', 'BNB', 'XRP', 'ADA', 'AVAX', 'DOGE'];
+  readonly SWEEP_LEVELS = [50, 55, 60, 65, 70, 75, 80];
+  readonly sweepHoldOut = 30;
+  sweepSymbols = ['BTC', 'ETH', 'SOL'];
+  sweepLevels  = [55, 60, 65, 70, 75];
+  sweepRunning = false;
+  sweepResult: SweepResult | null = null;
+  sweepError   = '';
+
+  toggleSweep<T>(list: T[], v: T) {
+    const i = list.indexOf(v);
+    if (i >= 0) list.splice(i, 1); else list.push(v);
+  }
+
+  runSweep() {
+    this.sweepRunning = true;
+    this.sweepError = '';
+    this.sweepResult = null;
+    this.bt.progress = 0;
+    this.bt.progressMessage = 'Starting...';
+    // The comparison uses the live server engine, which trades crypto only.
+    this.bt.sweep([...this.sweepSymbols], [...this.sweepLevels], { ...this.config, market: 'CRYPTO' }, this.sweepHoldOut).subscribe({
+      next: r => { this.sweepResult = r; this.sweepRunning = false; },
+      error: e => { this.sweepError = e.message || 'The comparison failed. Try again.'; this.sweepRunning = false; }
     });
   }
 

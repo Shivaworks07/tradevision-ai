@@ -46,4 +46,12 @@ public class UserController {
         @RequestBody java.util.Map<String, String> body) {
         return ResponseEntity.ok(authService.setAlertWebhookUrl(userId, body.get("url")));
     }
+
+    /** Turns the daily results email on or off. Accepts {"enabled": true|false}. */
+    @PutMapping("/daily-summary")
+    public ResponseEntity<?> setDailySummary(
+        @AuthenticationPrincipal String userId,
+        @RequestBody java.util.Map<String, Boolean> body) {
+        return ResponseEntity.ok(authService.setDailySummaryEmail(userId, Boolean.TRUE.equals(body.get("enabled"))));
+    }
 }

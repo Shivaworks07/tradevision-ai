@@ -136,6 +136,15 @@ export class StockBotComponent implements OnInit, OnDestroy {
     });
   }
 
+  markChecked(t: StockBotTrade) {
+    if (!confirm(`Have you checked ${t.symbol} in the Angel One app (orders, holdings and the stop-loss GTT)? The bot will start following this trade up again.`)) return;
+    this.busy.set(true);
+    this.api.markChecked(t.id).subscribe({
+      next: r => { this.done(r.message); this.apply(r.data, false); },
+      error: e => this.fail(e),
+    });
+  }
+
   private done(text: string) { this.busy.set(false); this.flash('ok', text); }
 
   private fail(e: HttpErrorResponse) {
@@ -167,6 +176,9 @@ export class StockBotComponent implements OnInit, OnDestroy {
   }
 
   statusLabel(t: StockBotTrade): string {
+    if (t.needsReview && t.status !== 'CLOSED' && t.status !== 'FAILED') return 'Check needed';
+    if (t.status === 'PENDING') return 'Buying';
+    if (t.status === 'CLOSING') return 'Selling';
     if (t.status === 'OPEN') return t.live && !t.entryConfirmed ? 'Buying' : 'Open';
     if (t.status === 'FAILED') return 'Failed';
     return ({ TARGET: 'Target hit', STOP: 'Stop-loss', SIGNAL: 'Call turned', MANUAL: 'Sold by you', BROKER_STOP: 'Stop at Angel One' } as Record<string, string>)[t.exitReason || ''] || 'Closed';

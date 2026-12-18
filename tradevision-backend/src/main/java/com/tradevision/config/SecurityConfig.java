@@ -81,7 +81,10 @@ public class SecurityConfig {
                     // SSR or a reverse proxy rewriting index.html per request — infrastructure
                     // this backend's SecurityConfig alone cannot provide.
                     "style-src 'self' 'unsafe-inline'; " +
-                    "img-src 'self' data:; " +
+                    // News thumbnails come from the feeds' own image hosts (Investing.com,
+                    // CoinDesk, ...), so any https image may load. Images cannot run code, and
+                    // the news <img> tags send no referrer.
+                    "img-src 'self' data: https:; " +
                     "font-src 'self'; " +
                     // api.coingecko.com is deliberately not here — it is proxied through this
                     // backend (ProxyController's /coingecko-api/**) instead of widening this

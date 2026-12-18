@@ -92,4 +92,12 @@ export class NewsroomComponent implements OnInit, OnDestroy {
 
   catColor(cat: string) { return this.catColors[cat] || 'var(--tv-text-3)'; }
   trackById(_: number, item: NewsItem) { return item.id; }
+
+  /** Image URLs whose load failed; those cards fall back to the source-letter tile. */
+  private failedImages = new Set<string>();
+  /** Only https images are shown: the page's CSP allows no other remote scheme. */
+  showImage(a: NewsItem): boolean {
+    return !!a.imageUrl && a.imageUrl.startsWith('https://') && !this.failedImages.has(a.imageUrl);
+  }
+  imageFailed(a: NewsItem) { this.failedImages.add(a.imageUrl); }
 }

@@ -309,7 +309,7 @@
           <span class="of-val" [class.bull]="ofAnalysis!.cvd!.cvdTrend==='RISING'" [class.bear]="ofAnalysis!.cvd!.cvdTrend==='FALLING'">
             {{ofAnalysis!.cvd!.cvdTrend}}
           </span>
-          <span class="of-interp">Buy: ${{(ofAnalysis!.cvd!.buyVol/1000000).toFixed(1)}}M / Sell: ${{(ofAnalysis!.cvd!.sellVol/1000000).toFixed(1)}}M</span>
+          <span class="of-interp">Buy: {{money(ofAnalysis!.cvd!.buyVol/1000000, 1)}}M / Sell: {{money(ofAnalysis!.cvd!.sellVol/1000000, 1)}}M</span>
         </div>
 
         <!-- OF Reasons -->
@@ -411,27 +411,28 @@
       <span class="rp-title" title="Manual position-sizing estimate only — does not reflect or affect your real auto-trade risk limits, which are configured separately under Bot Connection.">💰 Risk Calculator (estimate)</span>
       <span class="rp-rating" [style.color]="tradeRisk.riskColor">{{tradeRisk.riskRating}}</span>
       <span class="rp-account">
-        Account: $<input type="number" class="rp-account-input" min="1" step="100"
-          [value]="risk.getParams().accountSize"
+        <label for="rp-account-input">Account ({{currency.symbol()}})</label>
+        <input id="rp-account-input" type="number" class="rp-account-input" min="1" step="100" inputmode="decimal"
+          [value]="accountDisplay()"
           (change)="onAccountSizeChange($any($event.target).valueAsNumber)"
-          title="Enter your real capital so this estimate's dollar figures are meaningful — this value is never sent to or used by the server." />
+          title="Enter your real capital so this estimate's figures are meaningful — this value is never sent to or used by the server." />
       </span>
     </div>
 
     <div class="rp-grid">
       <div class="rp-card">
         <div class="rp-label">Risk Amount</div>
-        <div class="rp-val" style="color:var(--tv-red)">${{tradeRisk.riskAmount | number:'1.0-2'}}</div>
+        <div class="rp-val" style="color:var(--tv-red)">{{money(tradeRisk.riskAmount, 2)}}</div>
         <div class="rp-sub">{{tradeRisk.riskPct}}% of account</div>
       </div>
       <div class="rp-card">
         <div class="rp-label">Position Size</div>
-        <div class="rp-val" style="color:var(--tv-cyan)">${{tradeRisk.positionSize | number:'1.0-0'}}</div>
+        <div class="rp-val" style="color:var(--tv-cyan)">{{money(tradeRisk.positionSize)}}</div>
         <div class="rp-sub">{{tradeRisk.positionSizePct}}% exposure</div>
       </div>
       <div class="rp-card">
         <div class="rp-label">Reward at T2</div>
-        <div class="rp-val" style="color:var(--tv-green)">${{tradeRisk.rewardT2 | number:'1.0-2'}}</div>
+        <div class="rp-val" style="color:var(--tv-green)">{{money(tradeRisk.rewardT2, 2)}}</div>
         <div class="rp-sub">RR: {{tradeRisk.rrRatioT2}}</div>
       </div>
       <div class="rp-card">
@@ -443,10 +444,10 @@
 
     <div class="rp-levels">
       <div class="rpl-row entry"><span class="rpl-l">Entry</span><span class="rpl-v">{{formatPrice(tradeRisk.entry)}}</span><span class="rpl-r">{{tradeCall?.direction}}</span></div>
-      <div class="rpl-row sl"><span class="rpl-l">Stop Loss</span><span class="rpl-v">{{formatPrice(tradeRisk.stopLoss)}}</span><span class="rpl-r">−${{tradeRisk.riskAmount | number:'1.0-0'}}</span></div>
-      <div class="rpl-row t1"><span class="rpl-l">Target 1 (bot exit)</span><span class="rpl-v">{{formatPrice(tradeRisk.target1)}}</span><span class="rpl-r">+${{tradeRisk.rewardT1 | number:'1.0-0'}}</span></div>
-      <div class="rpl-row t2"><span class="rpl-l">Target 2 (manual)</span><span class="rpl-v">{{formatPrice(tradeRisk.target2)}}</span><span class="rpl-r">+${{tradeRisk.rewardT2 | number:'1.0-0'}}</span></div>
-      <div class="rpl-row t3"><span class="rpl-l">Target 3 (manual)</span><span class="rpl-v">{{formatPrice(tradeRisk.target3)}}</span><span class="rpl-r">+${{tradeRisk.rewardT3 | number:'1.0-0'}}</span></div>
+      <div class="rpl-row sl"><span class="rpl-l">Stop Loss</span><span class="rpl-v">{{formatPrice(tradeRisk.stopLoss)}}</span><span class="rpl-r">−{{money(tradeRisk.riskAmount)}}</span></div>
+      <div class="rpl-row t1"><span class="rpl-l">Target 1 (bot exit)</span><span class="rpl-v">{{formatPrice(tradeRisk.target1)}}</span><span class="rpl-r">+{{money(tradeRisk.rewardT1)}}</span></div>
+      <div class="rpl-row t2"><span class="rpl-l">Target 2 (manual)</span><span class="rpl-v">{{formatPrice(tradeRisk.target2)}}</span><span class="rpl-r">+{{money(tradeRisk.rewardT2)}}</span></div>
+      <div class="rpl-row t3"><span class="rpl-l">Target 3 (manual)</span><span class="rpl-v">{{formatPrice(tradeRisk.target3)}}</span><span class="rpl-r">+{{money(tradeRisk.rewardT3)}}</span></div>
     </div>
 
     <div class="rp-recs">

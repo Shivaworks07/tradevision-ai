@@ -203,7 +203,15 @@
 .rp-header { display:flex;align-items:center;gap:10px;flex-wrap:wrap;
   .rp-title{font-size:13px;font-weight:700;color:var(--tv-text-1);flex:1;}
   .rp-rating{font-size:11px;font-weight:800;letter-spacing:1px;}
-  .rp-account{font-size:11px;color:var(--tv-text-3);margin-left:auto;}
+  .rp-account{font-size:11px;color:var(--tv-text-3);margin-left:auto;display:inline-flex;align-items:center;gap:6px;}
+  .rp-account-input{
+    width:110px;padding:5px 8px;border-radius:6px;border:1px solid var(--tv-line-2);
+    background:var(--tv-bg-2);color:var(--tv-text-1);
+    font-family:'JetBrains Mono',monospace;font-size:12px;font-weight:600;
+    transition:border-color .15s, box-shadow .15s;
+    &:hover{border-color:var(--tv-text-3);}
+    &:focus{outline:none;border-color:var(--tv-cyan);box-shadow:0 0 0 2px color-mix(in srgb, var(--tv-cyan) 25%, transparent);}
+  }
 }
 .rp-grid { display:grid;grid-template-columns:repeat(4,1fr);gap:8px;
   .rp-card{background:var(--tv-bg-0);border-radius:8px;padding:9px 10px;text-align:center;border:1px solid var(--tv-bg-3);
@@ -214,14 +222,16 @@
 }
 .rp-levels { display:flex;flex-direction:column;gap:3px;
   .rpl-row{display:flex;align-items:center;gap:8px;padding:5px 10px;border-radius:6px;
-    .rpl-l{font-size:11px;color:var(--tv-text-3);width:110px;flex-shrink:0;}
+    .rpl-l{font-size:11px;color:var(--tv-text-2);width:110px;flex-shrink:0;}
     .rpl-v{font-family:'JetBrains Mono',monospace;font-size:11px;font-weight:700;color:var(--tv-text-1);flex:1;}
     .rpl-r{font-size:11px;color:var(--tv-text-2);text-align:right;}
     &.entry{background:rgba(0,212,255,0.06);.rpl-v{color:var(--tv-cyan);}.rpl-r{color:var(--tv-cyan);font-weight:700;}}
     &.sl{background:rgba(255,59,92,0.06);.rpl-v{color:var(--tv-red);}.rpl-r{color:var(--tv-red);}}
-    &.t1{background:rgba(0,255,136,0.04);.rpl-v{color:rgba(0,255,136,0.7);}}
-    &.t2{background:rgba(0,255,136,0.06);.rpl-v{color:rgba(0,255,136,0.85);}}
-    &.t3{background:rgba(0,255,136,0.08);.rpl-v{color:var(--tv-green);}}
+    /* Targets use the theme's green (readable in light and dark); the tint deepens T1→T3. */
+    &.t1{background:color-mix(in srgb, var(--tv-green) 4%, transparent);}
+    &.t2{background:color-mix(in srgb, var(--tv-green) 6%, transparent);}
+    &.t3{background:color-mix(in srgb, var(--tv-green) 8%, transparent);}
+    &.t1, &.t2, &.t3{.rpl-v, .rpl-r{color:var(--tv-green);}}
     &.trail{background:rgba(123,97,255,0.06);.rpl-v{color:var(--tv-purple-text);}}
   }
 }

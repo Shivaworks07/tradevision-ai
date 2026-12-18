@@ -52,11 +52,10 @@
       @if (articles[0]) {
         <a class="nr-featured"
           [href]="articles[0].url" target="_blank" rel="noopener">
-          @if (articles[0].imageUrl) {
-            <div class="nrf-img"
-            [style.background-image]="'url('+articles[0].imageUrl+')'"></div>
-          }
-          @if (!articles[0].imageUrl) {
+          @if (showImage(articles[0])) {
+            <img class="nrf-img" [src]="articles[0].imageUrl" alt="" referrerpolicy="no-referrer"
+              (error)="imageFailed(articles[0])">
+          } @else {
             <div class="nrf-img nrf-no-img">
               <span>{{articles[0].source[0]}}</span>
             </div>
@@ -81,11 +80,10 @@
       @for (a of articles.slice(1); track trackById($index, a)) {
         <a class="nr-card"
           [href]="a.url" target="_blank" rel="noopener">
-          @if (a.imageUrl) {
-            <div class="nrc-img"
-            [style.background-image]="'url('+a.imageUrl+')'"></div>
-          }
-          @if (!a.imageUrl) {
+          @if (showImage(a)) {
+            <img class="nrc-img" [src]="a.imageUrl" alt="" loading="lazy" referrerpolicy="no-referrer"
+              (error)="imageFailed(a)">
+          } @else {
             <div class="nrc-img nrc-no-img">
               <span>{{a.source[0]}}</span>
             </div>

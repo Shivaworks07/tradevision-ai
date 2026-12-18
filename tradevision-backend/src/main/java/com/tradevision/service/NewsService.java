@@ -183,7 +183,8 @@ public class NewsService {
             NodeList nl = item.getElementsByTagName(t);
             if (nl.getLength() > 0) {
                 String url = ((Element)nl.item(0)).getAttribute("url");
-                if (!url.isBlank() && (url.contains(".jpg")||url.contains(".png")||url.contains(".webp")||url.contains(".jpeg")))
+                // https only: the page's CSP blocks any other scheme (and http would be mixed content).
+                if (url.startsWith("https://") && (url.contains(".jpg")||url.contains(".png")||url.contains(".webp")||url.contains(".jpeg")))
                     return url;
             }
         }

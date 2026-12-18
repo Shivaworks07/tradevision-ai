@@ -41,92 +41,45 @@ import static org.mockito.Mockito.when;
 
 class StockBotServiceTest {
 
-    // Monday 21 Dec 2026, 11:00 IST.
-    private static final Instant MONDAY_11_IST = Instant.parse("2026-12-21T05:30:00Z");
-    private static final String TOTP_SECRET = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ";
+    private static final Instant MONDAY_11_IST = StockBotTestKit.MONDAY_11_IST;
+    private static final String TOTP_SECRET = StockBotTestKit.TOTP_SECRET;
 
+    private StockBotTestKit kit;
     private StockBotAccountRepository accounts;
     private StockBotTradeRepository tradeRepo;
-    private UserRepository users;
     private AngelOneClient angel;
     private StockQuoteService quotes;
     private ServerSignalEngine engine;
     private StockBotService bot;
-
-    private final List<StockBotTrade> store = new ArrayList<>();
-    private final Set<String> favorites = new HashSet<>();
+    private List<StockBotTrade> store;
+    private Set<String> favorites;
     private StockBotAccount account;
-    private final Session session = new Session("key", "jwt", "ref");
-    private final Scrip sbin = new Scrip("SBIN-EQ", "3045");
+    private Session session;
 
     @BeforeEach
     void setUp() {
-        accounts = mock(StockBotAccountRepository.class);
-        tradeRepo = mock(StockBotTradeRepository.class);
-        users = mock(UserRepository.class);
-        angel = mock(AngelOneClient.class);
-        quotes = mock(StockQuoteService.class);
-        engine = mock(ServerSignalEngine.class);
-        CredentialEncryptionService enc = mock(CredentialEncryptionService.class);
-        when(enc.encrypt(anyString(), anyString())).thenAnswer(i -> "enc:" + i.getArgument(0));
-        when(enc.decrypt(anyString(), anyString())).thenAnswer(i -> ((String) i.getArgument(0)).substring(4));
-
-        account = new StockBotAccount();
-        account.setId("acc1");
-        account.setUserId("u1");
-        account.setBotEnabled(true);
-        account.setMaxPerTradeInr(5000);
-        account.setMinConfidence(70);
-        when(accounts.findByUserId("u1")).thenAnswer(i -> Optional.of(account));
-        when(accounts.save(any())).thenAnswer(i -> i.getArgument(0));
-
-        when(tradeRepo.save(any())).thenAnswer(i -> {
-            StockBotTrade t = i.getArgument(0);
-            if (t.getId() == null) { t.setId("t" + (store.size() + 1)); store.add(t); }
-            return t;
-        });
-        when(tradeRepo.findByUserIdAndStatus(anyString(), anyString())).thenAnswer(i -> store.stream()
-            .filter(t -> t.getUserId().equals(i.getArgument(0)) && t.getStatus().equals(i.getArgument(1))).toList());
-        when(tradeRepo.findByUserIdAndStatusAndClosedAtAfter(anyString(), anyString(), any())).thenAnswer(i -> store.stream()
-            .filter(t -> t.getStatus().equals(i.getArgument(1)) && t.getClosedAt() != null
-                && t.getClosedAt().isAfter(i.getArgument(2))).toList());
-        when(tradeRepo.existsByUserIdAndLiveTrueAndStatus(anyString(), anyString())).thenAnswer(i -> store.stream()
-            .anyMatch(t -> t.isLive() && t.getStatus().equals(i.getArgument(1))));
-        when(tradeRepo.findById(anyString())).thenAnswer(i -> store.stream().filter(t -> t.getId().equals(i.getArgument(0))).findFirst());
-
-        User user = new User();
-        user.setFavoriteStocks(favorites);
-        when(users.findById("u1")).thenReturn(Optional.of(user));
-
-        bot = new StockBotService(accounts, tradeRepo, users, enc, angel, quotes, engine, mock(ShutdownState.class));
-        bot.setClock(Clock.fixed(MONDAY_11_IST, ZoneOffset.UTC));
+        kit = new StockBotTestKit();
+        accounts = kit.accounts;
+        tradeRepo = kit.trades;
+        angel = kit.angel;
+        quotes = kit.quotes;
+        engine = kit.engine;
+        store = kit.store;
+        favorites = kit.favorites;
+        account = kit.account;
+        session = kit.session;
+        bot = kit.newBot();
     }
 
-    private void quote(String sym, double price) {
-        List<Candle> daily = new ArrayList<>();
-        for (int i = 0; i < 80; i++) daily.add(new Candle(i, price, price, price, price, 1000));
-        when(quotes.quote(sym)).thenReturn(Optional.of(
-            new StockQuoteService.Quote(sym, daily, price, MONDAY_11_IST.getEpochSecond() - 60)));
-    }
+    private void quote(String sym, double price) { kit.quote(sym, price); }
 
-    private void signal(String direction, double confidence, double sl, double t1) {
-        when(engine.analyze(any(List.class))).thenReturn(new ServerSignalEngine.Signal(direction,
-            direction.equals("LONG") ? "BUY" : direction.equals("SHORT") ? "SELL" : "NEUTRAL",
-            confidence, 0, sl, t1, t1 * 1.02, t1 * 1.04, 0, 0, 0));
-    }
+    private void signal(String direction, double confidence, double sl, double t1) { kit.signal(direction, confidence, sl, t1); }
 
     private ZonedDateTime at(String isoInstant) {
         return Instant.parse(isoInstant).atZone(StockBotService.IST);
     }
 
-    private void goLive() {
-        account.setLive(true);
-        account.setClientCode("A123");
-        account.setEncryptedApiKey("enc:key");
-        account.setEncryptedPin("enc:1234");
-        account.setEncryptedTotpSecret("enc:" + TOTP_SECRET);
-        when(angel.login(eq("key"), eq("A123"), eq("1234"), anyString())).thenReturn(session);
-    }
+    private void goLive() { kit.goLive(); }
 
     /** Per-stock calls: the engine is told apart by each stock's (flat) price. */
     private final java.util.Map<Double, ServerSignalEngine.Signal> callsByPrice = new java.util.HashMap<>();
@@ -251,97 +204,10 @@ class StockBotServiceTest {
         return t;
     }
 
-    // ── Live ────────────────────────────────────────────────
-
-    @Test
-    void liveBuyPlacesADeliveryOrderThenAGttStopLoss() {
-        goLive();
-        favorites.add("SBIN");
-        quote("SBIN", 800);
-        signal("LONG", 80, 780, 830);
-        when(angel.findNseEquity(session, "SBIN")).thenReturn(Optional.of(sbin));
-        when(angel.heldQuantity(session, "SBIN-EQ")).thenReturn(10);   // the user's own 10 shares
-        when(angel.placeDeliveryMarketOrder(session, sbin, "BUY", 6)).thenReturn("OID1");
-        when(angel.orderStatus(session, "OID1")).thenReturn(new AngelOneClient.OrderStatus("complete", 801.5, ""));
-        when(angel.createStopLossGtt(eq(session), eq(sbin), eq(6), any(), any())).thenReturn("GTT9");
-
-        bot.runFor(account, at("2026-12-21T05:30:00Z"));
-
-        StockBotTrade t = store.get(0);
-        assertThat(t.isLive()).isTrue();
-        assertThat(t.getHeldBefore()).isEqualTo(10);
-        assertThat(t.getEntryPrice()).isEqualTo(801.5);
-        assertThat(t.isEntryConfirmed()).isTrue();
-        assertThat(t.getGttRuleId()).isEqualTo("GTT9");
-        verify(angel).createStopLossGtt(session, sbin, 6, new BigDecimal("780.00"), new BigDecimal("772.2"));
-        verify(angel, times(1)).login(any(), any(), any(), any());
-    }
-
-    @Test
-    void aRejectedLiveBuyIsMarkedFailedWithAngelOnesReason() {
-        goLive();
-        favorites.add("SBIN");
-        quote("SBIN", 800);
-        signal("LONG", 80, 780, 830);
-        when(angel.findNseEquity(session, "SBIN")).thenReturn(Optional.of(sbin));
-        when(angel.placeDeliveryMarketOrder(session, sbin, "BUY", 6)).thenReturn("OID1");
-        when(angel.orderStatus(session, "OID1"))
-            .thenReturn(new AngelOneClient.OrderStatus("rejected", 0, "Order from unregistered IP"));
-
-        bot.runFor(account, at("2026-12-21T05:30:00Z"));
-
-        assertThat(store.get(0).getStatus()).isEqualTo(StockBotTrade.FAILED);
-        assertThat(store.get(0).getNote()).contains("unregistered IP");
-        verify(angel, never()).createStopLossGtt(any(), any(), anyInt(), any(), any());
-    }
-
-    @Test
-    void aLiveTradeTheGttAlreadySoldIsClosedWithoutSellingAgain() {
-        goLive();
-        StockBotTrade t = liveTrade();
-        when(angel.heldQuantity(session, "SBIN-EQ")).thenReturn(10);   // back to the user's own 10
-
-        bot.runFor(account, at("2026-12-21T05:30:00Z"));
-
-        assertThat(t.getStatus()).isEqualTo(StockBotTrade.CLOSED);
-        assertThat(t.getExitReason()).isEqualTo("BROKER_STOP");
-        assertThat(t.getPnl()).isEqualTo(-60.0);                       // (780 - 800) x 3
-        verify(angel, never()).placeDeliveryMarketOrder(any(), any(), eq("SELL"), anyInt());
-    }
-
-    @Test
-    void aLiveTargetSellsOnlyTheBotsSharesAndCancelsTheGtt() {
-        goLive();
-        StockBotTrade t = liveTrade();
-        when(angel.heldQuantity(session, "SBIN-EQ")).thenReturn(13);
-        quote("SBIN", 835);
-        when(angel.placeDeliveryMarketOrder(session, sbin, "SELL", 3)).thenReturn("SELL1");
-
-        bot.runFor(account, at("2026-12-21T05:30:00Z"));
-
-        verify(angel).cancelGtt(session, "GTT9", "3045");
-        verify(angel).placeDeliveryMarketOrder(session, sbin, "SELL", 3);
-        assertThat(t.getExitReason()).isEqualTo("TARGET");
-        assertThat(t.getSellOrderId()).isEqualTo("SELL1");
-        assertThat(t.getPnl()).isEqualTo(105.0);
-    }
+    // ── Live (the order lifecycle is in StockBotLiveOrdersTest) ──
 
     private StockBotTrade liveTrade() {
-        StockBotTrade t = new StockBotTrade();
-        t.setId("L1");
-        t.setUserId("u1");
-        t.setLive(true);
-        t.setSymbol("SBIN");
-        t.setTradingSymbol("SBIN-EQ");
-        t.setSymbolToken("3045");
-        t.setQuantity(3);
-        t.setHeldBefore(10);
-        t.setEntryPrice(800);
-        t.setEntryConfirmed(true);
-        t.setStopLoss(780);
-        t.setTarget(830);
-        t.setGttRuleId("GTT9");
-        store.add(t);
+        StockBotTrade t = kit.liveTrade();
         quote("SBIN", 805);
         signal("WAIT", 45, 0, 0);
         return t;

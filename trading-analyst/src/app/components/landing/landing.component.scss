@@ -11,7 +11,8 @@
 }
 .nav-links{display:flex;gap:6px;flex:1;justify-content:center;
   a{font-size:13px;font-weight:500;color:var(--tv-text-2);text-decoration:none;padding:6px 14px;border-radius:8px;transition:all 0.15s;&:hover{color:var(--tv-text-1);background:rgba(var(--tv-ink-rgb),0.04);}}}
-.nav-right{margin-left:auto;}
+.nav-right{margin-left:auto;display:flex;align-items:center;gap:10px;}
+.theme-btn{display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:10px;border:1px solid var(--tv-line-2);background:transparent;color:var(--tv-text-2);cursor:pointer;&:hover{color:var(--tv-cyan);border-color:var(--tv-cyan);}}
 .btn-login{padding:9px 22px;border-radius:20px;border:1px solid rgba(0,212,255,0.35);background:transparent;color:var(--tv-cyan);font-family:'Space Grotesk',sans-serif;font-size:13px;font-weight:600;cursor:pointer;transition:all 0.2s;&:hover{background:rgba(0,212,255,0.1);border-color:var(--tv-cyan);}}
 .btn-dash{background:linear-gradient(135deg,rgba(0,212,255,0.15),rgba(123,97,255,0.15));border-color:var(--tv-cyan);}
 
@@ -106,7 +107,7 @@ h1{font-size:clamp(48px,5.8vw,76px);font-weight:900;line-height:1.04;letter-spac
 .ms-inner{padding:0 6%;
   .ms-label{font-size:11px;font-weight:700;letter-spacing:2px;color:var(--tv-text-3);text-transform:uppercase;text-align:center;margin-bottom:20px;}
 }
-.ms-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:20px;}
+.ms-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;}
 .ms-card{background:var(--tv-bg-1);border:1px solid var(--tv-line-2);border-radius:14px;padding:24px 20px;cursor:pointer;transition:all 0.22s;
   &:hover{border-color:var(--tv-line-2);transform:translateY(-4px);box-shadow:0 16px 48px rgba(0,0,0,0.4);}
   .msc-icon{font-size:28px;margin-bottom:10px;}
@@ -211,7 +212,7 @@ h2{font-size:clamp(26px,3.5vw,40px);font-weight:800;letter-spacing:-1px;margin-b
   .steps{grid-template-columns:1fr;gap:12px;.step-connector{display:none;}}
   .df-row,.df-row.reverse{grid-template-columns:1fr;direction:ltr;}
   .df-visual{display:none;}
-  .ms-grid{grid-template-columns:1fr 1fr;}
+  .ms-grid{grid-template-columns:1fr 1fr 1fr;}
   .acc-grid{grid-template-columns:1fr 1fr;}
 }
 @media(max-width:768px){
@@ -227,7 +228,8 @@ h2{font-size:clamp(26px,3.5vw,40px);font-weight:800;letter-spacing:-1px;margin-b
   .cta-inner{padding:56px 16px;}
 }
 @media(max-width:480px){
-  .acc-grid{grid-template-columns:1fr;}
+  .acc-grid{grid-template-columns:1fr 1fr;gap:10px;}
+  .acc-stat .as-num{font-size:24px;}
   h1{font-size:32px;}
   .cta-btn{padding:14px 28px;font-size:14px;}
 }
@@ -276,4 +278,27 @@ h2{font-size:clamp(26px,3.5vw,40px);font-weight:800;letter-spacing:-1px;margin-b
 @media(max-width:480px){
   .hero-market-row{grid-template-columns:1fr;}
   .market-today .mt-sentiment{font-size:16px;}
+}
+
+/* What you get */
+.tools { padding:72px 0 24px; }
+.tools-grid { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:16px; margin-top:28px; }
+.tool-card { background:var(--tv-bg-1); border:1px solid var(--tv-line); border-radius:14px; padding:20px;
+  .tool-icon { font-size:26px; margin-bottom:10px; }
+  h3 { margin:0 0 6px; font-size:15px; font-weight:800; color:var(--tv-text-1); }
+  p { margin:0; font-size:13px; line-height:1.6; color:var(--tv-text-2); }
+}
+@media (max-width:1200px){ .tools-grid { grid-template-columns:repeat(3, minmax(0,1fr)); } }
+@media (max-width:768px){ .tools-grid { grid-template-columns:1fr 1fr; } .tools { padding:48px 0 12px; } }
+@media (max-width:480px){ .tools-grid { grid-template-columns:1fr; } }
+.lf-links { display:flex; gap:16px; a { color:var(--tv-text-2); text-decoration:none; font-size:12px; &:hover { color:var(--tv-cyan); } } }
+
+/* Phones: keep the brand and the sign-in button on one line each next to the theme button */
+.brand, .btn-login { white-space:nowrap; }
+@media (max-width:480px) {
+  .nav-right { gap:6px; }
+  .theme-btn { width:34px; height:34px; }
+  .btn-login { padding:7px 12px !important; font-size:12px !important; }
+  .brand .bn { font-size:15px; }
+  .tool-card { padding:16px; }
 }

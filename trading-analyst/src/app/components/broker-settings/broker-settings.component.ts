@@ -24,10 +24,6 @@ export class BrokerSettingsComponent implements OnInit {
   broker = inject(BrokerService);
   private router = inject(Router);
 
-  goBack(): void {
-    this.router.navigate(['/app/crypto']);
-  }
-
   credentials = signal<BrokerCredentialResponse[]>([]);
   selected = signal<BrokerCredentialResponse | null>(null);
   balances = signal<AssetBalance[]>([]);

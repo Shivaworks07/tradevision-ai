@@ -3,7 +3,6 @@
   <!-- Header -->
   <div class="bt-header">
     <div class="bt-title">
-      <span class="bt-icon">📊</span>
       <div>
         <h2>Backtesting Engine</h2>
         <p>Test your strategy on historical data before risking real money</p>
@@ -337,7 +336,14 @@
                 </div>
               }
             </div>
-          }
+    } @else {
+      <div class="results-empty">
+        <div class="re-icon">📈</div>
+        <strong>{{running ? 'Running your backtest…' : 'Your results will appear here'}}</strong>
+        <p>Pick a market, symbol, timeframe and years on the left, then press <b>Run Backtest</b>.
+          You'll see the win rate, profit, drawdown and every trade, compared with simply buying and holding.</p>
+      </div>
+    }
         </div>
 
   <!-- Settings comparison: several coins and confidence levels, judged on held-back data -->

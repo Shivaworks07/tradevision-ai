@@ -207,6 +207,11 @@
         </button>
       }
     </nav>
+    <!-- On phones the floating feedback bubble is hidden (it sat on card buttons), so it lives here. -->
+    <button class="dr-link dr-feedback" (click)="menuOpen=false; fb.toggle()">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18" aria-hidden="true"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+      <span>Send feedback</span>
+    </button>
     <button class="dr-logout" (click)="logout()">
       <tv-icon name="logout" [size]="16"></tv-icon>
       Logout
@@ -221,4 +226,4 @@
 </div>
 
 <!-- Feedback button - visible on all pages -->
-<app-feedback></app-feedback>
+<app-feedback #fb></app-feedback>

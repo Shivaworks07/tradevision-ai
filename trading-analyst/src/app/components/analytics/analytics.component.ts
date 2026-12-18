@@ -1,3 +1,4 @@
+import { RouterLink } from '@angular/router';
 import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { AnalyticsTableComponent } from '../analytics-table/analytics-table.component';
@@ -5,7 +6,7 @@ import { AnalyticsService } from '../../services/analytics.service';
 
 @Component({
     selector: 'app-analytics',
-    imports: [CommonModule, AnalyticsTableComponent],
+    imports: [CommonModule, AnalyticsTableComponent, RouterLink],
     templateUrl: './analytics.component.html',
     changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./analytics.component.scss']

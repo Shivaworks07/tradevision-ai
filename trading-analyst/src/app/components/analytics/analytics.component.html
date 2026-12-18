@@ -14,7 +14,11 @@
       <div class="nd-title">Not enough data yet</div>
       <div class="nd-desc">
         You need at least 10 resolved trade calls (marked HIT_T1/T2/T3 or HIT_SL) to see analytics.<br>
-        Save calls from the Crypto, Indian Stocks, or Forex pages, then mark their results as they play out.
+        Save calls from the Crypto or Indian Stocks pages, then mark their results as they play out.
+      </div>
+      <div class="nd-ctas">
+        <a class="empty-cta" routerLink="/app/stocks">Get a stock call</a>
+        <a class="empty-cta" routerLink="/app/crypto">Get a crypto call</a>
       </div>
       @if (analytics?.overall) {
         <div class="nd-count">

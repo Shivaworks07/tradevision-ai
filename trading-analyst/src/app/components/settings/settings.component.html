@@ -45,13 +45,12 @@
 
       <!-- Min confidence -->
       <div class="pref-row">
-        <div class="pr-label">Minimum confidence</div>
-        <div class="chip-group">
-          @for (c of minConfOptions; track c) {
-            <button
-              [class.active]="prefs.minConfidence===c"
-            (click)="prefs.minConfidence=c">{{c}}%</button>
-          }
+        <label class="pr-label" for="set-minconf">Minimum confidence</label>
+        <!-- A slider: eight chips took two rows on a phone -->
+        <div class="conf-slider">
+          <input id="set-minconf" type="range" min="50" max="90" step="5" [(ngModel)]="prefs.minConfidence"
+            [attr.aria-valuetext]="prefs.minConfidence + '%'">
+          <span class="conf-val">{{prefs.minConfidence}}%</span>
         </div>
       </div>
 
@@ -106,7 +105,7 @@
       <div class="ss-title">Active Filter Preview</div>
       <div class="preview-text">
         You will be alerted when:
-        <strong>{{hasMkt('CRYPTO')?'Crypto ':''}}{{hasMkt('STOCK')?'Stock ':''}}{{hasMkt('FOREX')?'Forex':''}} </strong>
+        <strong>{{hasMkt('CRYPTO')?'Crypto ':''}}{{hasMkt('STOCK')?'Stock ':''}} </strong>
         signals with confidence ≥ <strong>{{prefs.minConfidence}}%</strong>
         are
         <strong>{{hasDir('LONG')&&hasDir('SHORT')?'BUY or SELL':hasDir('LONG')?'BUY only':'SELL only'}}</strong>

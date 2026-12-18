@@ -121,6 +121,10 @@ OTLP_METRICS_ENABLED=false # push metrics over OTLP too (to OTLP_METRICS_ENDPOIN
   through the server. Binance refuses US-based servers ("Service unavailable from a restricted
   location"), so host the backend in a region Binance serves (for example Frankfurt on Render).
 - `api.brevo.com` — sign-in codes and the daily results email (`MAIL_ENABLED=true`).
+- `apiconnect.angelone.in` — the stock bot's Angel One calls (live mode only). Angel One accepts
+  orders and GTTs only from a static IP registered on the SmartAPI app; set
+  `APP_ANGELONE_CLIENT_PUBLIC_IP` to that address. See `docs/STOCK_BOT_OPERATIONS.md`.
+- `query1.finance.yahoo.com` — NSE quotes for the stock pages and the stock bot's signals.
 - `api.frankfurter.app` — USD/INR rates for the tax CSV. If it can't be reached the CSV still
   downloads, with the INR columns empty.
 

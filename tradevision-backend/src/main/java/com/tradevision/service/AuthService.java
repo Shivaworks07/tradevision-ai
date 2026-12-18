@@ -433,6 +433,14 @@ public class AuthService {
         }).orElse(ApiResponse.error("User not found."));
     }
 
+    public ApiResponse<?> setDailySummaryEmail(String userId, boolean enabled) {
+        return userRepo.findById(userId).map(user -> {
+            user.setDailySummaryEmail(enabled);
+            userRepo.save(user);
+            return ApiResponse.ok(enabled ? "Daily results email turned on." : "Daily results email turned off.");
+        }).orElse(ApiResponse.error("User not found."));
+    }
+
     public ApiResponse<?> checkEmail(String email) {
         return ApiResponse.ok("OK", java.util.Map.of("registered", userRepo.existsByEmail(email.trim().toLowerCase())));
     }
@@ -511,6 +519,7 @@ public class AuthService {
         dto.setFavoriteStocks(u.getFavoriteStocks()); dto.setFavoriteCryptos(u.getFavoriteCryptos());
         dto.setFavoriteForex(u.getFavoriteForex());
         dto.setAlertWebhookUrl(u.getAlertWebhookUrl());
+        dto.setDailySummaryEmail(u.isDailySummaryEmail());
         dto.setRole(u.getRole());
         return dto;
     }

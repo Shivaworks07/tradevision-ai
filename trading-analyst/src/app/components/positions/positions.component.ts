@@ -38,6 +38,15 @@ export class PositionsComponent implements OnInit, OnDestroy {
   /** Below this many closed trades, results say more about luck than about the strategy. */
   static readonly MIN_TRADES_TO_JUDGE = 30;
   readonly minTradesToJudge = PositionsComponent.MIN_TRADES_TO_JUDGE;
+  /** Indian financial years (April to March), newest first; the current one is still running. */
+  readonly financialYears = PositionsComponent.financialYears(new Date());
+  taxYear = this.financialYears[0].start;
+
+  static financialYears(today: Date): { start: number; label: string }[] {
+    const current = today.getMonth() >= 3 ? today.getFullYear() : today.getFullYear() - 1;
+    return Array.from({ length: 4 }, (_, i) => current - i)
+      .map(start => ({ start, label: `FY ${start}-${String((start + 1) % 100).padStart(2, '0')}` }));
+  }
 
   private priceRefreshHandle: any;
 
@@ -215,6 +224,25 @@ export class PositionsComponent implements OnInit, OnDestroy {
     this.positionService.resolveIncident(incident.id, note).subscribe({
       next: (r: any) => { this.actionInFlight[incident.id] = false; this.showToast(r?.message || 'Incident resolved.', !r?.success); this.refresh(); },
       error: (e) => { this.actionInFlight[incident.id] = false; this.showToast(e?.error?.message || 'Could not resolve the incident.', true); }
+    });
+  }
+
+  downloadTaxCsv() {
+    if (!this.selectedCredentialId) return;
+    this.actionInFlight['__tax'] = true;
+    this.positionService.taxExport(this.selectedCredentialId, this.taxYear).subscribe({
+      next: res => {
+        this.actionInFlight['__tax'] = false;
+        const name = /filename="?([^";]+)"?/.exec(res.headers.get('Content-Disposition') || '')?.[1] || `trades-FY${this.taxYear}.csv`;
+        const url = URL.createObjectURL(res.body as Blob);
+        const a = document.createElement('a');
+        a.href = url; a.download = name; a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        if (res.headers.get('X-Inr-Rates') === 'unavailable') {
+          this.showToast('Downloaded, but USD/INR rates could not be fetched, so the INR columns are empty. Try again later.', true);
+        }
+      },
+      error: () => { this.actionInFlight['__tax'] = false; this.showToast('Could not download the trades.', true); }
     });
   }
 

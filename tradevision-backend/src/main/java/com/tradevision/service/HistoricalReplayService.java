@@ -68,9 +68,14 @@ public class HistoricalReplayService {
     /** Closed candles live execution analyzes again; its stop and target are the ones ordered. */
     static final int EXECUTION_WINDOW = NoTradeFilterService.EXECUTION_CANDLE_LIMIT - 1;
 
-    /** A signal live trading would have acted on, at the close of the candle opening at {@code time}. */
+    /**
+     * A signal live trading would have acted on, at the close of the candle opening at {@code time}.
+     * Live requires both the scanner's and the execution window's confidence to reach the
+     * threshold; both are returned, so one run at a low threshold can be filtered afterwards for
+     * any higher one (the settings comparison in the backtest page does exactly that).
+     */
     public record TradableSignal(long time, String signal, double confidence, double stopLoss,
-                                 double target1, double target2, double target3) {}
+                                 double target1, double target2, double target3, double scanConfidence) {}
 
     /**
      * The crypto backtest's signal source: the same two-step decision as live autonomous trading.
@@ -87,7 +92,7 @@ public class HistoricalReplayService {
             var exec = serverSignalEngine.analyze(candles.subList(end - EXECUTION_WINDOW, end));
             if (!accepted(exec, minConfidence)) continue;
             results.add(new TradableSignal(candles.get(end - 1).time(), exec.signalLabel(), exec.confidence(),
-                exec.stopLoss(), exec.target1(), exec.target2(), exec.target3()));
+                exec.stopLoss(), exec.target1(), exec.target2(), exec.target3(), scan.confidence()));
         }
         return results;
     }

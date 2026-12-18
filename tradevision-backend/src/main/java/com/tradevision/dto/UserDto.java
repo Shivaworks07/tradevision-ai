@@ -17,5 +17,6 @@ public class UserDto {
     // URL that trade/price alerts are posted to; surfaced here so the frontend can show/edit the
     // account's current value.
     private String alertWebhookUrl;
+    private boolean dailySummaryEmail;
     private String role;
 }

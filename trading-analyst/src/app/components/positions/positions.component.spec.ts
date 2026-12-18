@@ -52,4 +52,23 @@ describe('PositionsComponent', () => {
     http.expectOne(r => r.url.endsWith('/credential/c1/performance')).flush({ success: true, data: { closedTrades: 9 } });
     expect(component.performance).toBeNull();
   });
+
+  it('lists Indian financial years, April to March', () => {
+    expect(PositionsComponent.financialYears(new Date(2026, 2, 31))[0]).toEqual({ start: 2025, label: 'FY 2025-26' });
+    expect(PositionsComponent.financialYears(new Date(2026, 3, 1))[0]).toEqual({ start: 2026, label: 'FY 2026-27' });
+    expect(PositionsComponent.financialYears(new Date(2026, 3, 1)).length).toBe(4);
+  });
+
+  it('downloads the tax CSV for the chosen year and connection', () => {
+    const http = TestBed.inject(HttpTestingController);
+    component.selectedCredentialId = 'c1';
+    component.taxYear = 2025;
+    const click = spyOn(HTMLAnchorElement.prototype, 'click');
+    component.downloadTaxCsv();
+    const req = http.expectOne(r => r.url.endsWith('/positions/credential/c1/tax-export?fy=2025'));
+    expect(req.request.responseType).toBe('blob');
+    req.flush(new Blob(['a,b']), { headers: { 'Content-Disposition': 'attachment; filename="tradevision-live-FY2025-26.csv"', 'X-Inr-Rates': 'available' } });
+    expect(click).toHaveBeenCalled();
+    expect(component.toast).toBeNull();
+  });
 });

@@ -233,4 +233,8 @@ export class BrokerService {
   saveAlertWebhook(url: string): Observable<any> {
     return this.http.put(`${environment.apiUrl}/user/alert-webhook`, { url });
   }
+
+  saveDailySummary(enabled: boolean): Observable<any> {
+    return this.http.put(`${environment.apiUrl}/user/daily-summary`, { enabled });
+  }
 }

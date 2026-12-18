@@ -44,6 +44,19 @@
             {{ actionInFlight['__reconcile'] ? 'Reconciling…' : 'Reconcile now' }}
           </button>
         </div>
+        <div class="bs-form-row">
+          <select [(ngModel)]="taxYear" aria-label="Financial year">
+            @for (y of financialYears; track y.start) {
+              <option [ngValue]="y.start">{{ y.label }}</option>
+            }
+          </select>
+          <button class="btn-ghost-sm" [disabled]="actionInFlight['__tax']" (click)="downloadTaxCsv()">
+            {{ actionInFlight['__tax'] ? 'Preparing…' : 'Download trades for tax (CSV)' }}
+          </button>
+        </div>
+        <div class="ss-desc">
+          Closed trades of the chosen financial year with buy and sale values, gain, an estimate of the 30% tax (a loss is not set off against gains) and the 1% TDS on each sale, in USDT and in INR at the sale date's USD/INR rate. An estimate to help with your return, not tax advice: it leaves out the 4% cess, any surcharge and TDS an exchange already withheld. Paper trades are simulated and not taxable.
+        </div>
         @if (selectedCredential(); as sel) {
           <div class="ss-desc">
             Reconcile now re-syncs every position on this credential against what Binance actually reports — the same check that already runs automatically every 60 seconds, just on demand.

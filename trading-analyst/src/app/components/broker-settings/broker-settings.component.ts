@@ -129,11 +129,15 @@ export class BrokerSettingsComponent implements OnInit {
   canary = signal<{ symbol: string; status: string; failureReason?: string } | null>(null);
   // Alert webhook
   alertWebhookUrl = '';
+  dailySummaryEmail = false;
 
   ngOnInit() {
     this.refreshList();
     this.broker.profile().subscribe({
-      next: (r: any) => this.alertWebhookUrl = r?.data?.alertWebhookUrl || '',
+      next: (r: any) => {
+        this.alertWebhookUrl = r?.data?.alertWebhookUrl || '';
+        this.dailySummaryEmail = !!r?.data?.dailySummaryEmail;
+      },
       error: () => { /* the field stays empty; saving still works */ }
     });
   }
@@ -453,6 +457,19 @@ export class BrokerSettingsComponent implements OnInit {
     this.broker.saveAlertWebhook(this.alertWebhookUrl.trim()).subscribe({
       next: (r: any) => this.show(r.success ? 'ok' : 'error', r.message),
       error: (e) => this.show('error', e?.error?.message || 'Could not save the webhook.')
+    });
+  }
+
+  saveDailySummary(enabled: boolean) {
+    this.broker.saveDailySummary(enabled).subscribe({
+      next: (r: any) => {
+        if (!r.success) this.dailySummaryEmail = !enabled;
+        this.show(r.success ? 'ok' : 'error', r.message);
+      },
+      error: (e) => {
+        this.dailySummaryEmail = !enabled;
+        this.show('error', e?.error?.message || 'Could not change the daily email.');
+      }
     });
   }
 

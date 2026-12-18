@@ -78,6 +78,26 @@ export interface BacktestResult {
 export interface ServerSignal {
   time: number; signal: string; confidence: number;
   stopLoss: number; target1: number; target2: number; target3: number;
+  scanConfidence?: number;   // the scanner window's confidence; live needs both to reach the threshold
+}
+
+/** One coin at one confidence level, on the tuning part and on the held-back part of its history. */
+export interface SweepStats {
+  trades: number; winRate: number; pnlPct: number; maxDrawdownPct: number;
+  profitFactor: number; buyHoldPnlPct: number; from: string; to: string;
+}
+export interface SweepRow { symbol: string; confidence: number; tune: SweepStats; test: SweepStats; chosen: boolean; }
+export interface SweepCoin {
+  symbol: string;
+  chosen: number;           // the confidence level that did best on the tuning part
+  test: SweepStats;         // how that level then did on the held-back part
+  reliable: boolean;        // made money there, beat holding there, with enough trades to mean something
+  reason: string;
+}
+export interface SweepResult {
+  timeframe: string; holdOutPct: number; rows: SweepRow[]; coins: SweepCoin[];
+  commonLevel: number | null;  // the level chosen for every coin, when they agree
+  verdict: string;
 }
 
 export interface BacktestConfig {
@@ -166,25 +186,124 @@ export class BacktestService {
   }
 
   private runServerStrategy(candles: OHLCV[], config: BacktestConfig): Observable<BacktestResult> {
-    const warmup = BacktestService.SERVER_WINDOW - 1;
-    if (candles.length <= warmup + 1) {
+    if (candles.length <= BacktestService.SERVER_WINDOW) {
       return throwError(() => new Error('Not enough history for this symbol and timeframe.'));
     }
+    return this.serverSignals(candles, config.minConfidence, (n, total) => {
+      this.progress = Math.round(n / total * 90);
+      this.progressMessage = `Running the live engine (${n + 1} of ${total})...`;
+    }).pipe(map(signals => this.simulateServerSignals(candles, signals, config)));
+  }
+
+  /** Every signal the live engine gives on these candles at this threshold, asked for in pieces. */
+  private serverSignals(candles: OHLCV[], minConfidence: number, onPiece: (n: number, total: number) => void): Observable<ServerSignal[]> {
+    const warmup = BacktestService.SERVER_WINDOW - 1;
     const starts: number[] = [];
     for (let s = 0; s + warmup < candles.length; s += BacktestService.SERVER_CHUNK) starts.push(s);
-
     return from(starts).pipe(
       concatMap((s, n) => {
-        this.progress = Math.round(n / starts.length * 90);
-        this.progressMessage = `Running the live engine (${n + 1} of ${starts.length})...`;
+        onPiece(n, starts.length);
         return this.http.post<{ data: ServerSignal[] }>(`${environment.apiUrl}/backtest/signals`, {
           candles: candles.slice(s, s + warmup + BacktestService.SERVER_CHUNK),
-          minConfidence: config.minConfidence,
+          minConfidence,
         }).pipe(catchError(() => throwError(() => new Error('The server could not run the backtest. Sign in and try again.'))));
       }),
-      reduce((all, res) => all.concat(res.data), [] as ServerSignal[]),
-      map(signals => this.simulateServerSignals(candles, signals, config))
+      reduce((all, res) => all.concat(res.data), [] as ServerSignal[])
     );
+  }
+
+  // ── Settings comparison ────────────────────────────────────
+
+  /** Held-back results need this many trades before they say anything. */
+  static readonly MIN_TEST_TRADES = 20;
+
+  /**
+   * Runs several coins at several confidence levels in one go, honestly: each coin's history is
+   * split in time, the best level is chosen on the earlier part only (tuning), and is then judged
+   * on the later part it never saw (held back). A level that only looks good on the data it was
+   * chosen on is the usual way backtests fool people.
+   */
+  sweep(symbols: string[], levels: number[], base: BacktestConfig, holdOutPct = 30): Observable<SweepResult> {
+    const sorted = [...new Set(levels)].sort((a, b) => a - b);
+    if (!symbols.length || !sorted.length) return throwError(() => new Error('Choose at least one coin and one confidence level.'));
+    const rows: SweepRow[] = [];
+    return from(symbols).pipe(
+      concatMap((symbol, i) => {
+        this.progressMessage = `${symbol}: downloading history (${i + 1} of ${symbols.length})...`;
+        return this.fetchCryptoHistory(symbol, base.timeframe, base.startYear, base.endYear).pipe(
+          switchMap(candles => {
+            if (candles.length < BacktestService.SERVER_WINDOW + 200) {
+              return throwError(() => new Error(`Not enough ${symbol} history for this timeframe and years.`));
+            }
+            return this.serverSignals(candles, sorted[0], (n, total) => {
+              this.progress = Math.round((i + n / total) / symbols.length * 95);
+              this.progressMessage = `${symbol}: running the live engine (${n + 1} of ${total})...`;
+            }).pipe(map(signals => rows.push(...this.sweepCoin(symbol, candles, signals, sorted, base, holdOutPct))));
+          })
+        );
+      }),
+      reduce(() => null, null),
+      map(() => {
+        this.progress = 100;
+        this.progressMessage = 'Comparison complete';
+        return BacktestService.summarizeSweep(rows, base.timeframe, holdOutPct);
+      })
+    );
+  }
+
+  /** Package-visible for tests: one coin's rows, from candles and its signals at the lowest level. */
+  sweepCoin(symbol: string, candles: OHLCV[], signals: ServerSignal[], levels: number[], base: BacktestConfig, holdOutPct: number): SweepRow[] {
+    const warmup = BacktestService.SERVER_WINDOW - 1;
+    const split = warmup + Math.floor((candles.length - warmup) * (1 - holdOutPct / 100));
+    const tuneCandles = candles.slice(0, split);
+    const testCandles = candles.slice(split - warmup); // the held-back part, with the warm-up the engine needs before it
+    const span = (c: OHLCV[]) => ({ from: BacktestService.day(c[warmup]), to: BacktestService.day(c[c.length - 1]) });
+    const tuneSpan = span(tuneCandles), testSpan = span(testCandles);
+    const stats = (r: BacktestResult, when: { from: string; to: string }): SweepStats => ({
+      trades: r.totalTrades, winRate: r.winRate, pnlPct: r.totalPnlPct, maxDrawdownPct: r.maxDrawdownPct,
+      profitFactor: r.profitFactor, buyHoldPnlPct: r.buyHoldPnlPct, ...when,
+    });
+    return levels.map(level => {
+      const kept = signals.filter(s => s.confidence >= level && (s.scanConfidence ?? s.confidence) >= level);
+      const config = { ...base, symbol, minConfidence: level };
+      return {
+        symbol, confidence: level, chosen: false,
+        tune: stats(this.simulateServerSignals(tuneCandles, kept, config), tuneSpan),
+        test: stats(this.simulateServerSignals(testCandles, kept, config), testSpan),
+      };
+    });
+  }
+
+  static summarizeSweep(rows: SweepRow[], timeframe: string, holdOutPct: number): SweepResult {
+    const coins: SweepCoin[] = [];
+    for (const symbol of [...new Set(rows.map(r => r.symbol))]) {
+      const mine = rows.filter(r => r.symbol === symbol);
+      // Chosen on the tuning part only. Levels with almost no trades are not worth choosing.
+      const candidates = mine.filter(r => r.tune.trades >= 10);
+      const best = (candidates.length ? candidates : mine).reduce((a, b) => b.tune.pnlPct > a.tune.pnlPct ? b : a);
+      best.chosen = true;
+      const t = best.test;
+      const reason = t.trades < BacktestService.MIN_TEST_TRADES
+        ? `only ${t.trades} trades in the held-back part, too few to judge`
+        : t.pnlPct <= 0 ? `lost ${Math.abs(t.pnlPct).toFixed(1)}% on the held-back part`
+        : t.pnlPct <= t.buyHoldPnlPct ? `made ${t.pnlPct.toFixed(1)}% on the held-back part, less than holding (${t.buyHoldPnlPct.toFixed(1)}%)`
+        : `made ${t.pnlPct.toFixed(1)}% on the held-back part, more than holding (${t.buyHoldPnlPct.toFixed(1)}%)`;
+      coins.push({ symbol, chosen: best.confidence, test: t, reason,
+        reliable: t.trades >= BacktestService.MIN_TEST_TRADES && t.pnlPct > 0 && t.pnlPct > t.buyHoldPnlPct });
+    }
+    const levelsChosen = [...new Set(coins.map(c => c.chosen))];
+    const commonLevel = coins.length > 1 && levelsChosen.length === 1 ? levelsChosen[0] : null;
+    const good = coins.filter(c => c.reliable).length;
+    const verdict = good === 0
+      ? `No setting held up: on the ${holdOutPct}% of history held back from tuning, none of the chosen levels both made money and beat holding. Do not trade these settings live.`
+      : good === coins.length && (coins.length === 1 || commonLevel !== null)
+        ? `Confidence ${coins[0].chosen} held up on the held-back data for ${coins.length === 1 ? coins[0].symbol : 'every coin'}. Encouraging, not proof: confirm it in paper trading before risking money.`
+        : `Mixed: the chosen setting held up for ${good} of ${coins.length} coins${commonLevel === null && coins.length > 1 ? ', and the best level differs from coin to coin' : ''}. That pattern usually means luck rather than an edge; paper trade before trusting it.`;
+    return { timeframe, holdOutPct, rows, coins, commonLevel, verdict };
+  }
+
+  private static day(c?: OHLCV): string {
+    return c ? new Date(c.time * 1000).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
   }
 
   private simulateServerSignals(candles: OHLCV[], signals: ServerSignal[], config: BacktestConfig): BacktestResult {

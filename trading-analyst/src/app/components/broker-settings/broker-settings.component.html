@@ -101,6 +101,14 @@
         <button class="btn-primary" (click)="saveAlertWebhook()">Save webhook</button>
       </div>
     </div>
+    <div class="bs-section">
+      <div class="ss-title">Daily results email</div>
+      <div class="ss-desc">Each morning from 8:00 IST: the trades your bot closed the day before, its totals so far, open positions and anything that needs your attention. Sent to the email you sign in with.</div>
+      <label class="bs-check">
+        <input type="checkbox" [(ngModel)]="dailySummaryEmail" (ngModelChange)="saveDailySummary($event)" />
+        Email me my results every morning
+      </label>
+    </div>
     <div class="bs-section danger">
       <div class="ss-title">Emergency: revoke everything</div>
       <div class="ss-desc">Use this if you think your account or key is compromised. Also delete the key on Binance.</div>

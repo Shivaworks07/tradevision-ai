@@ -18,3 +18,4 @@ aed20a2c11c9fb324bce5eec77cb001fe196e7ea:tradevision-backend/src/test/java/com/t
 # RFC 6238 test key "12345678901234567890" in base32: a published test vector, not a secret.
 7db190ba92957190485854d1a6e2cf75dda7d7cd:tradevision-backend/src/test/java/com/tradevision/util/TotpTest.java:generic-api-key:15
 7db190ba92957190485854d1a6e2cf75dda7d7cd:tradevision-backend/src/test/java/com/tradevision/service/StockBotServiceTest.java:generic-api-key:46
+145754df4f4a97e4bda065b58c37c091ac599499:tradevision-backend/src/test/java/com/tradevision/service/StockBotTestKit.java:generic-api-key:48

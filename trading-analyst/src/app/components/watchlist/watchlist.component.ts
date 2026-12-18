@@ -106,7 +106,7 @@ export class WatchlistComponent implements OnInit, OnDestroy {
     return call.direction === 'LONG' ? 'bull' : 'bear';
   }
 
-  confColor(c: number): string { return c>=75?'#00FF88':c>=60?'#00D4FF':c>=45?'#FFB800':'#FF3B5C'; }
+  confColor(c: number): string { return c>=75?'var(--tv-green)':c>=60?'var(--tv-cyan)':c>=45?'var(--tv-gold)':'var(--tv-red)'; }
   /** The currency comes from the market: Indian stocks are in rupees, crypto in dollars, forex pairs carry none. */
   priceStr(p: number | undefined, type: WatchItem['type']): string {
     if (p === undefined || p === null || p === 0) return '—';

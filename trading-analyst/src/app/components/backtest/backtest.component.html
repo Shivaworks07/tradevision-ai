@@ -193,36 +193,36 @@
         @if (activeTab==='overview') {
           <div class="tab-content">
             <div class="metrics-grid">
-              <div class="mc primary" [style.border-color]="result.totalPnlPct>=0?'#00FF88':'#FF3B5C'">
+              <div class="mc primary" [style.border-color]="result.totalPnlPct>=0?'var(--tv-green)':'var(--tv-red)'">
                 <div class="mc-label">Total P&L</div>
                 <div class="mc-val" [style.color]="pnlColor(result.totalPnlPct)">{{result.totalPnlPct>=0?'+':''}}{{result.totalPnlPct}}%</div>
                 <div class="mc-sub">{{result.totalPnlR>=0?'+':''}}{{result.totalPnlR}}R total</div>
               </div>
               <div class="mc primary">
                 <div class="mc-label">Win Rate</div>
-                <div class="mc-val" [style.color]="result.winRate>=55?'#00FF88':result.winRate>=45?'#FFB800':'#FF3B5C'">{{result.winRate}}%</div>
+                <div class="mc-val" [style.color]="result.winRate>=55?'var(--tv-green)':result.winRate>=45?'var(--tv-gold)':'var(--tv-red)'">{{result.winRate}}%</div>
                 <div class="mc-sub">{{result.winningTrades}}W / {{result.losingTrades}}L / {{result.totalTrades}} total</div>
               </div>
               <div class="mc primary">
                 <div class="mc-label">Profit Factor</div>
-                <div class="mc-val" [style.color]="result.profitFactor>=1.5?'#00FF88':result.profitFactor>=1?'#FFB800':'#FF3B5C'">{{result.profitFactor}}</div>
+                <div class="mc-val" [style.color]="result.profitFactor>=1.5?'var(--tv-green)':result.profitFactor>=1?'var(--tv-gold)':'var(--tv-red)'">{{result.profitFactor}}</div>
                 <div class="mc-sub">Gross Win / Gross Loss</div>
               </div>
               <div class="mc primary">
                 <div class="mc-label">Max Drawdown</div>
-                <div class="mc-val" [style.color]="result.maxDrawdownPct<=10?'#00FF88':result.maxDrawdownPct<=20?'#FFB800':'#FF3B5C'">{{result.maxDrawdownPct}}%</div>
+                <div class="mc-val" [style.color]="result.maxDrawdownPct<=10?'var(--tv-green)':result.maxDrawdownPct<=20?'var(--tv-gold)':'var(--tv-red)'">{{result.maxDrawdownPct}}%</div>
                 <div class="mc-sub">Peak-to-trough</div>
               </div>
             </div>
             <div class="metrics-grid">
-              <div class="mc primary" [style.border-color]="result.beatsBuyHold?'#00FF88':'#FF3B5C'">
+              <div class="mc primary" [style.border-color]="result.beatsBuyHold?'var(--tv-green)':'var(--tv-red)'">
                 <div class="mc-label">Buy &amp; Hold {{result.symbol}}</div>
                 <div class="mc-val" [style.color]="pnlColor(result.buyHoldPnlPct)">{{result.buyHoldPnlPct>=0?'+':''}}{{result.buyHoldPnlPct}}%</div>
                 <div class="mc-sub">Same period, same fees · worst fall {{result.buyHoldMaxDrawdownPct}}%</div>
               </div>
               <div class="mc primary">
                 <div class="mc-label">Strategy vs Hold</div>
-                <div class="mc-val" [style.color]="result.beatsBuyHold?'#00FF88':'#FF3B5C'">{{result.beatsBuyHold ? 'Better' : 'Worse'}}</div>
+                <div class="mc-val" [style.color]="result.beatsBuyHold?'var(--tv-green)':'var(--tv-red)'">{{result.beatsBuyHold ? 'Better' : 'Worse'}}</div>
                 <div class="mc-sub">{{(result.totalPnlPct - result.buyHoldPnlPct)>=0?'+':''}}{{(result.totalPnlPct - result.buyHoldPnlPct).toFixed(1)}} points</div>
               </div>
               <div class="mc primary">
@@ -232,14 +232,14 @@
               </div>
             </div>
             <div class="metrics-grid secondary">
-              <div class="mc"><div class="mc-label">Sharpe Ratio</div><div class="mc-val sm" [style.color]="result.sharpeRatio>=1?'#00FF88':result.sharpeRatio>=0.5?'#FFB800':'#FF3B5C'">{{result.sharpeRatio}}</div></div>
-              <div class="mc"><div class="mc-label">Sortino Ratio</div><div class="mc-val sm" [style.color]="result.sortinoRatio>=1.5?'#00FF88':'#FFB800'">{{result.sortinoRatio}}</div></div>
-              <div class="mc"><div class="mc-label">Expectancy</div><div class="mc-val sm" [style.color]="result.expectancy>0?'#00FF88':'#FF3B5C'">{{result.expectancy}}R</div></div>
+              <div class="mc"><div class="mc-label">Sharpe Ratio</div><div class="mc-val sm" [style.color]="result.sharpeRatio>=1?'var(--tv-green)':result.sharpeRatio>=0.5?'var(--tv-gold)':'var(--tv-red)'">{{result.sharpeRatio}}</div></div>
+              <div class="mc"><div class="mc-label">Sortino Ratio</div><div class="mc-val sm" [style.color]="result.sortinoRatio>=1.5?'var(--tv-green)':'var(--tv-gold)'">{{result.sortinoRatio}}</div></div>
+              <div class="mc"><div class="mc-label">Expectancy</div><div class="mc-val sm" [style.color]="result.expectancy>0?'var(--tv-green)':'var(--tv-red)'">{{result.expectancy}}R</div></div>
               <div class="mc"><div class="mc-label">Calmar Ratio</div><div class="mc-val sm">{{result.calmarRatio}}</div></div>
-              <div class="mc"><div class="mc-label">Avg Win</div><div class="mc-val sm" style="color:#00FF88">+{{result.avgWinPct}}%</div></div>
-              <div class="mc"><div class="mc-label">Avg Loss</div><div class="mc-val sm" style="color:#FF3B5C">{{result.avgLossPct}}%</div></div>
-              <div class="mc"><div class="mc-label">Avg Win (R)</div><div class="mc-val sm" style="color:#00FF88">+{{result.avgWinR}}R</div></div>
-              <div class="mc"><div class="mc-label">Avg Loss (R)</div><div class="mc-val sm" style="color:#FF3B5C">{{result.avgLossR}}R</div></div>
+              <div class="mc"><div class="mc-label">Avg Win</div><div class="mc-val sm" style="color:var(--tv-green)">+{{result.avgWinPct}}%</div></div>
+              <div class="mc"><div class="mc-label">Avg Loss</div><div class="mc-val sm" style="color:var(--tv-red)">{{result.avgLossPct}}%</div></div>
+              <div class="mc"><div class="mc-label">Avg Win (R)</div><div class="mc-val sm" style="color:var(--tv-green)">+{{result.avgWinR}}R</div></div>
+              <div class="mc"><div class="mc-label">Avg Loss (R)</div><div class="mc-val sm" style="color:var(--tv-red)">{{result.avgLossR}}R</div></div>
               <div class="mc"><div class="mc-label">Max Win Streak</div><div class="mc-val sm">{{result.maxWinStreak}}</div></div>
               <div class="mc"><div class="mc-label">Max Loss Streak</div><div class="mc-val sm">{{result.maxLossStreak}}</div></div>
               <div class="mc"><div class="mc-label">Avg Hold</div><div class="mc-val sm">{{result.avgHoldBars}} candles</div></div>
@@ -256,21 +256,21 @@
               <svg viewBox="0 0 800 200" class="eq-svg" preserveAspectRatio="none">
                 <defs>
                   <linearGradient id="eqGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" [attr.stop-color]="result.totalPnlPct>=0?'#00FF88':'#FF3B5C'" stop-opacity="0.3"/>
-                      <stop offset="100%" [attr.stop-color]="result.totalPnlPct>=0?'#00FF88':'#FF3B5C'" stop-opacity="0"/>
+                    <stop offset="0%" [attr.stop-color]="result.totalPnlPct>=0?'var(--tv-green)':'var(--tv-red)'" stop-opacity="0.3"/>
+                      <stop offset="100%" [attr.stop-color]="result.totalPnlPct>=0?'var(--tv-green)':'var(--tv-red)'" stop-opacity="0"/>
                       </linearGradient>
                     </defs>
                     <!-- Zero line -->
-                    <line x1="0" y1="150" x2="800" y2="150" stroke="#1E2D4A" stroke-width="1" stroke-dasharray="4"/>
+                    <line x1="0" y1="150" x2="800" y2="150" stroke="var(--tv-line)" stroke-width="1" stroke-dasharray="4"/>
                     <!-- Fill -->
                     <path [attr.d]="svgFill" fill="url(#eqGrad)"/>
                     <!-- Line -->
-                    <path [attr.d]="svgPath" [attr.stroke]="result.totalPnlPct>=0?'#00FF88':'#FF3B5C'" stroke-width="2" fill="none"/>
+                    <path [attr.d]="svgPath" [attr.stroke]="result.totalPnlPct>=0?'var(--tv-green)':'var(--tv-red)'" stroke-width="2" fill="none"/>
                     </svg>
                     <div class="eq-stats">
-                      <span style="color:#00FF88">Start: 100%</span>
+                      <span style="color:var(--tv-green)">Start: 100%</span>
                       <span [style.color]="pnlColor(result.totalPnlPct)">End: {{(100+result.totalPnlPct).toFixed(1)}}%</span>
-                      <span style="color:#FF3B5C">Max DD: -{{result.maxDrawdownPct}}%</span>
+                      <span style="color:var(--tv-red)">Max DD: -{{result.maxDrawdownPct}}%</span>
                     </div>
                   </div>
                 </div>
@@ -287,7 +287,7 @@
                         [class.pos]="m.pnlPct>=0" [class.neg]="m.pnlPct<0">
                         <span class="mh-month">{{m.month}}</span>
                         <span>{{m.trades}}</span>
-                        <span [style.color]="m.winRate>=55?'#00FF88':m.winRate>=45?'#FFB800':'#FF3B5C'">{{m.winRate}}%</span>
+                        <span [style.color]="m.winRate>=55?'var(--tv-green)':m.winRate>=45?'var(--tv-gold)':'var(--tv-red)'">{{m.winRate}}%</span>
                         <span [style.color]="pnlColor(m.pnlPct)">{{m.pnlPct>=0?'+':''}}{{m.pnlPct}}%</span>
                       </div>
                     }
@@ -305,8 +305,8 @@
                       <div class="rg-row">
                         <span class="rg-name">{{fmt(r.regime)}}</span>
                         <span>{{r.trades}}</span>
-                        <span [style.color]="r.winRate>=55?'#00FF88':r.winRate>=45?'#FFB800':'#FF3B5C'">{{r.winRate}}%</span>
-                        <span [style.color]="r.avgR>=0?'#00FF88':'#FF3B5C'">{{r.avgR>=0?'+':''}}{{r.avgR}}R</span>
+                        <span [style.color]="r.winRate>=55?'var(--tv-green)':r.winRate>=45?'var(--tv-gold)':'var(--tv-red)'">{{r.winRate}}%</span>
+                        <span [style.color]="r.avgR>=0?'var(--tv-green)':'var(--tv-red)'">{{r.avgR>=0?'+':''}}{{r.avgR}}R</span>
                       </div>
                     }
                   </div>

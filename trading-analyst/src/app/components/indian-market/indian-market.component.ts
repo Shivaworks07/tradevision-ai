@@ -1,4 +1,5 @@
 import { FeaturedTradesComponent } from '../featured-trades/featured-trades.component';
+import { SkeletonCardComponent } from '../../shared/skeleton.component';
 import { Component, OnInit, OnDestroy, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -20,7 +21,7 @@ import { TradeHistoryService } from '../../services/trade-history.service';
 
 @Component({
     selector: 'app-indian-market',
-    imports: [CommonModule, FeaturedTradesComponent, FormsModule, AnalysisModalComponent, CallHistoryComponent, StockChartComponent, OptionChainComponent],
+    imports: [CommonModule, FeaturedTradesComponent, FormsModule, AnalysisModalComponent, CallHistoryComponent, StockChartComponent, OptionChainComponent, SkeletonCardComponent],
     templateUrl: './indian-market.component.html',
     changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./indian-market.component.scss']
@@ -71,6 +72,7 @@ export class IndianMarketComponent implements OnInit, OnDestroy {
   /** Phones show the first few cards and a "Show all" button instead of one very long page. */
   static readonly PHONE_CARD_LIMIT = 6;
   showAll = false;
+  readonly skeletons = [1, 2, 3, 4, 5, 6, 7, 8];
   readonly isPhone = typeof window !== 'undefined' && !!window.matchMedia?.('(max-width: 600px)').matches;
 
   get visible(): LiveQuote[] {
@@ -243,12 +245,13 @@ export class IndianMarketComponent implements OnInit, OnDestroy {
 
   isFav(symbol: string) { return this.auth.isFavorite(symbol, 'STOCK'); }
 
+  /** Full rupee price with Indian digit grouping (₹1,262.40), not a rounded ₹1.26K. Always INR. */
   formatPrice(inrPrice: number): string {
-    // Indian stocks always INR — no USD conversion
-    if (inrPrice >= 10000000) return `₹${(inrPrice/10000000).toFixed(2)}Cr`;
-    if (inrPrice >= 100000)   return `₹${(inrPrice/100000).toFixed(2)}L`;
-    if (inrPrice >= 1000)     return `₹${(inrPrice/1000).toFixed(2)}K`;
-    return `₹${inrPrice.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+    return IndianMarketComponent.inr(inrPrice);
+  }
+  static inr(v: number): string {
+    if (v == null || !isFinite(v)) return '—';
+    return '₹' + v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
   priceFormatter = (v: number) => this.formatPrice(v);

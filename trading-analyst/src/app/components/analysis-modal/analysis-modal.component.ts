@@ -37,11 +37,11 @@ export class AnalysisModalComponent {
   }
 
   getConfColor(conf: number): string {
-    if (conf >= 80) return '#00FF88';
-    if (conf >= 65) return '#00D4FF';
-    if (conf >= 50) return '#FFB800';
-    if (conf >= 35) return '#FF9900';
-    return '#FF3B5C';
+    if (conf >= 80) return 'var(--tv-green)';
+    if (conf >= 65) return 'var(--tv-cyan)';
+    if (conf >= 50) return 'var(--tv-gold)';
+    if (conf >= 35) return 'var(--tv-orange)';
+    return 'var(--tv-red)';
   }
 
   getStars(conf: number): string {

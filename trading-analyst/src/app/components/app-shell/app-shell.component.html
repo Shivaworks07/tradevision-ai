@@ -8,7 +8,7 @@
         <span></span><span></span><span></span>
       </button>
       <a class="brand" routerLink="/app/stocks" aria-label="TradeVision AI home">
-        <tv-icon name="lightning" [size]="20" style="color:#00D4FF"></tv-icon>
+        <tv-icon name="lightning" [size]="20" style="color:var(--tv-cyan)"></tv-icon>
         <span>TradeVision <strong>AI</strong></span>
       </a>
     </div>
@@ -47,6 +47,19 @@
         <span [class.active]="currency.currency()==='USD'">$ USD</span>
         <span class="sep">|</span>
         <span [class.active]="currency.currency()==='INR'">₹ INR</span>
+      </button>
+      <button class="icon-btn theme-btn" (click)="theme.toggle()"
+        [attr.aria-label]="theme.theme() === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'"
+        [title]="theme.theme() === 'dark' ? 'Light theme' : 'Dark theme'">
+        @if (theme.theme() === 'dark') {
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+          </svg>
+        } @else {
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z"/>
+          </svg>
+        }
       </button>
       <div class="notif-wrap">
         <button class="icon-btn notif-btn" (click)="notif.isPermitted ? toggleNotifPanel() : enableNotifications()"
@@ -172,7 +185,7 @@
       <a class="drawer-link adm" routerLink="/admin" (click)="menuOpen=false">🛡 Admin</a>
     }
     <div class="drawer-brand">
-      <tv-icon name="lightning" [size]="18" style="color:#00D4FF"></tv-icon>
+      <tv-icon name="lightning" [size]="18" style="color:var(--tv-cyan)"></tv-icon>
       TradeVision AI
     </div>
     <nav class="drawer-nav" aria-label="Main">

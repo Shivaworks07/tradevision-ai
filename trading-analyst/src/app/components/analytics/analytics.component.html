@@ -42,7 +42,7 @@
         </div>
         <div class="og-card">
           <div class="og-label">Avg R per Trade</div>
-          <div class="og-val" [style.color]="analytics.overall.avgR>0?'#00FF88':'#FF3B5C'">{{analytics.overall.avgR >= 0?'+':''}}{{analytics.overall.avgR}}R</div>
+          <div class="og-val" [style.color]="analytics.overall.avgR>0?'var(--tv-green)':'var(--tv-red)'">{{analytics.overall.avgR >= 0?'+':''}}{{analytics.overall.avgR}}R</div>
         </div>
       </div>
       <!-- Tabs -->
@@ -87,7 +87,7 @@
             @if (analytics.bySymbol?.length) {
               <div class="insight-card">
                 <div class="ic-title">Most Profitable Symbol</div>
-                <div class="ic-top" style="color:#00D4FF">{{analytics.bySymbol[0].label}}</div>
+                <div class="ic-top" style="color:var(--tv-cyan)">{{analytics.bySymbol[0].label}}</div>
                 <div class="ic-stats">PF {{analytics.bySymbol[0].profitFactor}} · {{analytics.bySymbol[0].winRate}}% WR · {{analytics.bySymbol[0].trades}} trades</div>
               </div>
             }
@@ -358,8 +358,8 @@
                     <span>{{s.total}}</span>
                     <span [style.color]="wrColor(s.winRate)">{{s.winRate}}%</span>
                     <span [style.color]="pfColor(s.profitFactor)">{{s.profitFactor}}</span>
-                    <span [style.color]="s.avgR>=0?'#00FF88':'#FF3B5C'">{{s.avgR>=0?'+':''}}{{s.avgR}}R</span>
-                    <span [style.color]="s.maxDrawdown<=10?'#00FF88':s.maxDrawdown<=20?'#FFB800':'#FF3B5C'">{{s.maxDrawdown}}%</span>
+                    <span [style.color]="s.avgR>=0?'var(--tv-green)':'var(--tv-red)'">{{s.avgR>=0?'+':''}}{{s.avgR}}R</span>
+                    <span [style.color]="s.maxDrawdown<=10?'var(--tv-green)':s.maxDrawdown<=20?'var(--tv-gold)':'var(--tv-red)'">{{s.maxDrawdown}}%</span>
                   </div>
                 }
               </div>
@@ -369,14 +369,14 @@
                   <div class="ec-title">Equity Curves (normalized to 100)</div>
                   <div class="ec-chart">
                     <svg viewBox="0 0 300 80" class="ec-svg" preserveAspectRatio="none">
-                      <line x1="0" y1="40" x2="300" y2="40" stroke="#1E2D4A" stroke-width="0.5" stroke-dasharray="3"/>
+                      <line x1="0" y1="40" x2="300" y2="40" stroke="var(--tv-line)" stroke-width="0.5" stroke-dasharray="3"/>
                       @for (s of comparison; track s; let i = $index) {
                         <ng-container>
                           @if (s.equity?.length) {
                             <path
                               [attr.d]="equityPath(s.equity)"
                               fill="none" stroke-width="1.5"
-                              [attr.stroke]="['#00FF88','#00D4FF','#7B61FF','#FFB800','#FF6B35','#FF3B5C','#8895B3'][i]"
+                              [attr.stroke]="['var(--tv-green)','var(--tv-cyan)','var(--tv-purple)','var(--tv-gold)','#FF6B35','var(--tv-red)','var(--tv-text-2)'][i]"
                               [attr.opacity]="i===0?1:0.7"/>
                           }
                         </ng-container>
@@ -385,7 +385,7 @@
                     <div class="ec-legend">
                       @for (s of comparison; track s; let i = $index) {
                         <div class="ecl-row">
-                          <span class="ecl-dot" [style.background]="['#00FF88','#00D4FF','#7B61FF','#FFB800','#FF6B35','#FF3B5C','#8895B3'][i]"></span>
+                          <span class="ecl-dot" [style.background]="['var(--tv-green)','var(--tv-cyan)','var(--tv-purple)','var(--tv-gold)','#FF6B35','var(--tv-red)','var(--tv-text-2)'][i]"></span>
                           <span class="ecl-name">{{s.name}}</span>
                           <span class="ecl-val" [style.color]="equityColor(s.equity)">{{s.equity?.length ? (s.equity[s.equity.length-1] | number:'1.1-1') : '100'}}%</span>
                         </div>

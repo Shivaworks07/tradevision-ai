@@ -40,7 +40,7 @@ export class OptionChainComponent implements OnInit {
   onSymbolChange() { this.selectedExpiry = ''; this.load(); }
 
   pcrColor(pcr: number): string {
-    if (pcr >= 1.3) return '#00FF88'; if (pcr <= 0.7) return '#FF3B5C'; return '#FFB800';
+    if (pcr >= 1.3) return 'var(--tv-green)'; if (pcr <= 0.7) return 'var(--tv-red)'; return 'var(--tv-gold)';
   }
 
   oiBar(oi: number, max: number): number { return max > 0 ? (oi / max) * 100 : 0; }

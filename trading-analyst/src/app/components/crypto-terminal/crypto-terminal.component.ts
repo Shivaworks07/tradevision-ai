@@ -1,3 +1,4 @@
+import { cssColor, chartTheme, ThemeService } from '../../services/theme.service';
 import { environment } from '../../../environments/environment';
 import { Component, OnInit, OnDestroy, ViewChild, ElementRef, AfterViewInit, ChangeDetectorRef, inject, effect, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -40,6 +41,12 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
   @ViewChild('rsiContainer')   rsiRef!: ElementRef;
   @ViewChild('macdContainer')  macdRef!: ElementRef;
 
+  private readonly themeSvc = inject(ThemeService);
+  /** Charts draw on a canvas, so CSS can't recolour them: re-apply the palette when the theme changes. */
+  private readonly recolourCharts = effect(() => {
+    this.themeSvc.theme();
+    setTimeout(() => { try { this.chart?.applyOptions(chartTheme('tv-bg-1')); this.rsiChart?.applyOptions(chartTheme()); this.macdChart?.applyOptions(chartTheme()); } catch { /* chart not created yet */ } });
+  });
   private liveData = inject(LiveDataService);
   private ta       = inject(TaEngineService);
   private signalAlerts = inject(SignalAlertService);
@@ -430,12 +437,12 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
                            window.innerWidth - 40;
     this.chart = createChart(this.chartRef.nativeElement, {
       width: containerWidth, height: 420,
-      layout: { background:{type:ColorType.Solid,color:'#0F1525'}, textColor:'#8895B3' },
-      grid: { vertLines:{color:'#1A2340'}, horzLines:{color:'#1A2340'} },
-      crosshair: { vertLine:{color:'#2A3F6A'}, horzLine:{color:'#2A3F6A'} },
-      rightPriceScale: { borderColor:'#1E2D4A' },
+      layout: { background:{type:ColorType.Solid,color:cssColor('tv-bg-1')}, textColor:cssColor('tv-text-2') },
+      grid: { vertLines:{color:cssColor('tv-bg-3')}, horzLines:{color:cssColor('tv-bg-3')} },
+      crosshair: { vertLine:{color:cssColor('tv-line-2')}, horzLine:{color:cssColor('tv-line-2')} },
+      rightPriceScale: { borderColor:cssColor('tv-line') },
       timeScale: {
-        borderColor: '#1E2D4A', timeVisible: true, secondsVisible: false,
+        borderColor: cssColor('tv-line'), timeVisible: true, secondsVisible: false,
         rightOffset: 5,
         barSpacing: 6,
         fixLeftEdge: true,
@@ -481,11 +488,11 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
     this.rsiChart?.remove();
     this.rsiChart = createChart(this.rsiRef.nativeElement, {
       width:this.rsiRef.nativeElement.getBoundingClientRect().width || this.rsiRef.nativeElement.offsetWidth || 800, height:100,
-      layout:{background:{type:ColorType.Solid,color:'#0A0E1A'},textColor:'#8895B3'},
-      grid:{vertLines:{color:'#1A2340'},horzLines:{color:'#1A2340'}},
-      rightPriceScale:{borderColor:'#1E2D4A',scaleMargins:{top:0.1,bottom:0.1}},
-      timeScale:{borderColor:'#1E2D4A',timeVisible:false},
-      crosshair:{vertLine:{color:'#2A3F6A'},horzLine:{color:'#2A3F6A'}},
+      layout:{background:{type:ColorType.Solid,color:cssColor('tv-bg-0')},textColor:cssColor('tv-text-2')},
+      grid:{vertLines:{color:cssColor('tv-bg-3')},horzLines:{color:cssColor('tv-bg-3')}},
+      rightPriceScale:{borderColor:cssColor('tv-line'),scaleMargins:{top:0.1,bottom:0.1}},
+      timeScale:{borderColor:cssColor('tv-line'),timeVisible:false},
+      crosshair:{vertLine:{color:cssColor('tv-line-2')},horzLine:{color:cssColor('tv-line-2')}},
     });
     this.rsiSer    = this.rsiChart.addSeries(LineSeries,{color:'#FF9900',lineWidth:2,priceLineVisible:false,lastValueVisible:true,title:'RSI'});
     this.rsiUpper  = this.rsiChart.addSeries(LineSeries,{color:'rgba(255,59,92,0.4)',lineWidth:1,lineStyle:2,priceLineVisible:false,lastValueVisible:false});
@@ -499,11 +506,11 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
     this.macdChart?.remove();
     this.macdChart = createChart(this.macdRef.nativeElement, {
       width:this.macdRef.nativeElement.getBoundingClientRect().width || this.macdRef.nativeElement.offsetWidth || 800, height:100,
-      layout:{background:{type:ColorType.Solid,color:'#0A0E1A'},textColor:'#8895B3'},
-      grid:{vertLines:{color:'#1A2340'},horzLines:{color:'#1A2340'}},
-      rightPriceScale:{borderColor:'#1E2D4A',scaleMargins:{top:0.1,bottom:0.1}},
-      timeScale:{borderColor:'#1E2D4A',timeVisible:false},
-      crosshair:{vertLine:{color:'#2A3F6A'},horzLine:{color:'#2A3F6A'}},
+      layout:{background:{type:ColorType.Solid,color:cssColor('tv-bg-0')},textColor:cssColor('tv-text-2')},
+      grid:{vertLines:{color:cssColor('tv-bg-3')},horzLines:{color:cssColor('tv-bg-3')}},
+      rightPriceScale:{borderColor:cssColor('tv-line'),scaleMargins:{top:0.1,bottom:0.1}},
+      timeScale:{borderColor:cssColor('tv-line'),timeVisible:false},
+      crosshair:{vertLine:{color:cssColor('tv-line-2')},horzLine:{color:cssColor('tv-line-2')}},
     });
     this.macdLineSer = this.macdChart.addSeries(LineSeries,{color:'#00D4FF',lineWidth:1,title:'MACD',priceLineVisible:false,lastValueVisible:true});
     this.macdSigSer  = this.macdChart.addSeries(LineSeries,{color:'#FF9900',lineWidth:1,title:'Signal',priceLineVisible:false,lastValueVisible:true});

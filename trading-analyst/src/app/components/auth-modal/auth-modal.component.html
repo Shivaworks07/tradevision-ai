@@ -13,7 +13,7 @@
           <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
             <rect width="28" height="28" rx="8" fill="url(#agl)"/>
             <path d="M6 19L10 13L14 16L18 9L22 11" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            <defs><linearGradient id="agl" x1="0" y1="0" x2="28" y2="28"><stop stop-color="#00D4FF"/><stop offset="1" stop-color="#7B61FF"/></linearGradient></defs>
+            <defs><linearGradient id="agl" x1="0" y1="0" x2="28" y2="28"><stop stop-color="var(--tv-cyan)"/><stop offset="1" stop-color="var(--tv-purple)"/></linearGradient></defs>
           </svg>
         </div>
         <div class="auth-brand-text">
@@ -48,7 +48,7 @@
           @if (mode==='register') {
             <div class="auth-name-row">
               <div class="auth-input-group">
-                <label>First Name <span style="color:#FF3B5C">*</span></label>
+                <label>First Name <span style="color:var(--tv-red)">*</span></label>
                 <input [(ngModel)]="firstName" type="text" autocomplete="given-name" placeholder="First name" (keyup.enter)="sendOtp()">
               </div>
               <div class="auth-input-group">

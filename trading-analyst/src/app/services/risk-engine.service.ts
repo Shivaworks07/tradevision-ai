@@ -168,7 +168,7 @@ export class RiskEngineService {
 
     const rating: TradeRisk['riskRating'] =
       score >= 5 ? 'EXCELLENT' : score >= 3 ? 'GOOD' : score >= 1 ? 'ACCEPTABLE' : score >= -1 ? 'RISKY' : 'AVOID';
-    const colors = { EXCELLENT:'#00FF88', GOOD:'#00D4FF', ACCEPTABLE:'#FFB800', RISKY:'#FF9900', AVOID:'#FF3B5C' };
+    const colors = { EXCELLENT:'var(--tv-green)', GOOD:'var(--tv-cyan)', ACCEPTABLE:'var(--tv-gold)', RISKY:'var(--tv-orange)', AVOID:'var(--tv-red)' };
     return { rating, color: colors[rating] };
   }
 

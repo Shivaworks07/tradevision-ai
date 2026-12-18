@@ -152,8 +152,8 @@ export class AccuracyComponent implements OnInit {
     return 'expired';
   }
 
-  wrColor(wr: number): string { return wr>=60?'#00FF88':wr>=50?'#FFB800':'#FF3B5C'; }
-  pfColor(pf: number): string { return pf>=1.5?'#00FF88':pf>=1?'#FFB800':'#FF3B5C'; }
+  wrColor(wr: number): string { return wr>=60?'var(--tv-green)':wr>=50?'var(--tv-gold)':'var(--tv-red)'; }
+  pfColor(pf: number): string { return pf>=1.5?'var(--tv-green)':pf>=1?'var(--tv-gold)':'var(--tv-red)'; }
   timeAgo(iso: string): string {
     const m = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
     if (m < 60) return `${m}m ago`;

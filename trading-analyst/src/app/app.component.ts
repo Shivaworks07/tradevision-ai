@@ -1,4 +1,5 @@
-import { Component, ChangeDetectionStrategy } from '@angular/core';
+import { Component, ChangeDetectionStrategy, inject } from '@angular/core';
+import { ThemeService } from './services/theme.service';
 import { RouterOutlet } from '@angular/router';
 
 
@@ -8,4 +9,7 @@ import { RouterOutlet } from '@angular/router';
     changeDetection: ChangeDetectionStrategy.Eager,
     template: `<router-outlet></router-outlet>`
 })
-export class AppComponent {}
+export class AppComponent {
+  // Created at start-up so the saved theme applies before any page renders.
+  private readonly theme = inject(ThemeService);
+}

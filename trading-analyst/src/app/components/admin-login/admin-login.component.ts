@@ -24,17 +24,17 @@ import { AuthService } from '../../services/auth.service';
       </form>
     </main>`,
   styles: [`
-    .wrap { min-height:100vh; display:flex; align-items:center; justify-content:center; background:#080C18; color:#E8EDF5; padding:20px; }
-    form { width:100%; max-width:340px; display:flex; flex-direction:column; gap:12px; background:#0F1525; border:1px solid #1E2D4A; border-radius:14px; padding:24px; }
+    .wrap { min-height:100vh; display:flex; align-items:center; justify-content:center; background:var(--tv-bg-0); color:var(--tv-text-1); padding:20px; }
+    form { width:100%; max-width:340px; display:flex; flex-direction:column; gap:12px; background:var(--tv-bg-1); border:1px solid var(--tv-line); border-radius:14px; padding:24px; }
     h1 { font-size:20px; margin:0 0 4px; }
-    label { display:flex; flex-direction:column; gap:5px; font-size:12px; color:#8895B3; }
-    input { background:#080C18; border:1px solid #1E2D4A; border-radius:8px; color:#E8EDF5; padding:10px; font-size:14px; }
-    button { background:#7B61FF; border:0; border-radius:8px; color:#fff; padding:11px; font-weight:700; cursor:pointer; }
+    label { display:flex; flex-direction:column; gap:5px; font-size:12px; color:var(--tv-text-2); }
+    input { background:var(--tv-bg-0); border:1px solid var(--tv-line); border-radius:8px; color:var(--tv-text-1); padding:10px; font-size:14px; }
+    button { background:var(--tv-purple); border:0; border-radius:8px; color:#fff; padding:11px; font-weight:700; cursor:pointer; }
     button:disabled { opacity:0.5; cursor:default; }
-    .err { color:#FF3B5C; font-size:12px; }
-    .note { color:#8895B3; font-size:12px; margin:0; }
-    button.link { background:none; color:#8895B3; font-weight:400; font-size:12px; padding:0; }
-    a { color:#8895B3; font-size:12px; text-align:center; }
+    .err { color:var(--tv-red); font-size:12px; }
+    .note { color:var(--tv-text-2); font-size:12px; margin:0; }
+    button.link { background:none; color:var(--tv-text-2); font-weight:400; font-size:12px; padding:0; }
+    a { color:var(--tv-text-2); font-size:12px; text-align:center; }
   `]
 })
 export class AdminLoginComponent implements OnInit {

@@ -82,9 +82,9 @@ export class FeaturedTradesComponent implements OnInit, OnDestroy {
     return 'wait';
   }
   confColor(c: number): string {
-    if (c >= 75) return '#00FF88';
-    if (c >= 60) return '#FFB800';
-    return '#FF3B5C';
+    if (c >= 75) return 'var(--tv-green)';
+    if (c >= 60) return 'var(--tv-gold)';
+    return 'var(--tv-red)';
   }
   fmtPrice(p: number): string {
     if (!p) return '—';

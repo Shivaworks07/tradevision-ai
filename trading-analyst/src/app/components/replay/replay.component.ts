@@ -1,4 +1,5 @@
-import { Component, OnInit, OnDestroy, ViewChild, ElementRef, AfterViewInit, inject, HostListener, ChangeDetectionStrategy } from '@angular/core';
+import { cssColor, chartTheme, ThemeService } from '../../services/theme.service';
+import { Component, OnInit, OnDestroy, ViewChild, ElementRef, AfterViewInit, inject, HostListener, ChangeDetectionStrategy, effect } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { createChart, IChartApi, ISeriesApi, CandlestickSeries, LineSeries, ColorType, Time } from 'lightweight-charts';
@@ -27,6 +28,12 @@ interface ReplayCall {
     styleUrls: ['./replay.component.scss']
 })
 export class ReplayComponent implements OnInit, OnDestroy, AfterViewInit {
+  private readonly themeSvc = inject(ThemeService);
+  /** Charts draw on a canvas, so CSS can't recolour them: re-apply the palette when the theme changes. */
+  private readonly recolourCharts = effect(() => {
+    this.themeSvc.theme();
+    setTimeout(() => { try { this.chart?.applyOptions(chartTheme()); } catch { /* chart not created yet */ } });
+  });
   @ViewChild('replayChart') chartRef!: ElementRef;
 
   private liveData = inject(LiveDataService);
@@ -217,10 +224,10 @@ export class ReplayComponent implements OnInit, OnDestroy, AfterViewInit {
     this.chart = createChart(el, {
       width:  el.getBoundingClientRect().width || 900,
       height: 400,
-      layout: { background:{ type:ColorType.Solid, color:'#0A0E1A' }, textColor:'#8895B3' },
-      grid:   { vertLines:{ color:'#1A2340' }, horzLines:{ color:'#1A2340' } },
-      rightPriceScale: { borderColor:'#1E2D4A' },
-      timeScale: { borderColor:'#1E2D4A', timeVisible:true, secondsVisible:false },
+      layout: { background:{ type:ColorType.Solid, color:cssColor('tv-bg-0') }, textColor:cssColor('tv-text-2') },
+      grid:   { vertLines:{ color:cssColor('tv-bg-3') }, horzLines:{ color:cssColor('tv-bg-3') } },
+      rightPriceScale: { borderColor:cssColor('tv-line') },
+      timeScale: { borderColor:cssColor('tv-line'), timeVisible:true, secondsVisible:false },
     });
     this.candleSer = this.chart.addSeries(CandlestickSeries, {
       upColor:'#00FF88', downColor:'#FF3B5C',
@@ -440,7 +447,7 @@ export class ReplayComponent implements OnInit, OnDestroy, AfterViewInit {
   resultColor(r: string): string {
     if (r?.startsWith('HIT_T')) return '#00FF88';
     if (r === 'HIT_SL')         return '#FF3B5C';
-    return '#4A5568';
+    return cssColor('tv-text-3');
   }
 
   fmtPrice(p: number): string {

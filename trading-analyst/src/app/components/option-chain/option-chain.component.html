@@ -9,7 +9,7 @@
     </div>
     <div class="och-right">
       @if (data) {
-        <div class="pcr-badge" [style.color]="pcrColor(data.pcr)" [style.border-color]="pcrColor(data.pcr)+'44'">
+        <div class="pcr-badge" [style.color]="pcrColor(data.pcr)" [style.border-color]="'color-mix(in srgb, ' + pcrColor(data.pcr) + ' 27%, transparent)'">
           {{data.bias}}
         </div>
       }

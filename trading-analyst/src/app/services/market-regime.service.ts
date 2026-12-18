@@ -419,10 +419,10 @@ export class MarketRegimeService {
 
   regimeColor(r: RegimeType): string {
     const colors: Record<RegimeType,string> = {
-      STRONG_BULL_TREND:'#00FF88',BULL_TREND:'rgba(0,255,136,0.7)',
-      BEAR_TREND:'rgba(255,59,92,0.7)',STRONG_BEAR_TREND:'#FF3B5C',
-      HIGH_VOLATILITY:'#FFB800',LOW_VOLATILITY_RANGE:'#4A5568',RANGING:'#8895B3',
-      BREAKOUT_IMMINENT:'#7B61FF',POST_BREAKOUT_BULL:'#00D4FF',POST_BREAKOUT_BEAR:'#FF6B35',
+      STRONG_BULL_TREND:'var(--tv-green)',BULL_TREND:'rgba(0,255,136,0.7)',
+      BEAR_TREND:'rgba(255,59,92,0.7)',STRONG_BEAR_TREND:'var(--tv-red)',
+      HIGH_VOLATILITY:'var(--tv-gold)',LOW_VOLATILITY_RANGE:'var(--tv-text-3)',RANGING:'var(--tv-text-2)',
+      BREAKOUT_IMMINENT:'var(--tv-purple)',POST_BREAKOUT_BULL:'var(--tv-cyan)',POST_BREAKOUT_BEAR:'#FF6B35',
     };
     return colors[r];
   }

@@ -7,7 +7,7 @@
     </div>
     <div class="hdr-right">
       <span class="refresh-chip">🔄 {{autoRefreshCountdown}}s</span>
-      <span class="section-badge" style="background:rgba(123,97,255,0.12);color:#9D8CFF;border:1px solid rgba(123,97,255,0.2)">NSE/BSE</span>
+      <span class="section-badge" style="background:rgba(123,97,255,0.12);color:var(--tv-purple-text);border:1px solid rgba(123,97,255,0.2)">NSE/BSE</span>
     </div>
   </div>
 
@@ -171,12 +171,12 @@
               <div class="im-stat"><div class="ims-l">GMP</div><div class="ims-v" [style.color]="gmpColor(selectedIpo.gmpPct)">{{selectedIpo.gmp! >= 0 ? '+' : ''}}₹{{selectedIpo.gmp}} ({{selectedIpo.gmpPct}}%)</div></div>
             }
             @if (selectedIpo.gmp === null) {
-              <div class="im-stat"><div class="ims-l">GMP</div><div class="ims-v" style="color:#7D8AA8">Not available</div></div>
+              <div class="im-stat"><div class="ims-l">GMP</div><div class="ims-v" style="color:var(--tv-text-3)">Not available</div></div>
             }
             <div class="im-stat"><div class="ims-l">Open</div><div class="ims-v">{{selectedIpo.openDate}}</div></div>
             <div class="im-stat"><div class="ims-l">Close</div><div class="ims-v">{{selectedIpo.closeDate}}</div></div>
             <div class="im-stat"><div class="ims-l">Listing</div><div class="ims-v">{{selectedIpo.listingDate || 'TBA'}}</div></div>
-            <div class="im-stat"><div class="ims-l">Status</div><div class="ims-v" [style.color]="selectedIpo.status==='OPEN'?'#00FF88':selectedIpo.status==='UPCOMING'?'#00D4FF':selectedIpo.status==='UNKNOWN'?'#FFB800':'#8895B3'">{{selectedIpo.status}}</div></div>
+            <div class="im-stat"><div class="ims-l">Status</div><div class="ims-v" [style.color]="selectedIpo.status==='OPEN'?'var(--tv-green)':selectedIpo.status==='UPCOMING'?'var(--tv-cyan)':selectedIpo.status==='UNKNOWN'?'var(--tv-gold)':'var(--tv-text-2)'">{{selectedIpo.status}}</div></div>
           </div>
           <!-- AI Analysis -->
           @if (ipoAnalysis) {

@@ -176,14 +176,14 @@ export class BacktestComponent implements OnDestroy {
   ngOnDestroy() {}
 
   resultColor(r: string) {
-    if (r === 'HIT_T3') return '#00FF88';
-    if (r === 'HIT_T2') return '#00D4FF';
+    if (r === 'HIT_T3') return 'var(--tv-green)';
+    if (r === 'HIT_T2') return 'var(--tv-cyan)';
     if (r === 'HIT_T1') return 'rgba(0,212,255,0.6)';
-    if (r === 'HIT_SL') return '#FF3B5C';
-    return '#4A5568';
+    if (r === 'HIT_SL') return 'var(--tv-red)';
+    return 'var(--tv-text-3)';
   }
 
-  pnlColor(v: number) { return v >= 0 ? '#00FF88' : '#FF3B5C'; }
+  pnlColor(v: number) { return v >= 0 ? 'var(--tv-green)' : 'var(--tv-red)'; }
 
   fmt(s: string): string { return s ? s.replace(/_/g, ' ') : ''; }
 

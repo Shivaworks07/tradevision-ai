@@ -65,8 +65,8 @@ for feat, imp in sorted(importance.items(), key=lambda x: -x[1]):
   }
 
   equityColor(equity: number[]): string {
-    if (!equity?.length) return '#4A5568';
-    return equity[equity.length - 1] >= 100 ? '#00FF88' : '#FF3B5C';
+    if (!equity?.length) return 'var(--tv-text-3)';
+    return equity[equity.length - 1] >= 100 ? 'var(--tv-green)' : 'var(--tv-red)';
   }
 
   maxEquity(strategies: any[]): number {
@@ -97,21 +97,21 @@ for feat, imp in sorted(importance.items(), key=lambda x: -x[1]):
   }
 
   pfColor(pf: number): string {
-    if (pf >= 2.0) return '#00FF88';
-    if (pf >= 1.5) return '#00D4FF';
-    if (pf >= 1.2) return '#FFB800';
-    if (pf >= 1.0) return '#FF9900';
-    return '#FF3B5C';
+    if (pf >= 2.0) return 'var(--tv-green)';
+    if (pf >= 1.5) return 'var(--tv-cyan)';
+    if (pf >= 1.2) return 'var(--tv-gold)';
+    if (pf >= 1.0) return 'var(--tv-orange)';
+    return 'var(--tv-red)';
   }
 
   wrColor(wr: number): string {
-    if (wr >= 60) return '#00FF88';
-    if (wr >= 50) return '#FFB800';
-    return '#FF3B5C';
+    if (wr >= 60) return 'var(--tv-green)';
+    if (wr >= 50) return 'var(--tv-gold)';
+    return 'var(--tv-red)';
   }
 
   calGapColor(gap: number): string {
-    return Math.abs(gap) <= 5 ? '#00FF88' : Math.abs(gap) <= 15 ? '#FFB800' : '#FF3B5C';
+    return Math.abs(gap) <= 5 ? 'var(--tv-green)' : Math.abs(gap) <= 15 ? 'var(--tv-gold)' : 'var(--tv-red)';
   }
 
   maxPF(rows: any[]): number {

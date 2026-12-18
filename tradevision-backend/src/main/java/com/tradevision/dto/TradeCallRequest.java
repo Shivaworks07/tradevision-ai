@@ -16,10 +16,14 @@ import java.util.Map;
 @Data
 public class TradeCallRequest {
     // Identity
-    @NotBlank @Pattern(regexp = "^[A-Za-z0-9/_-]{1,20}$") private String symbol;
+    // "&" is part of real NSE symbols (M&M, ARE&M); it used to be refused, so their calls could not be saved.
+    @NotBlank @Pattern(regexp = "^[A-Za-z0-9/&_-]{1,20}$") private String symbol;
     @Size(max = 30) private String market;
     @Size(max = 20) private String timeframe;
-    @Size(max = 10) private String direction;
+    /** Only a trade can be tracked: a WAIT call has no position, and was being scored as a SHORT. */
+    @NotBlank
+    @Pattern(regexp = "^(LONG|SHORT)$", message = "Only LONG or SHORT calls can be saved: a WAIT call has no trade to track.")
+    private String direction;
     @Size(max = 30) private String signal;
     /** Which StrategyPlan this request was generated for -- null for non-autonomous (e.g. frontend-submitted) signals. See TradeCallRecord.planId's own field javadoc. */
     @Size(max = 30) private String planId;

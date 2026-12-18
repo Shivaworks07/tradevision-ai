@@ -218,6 +218,51 @@ class CallResultUpdaterTest {
     }
 
     @Test
+    @DisplayName("fetchPriceRange (stocks) -- asks Yahoo for prices from the call's own time and ignores candles that opened before it")
+    void fetchPriceRange_yahoo_onlyCandlesFromTheCallOnward() throws Exception {
+        call.setMarket("STOCK");
+        call.setSymbol("M&M");
+        var calledAt = java.time.LocalDateTime.now().minusHours(3);
+        call.setCalledAt(calledAt);
+        long fromSec = calledAt.atZone(java.time.ZoneId.systemDefault()).toEpochSecond();
+        var restTemplateField = CallResultUpdater.class.getDeclaredField("restTemplate");
+        restTemplateField.setAccessible(true);
+        var mockHttp = org.mockito.Mockito.mock(RestTemplate.class);
+        restTemplateField.set(updater, mockHttp);
+        // The first candle opened before the call (its 120 high / 80 low must not count).
+        String chart = "{\"chart\":{\"result\":[{\"timestamp\":[" + (fromSec - 300) + "," + (fromSec + 60) + "," + (fromSec + 360) + "],"
+            + "\"indicators\":{\"quote\":[{\"high\":[120,104,106],\"low\":[80,99,null]}]}}]}}";
+        ArgumentCaptor<String> url = ArgumentCaptor.forClass(String.class);
+        when(mockHttp.getForObject(url.capture(), eq(String.class))).thenReturn(chart);
+
+        var range = updater.fetchPriceRange(call);
+
+        assertThat(url.getValue()).contains("/chart/M&M.NS?period1=" + fromSec).contains("&interval=5m");
+        assertThat(range).isNotNull();
+        assertThat(range.high()).isEqualTo(106.0);
+        assertThat(range.low()).isEqualTo(99.0);
+    }
+
+    @Test
+    @DisplayName("updatePendingCalls closes a pending WAIT call as EXPIRED instead of scoring it as a SHORT")
+    void updatePendingCalls_waitCall_expiresWithoutPriceCheck() {
+        var w = new com.tradevision.model.TradeCallRecord();
+        w.setId("w1"); w.setDirection("WAIT"); w.setMarket("CRYPTO"); w.setSymbol("BTC");
+        w.setCalledAt(java.time.LocalDateTime.now().minusHours(1));
+        when(callRepo.findByOutcome_ResultOrderByLastCheckedAtAscCalledAtAsc(eq("PENDING"), any()))
+            .thenReturn(java.util.List.of(w));
+        when(orderRepo.existsBySignalId("w1")).thenReturn(false);
+
+        updater.updatePendingCalls();
+
+        ArgumentCaptor<Update> updates = ArgumentCaptor.forClass(Update.class);
+        verify(mongoTemplate, org.mockito.Mockito.atLeastOnce()).updateFirst(any(Query.class), updates.capture(), eq(TradeCallRecord.class));
+        assertThat(updates.getAllValues().stream().map(u -> u.getUpdateObject().toString()))
+            .anySatisfy(u -> assertThat(u).contains("EXPIRED"))
+            .noneSatisfy(u -> assertThat(u).contains("HIT_"));
+    }
+
+    @Test
     @DisplayName("updatePendingCalls stamps each call it looks at, so the next run moves on to others")
     void updatePendingCalls_stampsLastChecked() {
         var call = new com.tradevision.model.TradeCallRecord();

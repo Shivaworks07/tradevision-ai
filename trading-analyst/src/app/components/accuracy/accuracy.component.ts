@@ -17,6 +17,7 @@ interface PeriodStats {
 }
 
 import { PagerComponent } from '../../shared/pager.component';
+import { serverTime } from '../../shared/format';
 
 @Component({
     selector: 'app-accuracy',
@@ -101,7 +102,7 @@ export class AccuracyComponent implements OnInit {
     this.periods = periodDefs.map(p => {
       const calls = p.ms === Infinity
         ? resolved
-        : resolved.filter(c => now - new Date(c.calledAt).getTime() < p.ms);
+        : resolved.filter(c => now - serverTime(c.calledAt) < p.ms);
       return this.calcStats(p.label, calls);
     });
 
@@ -156,7 +157,7 @@ export class AccuracyComponent implements OnInit {
   wrColor(wr: number): string { return wr>=60?'var(--tv-green)':wr>=50?'var(--tv-gold)':'var(--tv-red)'; }
   pfColor(pf: number): string { return pf>=1.5?'var(--tv-green)':pf>=1?'var(--tv-gold)':'var(--tv-red)'; }
   timeAgo(iso: string): string {
-    const m = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
+    const m = Math.max(0, Math.floor((Date.now() - serverTime(iso)) / 60000));
     if (m < 60) return `${m}m ago`;
     const h = Math.floor(m/60); if (h < 24) return `${h}h ago`;
     return `${Math.floor(h/24)}d ago`;

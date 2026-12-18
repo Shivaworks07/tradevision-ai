@@ -16,6 +16,7 @@
     </div>
 
     <!-- TF selector -->
+    @if (!marketClosed) {
     <div class="ft-tfs">
       <span class="ft-tf-label">Timeframe:</span>
       @for (tf of tfs; track tf) {
@@ -24,9 +25,10 @@
         (click)="setTf(tf)">{{tf}}</button>
       }
     </div>
+    }
 
     <!-- Summary pills -->
-    @if (loadingCount === 0 && !allFailed) {
+    @if (loadingCount === 0 && !allFailed && !marketClosed) {
       <div class="ft-summary">
         <div class="fts-pill long"><span>▲ LONG</span><strong>{{longTrades.length}}</strong></div>
         <div class="fts-pill short"><span>▼ SHORT</span><strong>{{shortTrades.length}}</strong></div>
@@ -47,6 +49,13 @@
       </div>
     }
   </div>
+
+  @if (marketClosed) {
+    <div class="ft-closed" role="status">
+      🔴 {{hours.nse().label}}. These are intraday setups, so they return when trading starts.
+      Use the stock scanner's swing scan meanwhile.
+    </div>
+  }
 
   @if (allFailed) {
     <div class="ft-error" role="status">

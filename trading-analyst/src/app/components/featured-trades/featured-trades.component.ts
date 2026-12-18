@@ -1,6 +1,7 @@
 import { Component, Input, OnInit, OnDestroy, inject, ChangeDetectionStrategy } from '@angular/core';
 
 import { FeaturedTradesService, FeaturedTrade } from '../../services/featured-trades.service';
+import { MarketHoursService } from '../../services/market-hours.service';
 
 @Component({
     selector: 'app-featured-trades',
@@ -13,6 +14,10 @@ export class FeaturedTradesComponent implements OnInit, OnDestroy {
   @Input() market: 'CRYPTO' | 'STOCK' = 'CRYPTO';
 
   private svc = inject(FeaturedTradesService);
+  hours = inject(MarketHoursService);
+
+  /** Stock setups here are intraday (15m-1h): out of hours they would be built on the last session. */
+  get marketClosed(): boolean { return this.market === 'STOCK' && !this.hours.nse().open; }
 
   trades:      FeaturedTrade[] = [];
   selectedTf   = '15m';
@@ -44,6 +49,8 @@ export class FeaturedTradesComponent implements OnInit, OnDestroy {
     this.pending.forEach(clearTimeout);
     this.pending = [];
     this.loadedCount = 0;
+    // The 5-minute refresh picks them up again once the market opens.
+    if (this.marketClosed) { this.trades = []; return; }
     this.trades = this.market === 'CRYPTO'
       ? this.svc.getFeaturedCrypto(12)
       : this.svc.getFeaturedStocks(12);

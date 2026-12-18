@@ -1,0 +1,93 @@
+import { Component, ChangeDetectionStrategy, inject, output, signal, computed } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { StockScannerService, ScanHit, ScanMode } from '../../services/stock-scanner.service';
+import { MarketHoursService } from '../../services/market-hours.service';
+import { formatInr } from '../../shared/format';
+
+type Sig = 'STRONG BUY' | 'BUY' | 'SELL' | 'STRONG SELL';
+const PREFS_KEY = 'tv_scan_prefs_v1';
+
+/** "Scan all stocks": runs the stock call over the whole list and shows only the strong setups. */
+@Component({
+  selector: 'app-stock-scanner',
+  imports: [FormsModule],
+  templateUrl: './stock-scanner.component.html',
+  styleUrls: ['./stock-scanner.component.scss'],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+})
+export class StockScannerComponent {
+  scanner = inject(StockScannerService);
+  hours   = inject(MarketHoursService);
+
+  /** Opens the full analysis for a result. */
+  readonly openCall = output<ScanHit>();
+
+  readonly signalOptions: { value: Sig; label: string }[] = [
+    { value: 'STRONG BUY',  label: '🔥 Strong Buy' },
+    { value: 'BUY',         label: '▲ Buy' },
+    { value: 'SELL',        label: '▼ Sell' },
+    { value: 'STRONG SELL', label: '🔻 Strong Sell' },
+  ];
+
+  readonly signals = signal<Sig[]>(['STRONG BUY']);
+  readonly minConf = signal(75);
+  mode: ScanMode = 'SWING';
+  expanded = false;
+
+  readonly results = computed(() => {
+    const want = this.signals(), min = this.minConf();
+    return this.scanner.hits().filter(h => want.includes(h.call.signal as Sig) && h.call.confidence >= min);
+  });
+
+  readonly progressPct = computed(() => this.scanner.total() ? Math.round(this.scanner.done() / this.scanner.total() * 100) : 0);
+
+  constructor() {
+    try {
+      const p = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null');
+      if (Array.isArray(p?.signals) && p.signals.length) this.signals.set(p.signals);
+      if (typeof p?.minConf === 'number') this.minConf.set(p.minConf);
+    } catch { /* use the defaults */ }
+    this.expanded = this.scanner.hits().length > 0 || this.scanner.running();
+    this.mode = this.scanner.mode();
+  }
+
+  private savePrefs() {
+    try { localStorage.setItem(PREFS_KEY, JSON.stringify({ signals: this.signals(), minConf: this.minConf() })); } catch { /* not saved */ }
+  }
+
+  toggleSignal(s: Sig) {
+    const cur = this.signals();
+    const next = cur.includes(s) ? cur.filter(x => x !== s) : [...cur, s];
+    if (next.length) { this.signals.set(next); this.savePrefs(); }
+  }
+  setMinConf(v: number) { this.minConf.set(+v); this.savePrefs(); }
+
+  /** Intraday calls need a trading session; out of hours only swing scans run. */
+  intradayBlocked() { return !this.hours.nse().open; }
+
+  scan() {
+    if (this.mode === 'INTRADAY' && this.intradayBlocked()) this.mode = 'SWING';
+    this.expanded = true;
+    this.scanner.start(this.mode);
+  }
+
+  inr = formatInr;
+
+  ago(ts: number | null): string {
+    if (!ts) return '';
+    const min = Math.round((Date.now() - ts) / 60_000);
+    if (min < 1) return 'just now';
+    if (min < 60) return `${min} min ago`;
+    const h = Math.round(min / 60);
+    return h < 24 ? `${h} h ago` : `${Math.round(h / 24)} d ago`;
+  }
+
+  /** Date of the newest candle among the results, in India time. */
+  asOfLabel(): string {
+    const t = Math.max(0, ...this.scanner.hits().map(h => h.asOf));
+    if (!t) return '';
+    return new Date(t * 1000).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  }
+
+  sigClass(s: string) { return s.includes('BUY') ? 'buy' : 'sell'; }
+}

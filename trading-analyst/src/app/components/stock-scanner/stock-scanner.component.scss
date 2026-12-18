@@ -1,0 +1,52 @@
+:host { display:block; margin:0 0 20px; }
+.scan { background:var(--tv-bg-1); border:1px solid var(--tv-line); border-radius:14px; padding:16px 18px; display:flex; flex-direction:column; gap:12px; }
+.scan-head { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap;
+  h3 { margin:0 0 4px; font-size:16px; font-weight:800; color:var(--tv-text-1); }
+  p  { margin:0; font-size:12px; color:var(--tv-text-3); }
+}
+.scan-btn { min-height:40px; padding:8px 18px; border-radius:9px; border:none; cursor:pointer; white-space:nowrap;
+  background:linear-gradient(135deg, var(--tv-cyan), var(--tv-purple)); color:#fff; font-family:'Space Grotesk',sans-serif; font-size:13px; font-weight:700;
+  &.stop { background:transparent; border:1px solid var(--tv-red); color:var(--tv-red); }
+}
+.scan-controls { display:flex; flex-wrap:wrap; gap:10px 20px; align-items:center; }
+.sc-group { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+.sc-label { font-size:11px; font-weight:700; color:var(--tv-text-3); text-transform:uppercase; letter-spacing:0.5px; margin-right:2px; b { color:var(--tv-cyan); } }
+.sc-chip { min-height:32px; padding:5px 12px; border-radius:16px; border:1px solid var(--tv-line-2); background:transparent; color:var(--tv-text-2);
+  font-family:'Space Grotesk',sans-serif; font-size:12px; font-weight:600; cursor:pointer;
+  &.active { border-color:var(--tv-cyan); color:var(--tv-cyan); background:color-mix(in srgb, var(--tv-cyan) 10%, transparent); }
+  &:disabled { opacity:0.45; cursor:not-allowed; }
+}
+.sc-conf { flex:1; min-width:220px; input { flex:1; accent-color:var(--tv-cyan); min-height:32px; cursor:pointer; } }
+.scan-closed, .scan-note, .scan-meta { margin:0; font-size:12px; color:var(--tv-text-2); }
+.scan-closed { color:var(--tv-gold); }
+.scan-progress { display:flex; align-items:center; gap:12px; font-size:12px; color:var(--tv-text-2);
+  .sp-bar { flex:1; height:6px; border-radius:3px; background:var(--tv-bg-3); overflow:hidden; }
+  .sp-fill { height:100%; background:linear-gradient(90deg, var(--tv-cyan), var(--tv-purple)); transition:width 0.3s; }
+}
+.scan-table { display:flex; flex-direction:column; border:1px solid var(--tv-line); border-radius:10px; overflow:hidden; }
+.st-row { display:grid; grid-template-columns:minmax(160px,2fr) 110px 90px repeat(3, minmax(90px,1fr)) 70px; gap:10px; align-items:center;
+  padding:10px 14px; border:none; border-top:1px solid var(--tv-line); background:transparent; color:var(--tv-text-1); text-align:left;
+  font-family:'Space Grotesk',sans-serif; font-size:13px; cursor:pointer;
+  &:first-child { border-top:none; }
+  &:hover:not(.st-head) { background:var(--tv-bg-2); }
+}
+.st-head { cursor:default; background:var(--tv-bg-2); font-size:11px; font-weight:700; color:var(--tv-text-3); text-transform:uppercase; letter-spacing:0.5px; }
+.st-stock { display:flex; flex-direction:column; min-width:0; b { font-family:'JetBrains Mono',monospace; color:var(--tv-cyan); } small { font-size:11px; color:var(--tv-text-3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } }
+.st-sig { display:inline-block; padding:2px 8px; border-radius:10px; font-size:11px; font-weight:700; white-space:nowrap;
+  &.buy  { color:var(--tv-green); background:color-mix(in srgb, var(--tv-green) 12%, transparent); }
+  &.sell { color:var(--tv-red);   background:color-mix(in srgb, var(--tv-red) 12%, transparent); }
+}
+.st-conf { font-weight:800; font-family:'JetBrains Mono',monospace; }
+.st-num { font-family:'JetBrains Mono',monospace; font-size:12px; }
+.scan-empty { padding:18px; text-align:center; font-size:13px; color:var(--tv-text-2); border:1px dashed var(--tv-line-2); border-radius:10px; }
+
+/* Phones: each result is a two-line card: stock, call and confidence; then entry, stop, target and R:R */
+@media (max-width: 760px) {
+  .st-head { display:none; }
+  .st-row { grid-template-columns:repeat(3, minmax(0,1fr)) auto; gap:8px 10px; padding:12px; }
+  .st-stock { grid-column:1 / 3; small { white-space:normal; } }
+  .st-conf { text-align:right; }
+  .st-num { font-size:12px; white-space:nowrap;
+    &::before { content:attr(data-label); display:block; font-family:'Space Grotesk',sans-serif; font-size:10px; font-weight:700; color:var(--tv-text-3); text-transform:uppercase; letter-spacing:0.4px; }
+  }
+}

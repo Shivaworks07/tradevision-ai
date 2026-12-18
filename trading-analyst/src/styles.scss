@@ -459,7 +459,7 @@ router-outlet + * { animation:pageIn 0.18s ease-out; }
 .empty-cta {
   display:inline-flex; align-self:flex-start; width:fit-content; align-items:center; justify-content:center; gap:6px; margin-top:12px;
   min-height:38px; padding:8px 18px; border-radius:8px; border:1px solid var(--tv-line-2);
-  background:color-mix(in srgb, var(--tv-cyan) 8%, transparent); color:var(--tv-cyan); text-decoration:none;
+  background:color-mix(in srgb, var(--tv-cyan) 4%, transparent); color:var(--tv-cyan); text-decoration:none;
   font-family:'Space Grotesk',sans-serif; font-size:13px; font-weight:700; cursor:pointer; transition:background 0.15s;
-  &:hover { background:color-mix(in srgb, var(--tv-cyan) 16%, transparent); }
+  &:hover { border-color:var(--tv-cyan); }
 }

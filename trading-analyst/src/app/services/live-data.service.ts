@@ -412,10 +412,10 @@ export class LiveDataService {
             const prev = m.chartPreviousClose || m.regularMarketPrice;
             const chg = m.regularMarketPrice - prev;
             const pct = prev > 0 ? (chg/prev)*100 : 0;
-            return { value: m.regularMarketPrice.toLocaleString('en-IN',{maximumFractionDigits:2}), change:(chg>=0?'+':'')+chg.toFixed(2), pct:(pct>=0?'+':'')+pct.toFixed(2), up:chg>=0, stale: false };
+            return { value: m.regularMarketPrice.toLocaleString('en-IN',{maximumFractionDigits:2}), change:(chg>=0?'+':'')+chg.toFixed(2), pct:(pct>=0?'+':'')+pct.toFixed(2), up:chg>=0, stale: false, lastTradeTime: m.regularMarketTime as number | undefined };
           }
           // No live quote available — fall back to a static value, explicitly marked stale.
-          return { value: fbVal, change: '0.00', pct: '0.00', up: true, stale: true };
+          return { value: fbVal, change: '0.00', pct: '0.00', up: true, stale: true, lastTradeTime: undefined as number | undefined };
         };
         return { nifty: fmt(n,'24,013'), sensex: fmt(b,'79,212') };
       })

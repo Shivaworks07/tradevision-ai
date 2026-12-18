@@ -19,6 +19,8 @@ export class AnalysisModalComponent {
   @Input() name      = '';
   @Input() market    = 'STOCK';
   @Input() currentPrice = 0;
+  /** A line shown above the analysis, e.g. that the market is closed and prices are from the last close. */
+  @Input() note = '';
   @Input() priceFormatter: (v: number) => string = (v) => `₹${v}`;
   @Output() close    = new EventEmitter<void>();
   @Output() callSaved = new EventEmitter<void>();

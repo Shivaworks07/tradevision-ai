@@ -7,34 +7,34 @@ import { Subscription, of, forkJoin } from 'rxjs';
 import { debounceTime, distinctUntilChanged, switchMap } from 'rxjs/operators';
 import { Subject } from 'rxjs';
 import { LiveDataService, LiveQuote } from '../../services/live-data.service';
-import { TaEngineService, TradeCall } from '../../services/ta-engine.service';
+import { TradeCall } from '../../services/ta-engine.service';
 import { CurrencyService } from '../../services/currency.service';
 import { AuthService } from '../../services/auth.service';
-import { SmcEngineService } from '../../services/smc-engine.service';
-import { VolumeProfileService } from '../../services/volume-profile.service';
-import { MarketRegimeService } from '../../services/market-regime.service';
 import { AnalysisModalComponent } from '../analysis-modal/analysis-modal.component';
 import { CallHistoryComponent } from '../call-history/call-history.component';
 import { StockChartComponent } from '../stock-chart/stock-chart.component';
 import { OptionChainComponent } from '../option-chain/option-chain.component';
 import { TradeHistoryService } from '../../services/trade-history.service';
+import { formatInr } from '../../shared/format';
+import { StockAnalysisService } from '../../services/stock-analysis.service';
+import { MarketHoursService } from '../../services/market-hours.service';
+import { StockScannerComponent } from '../stock-scanner/stock-scanner.component';
+import { ScanHit } from '../../services/stock-scanner.service';
 
 @Component({
     selector: 'app-indian-market',
-    imports: [CommonModule, FeaturedTradesComponent, FormsModule, AnalysisModalComponent, CallHistoryComponent, StockChartComponent, OptionChainComponent, SkeletonCardComponent],
+    imports: [CommonModule, FeaturedTradesComponent, FormsModule, AnalysisModalComponent, CallHistoryComponent, StockChartComponent, OptionChainComponent, SkeletonCardComponent, StockScannerComponent],
     templateUrl: './indian-market.component.html',
     changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./indian-market.component.scss']
 })
 export class IndianMarketComponent implements OnInit, OnDestroy {
   private liveData = inject(LiveDataService);
-  private ta       = inject(TaEngineService);
   currency         = inject(CurrencyService);
   auth             = inject(AuthService);
-  private smcSvc   = inject(SmcEngineService);
-  private vpSvc    = inject(VolumeProfileService);
-  private regimeSvc = inject(MarketRegimeService);
   private tradeHistory = inject(TradeHistoryService);
+  private stockAnalysis = inject(StockAnalysisService);
+  hours = inject(MarketHoursService);
   selectedForHistory = '';
   historyRefresh = 0;
   chartSymbol = '';
@@ -98,6 +98,8 @@ export class IndianMarketComponent implements OnInit, OnDestroy {
     this.subs.push(
       this.liveData.getIndexQuotes().subscribe(idx => {
         this.nifty = idx.nifty; this.sensex = idx.sensex;
+        // A fresh NIFTY quote tells whether there was trading today (holidays).
+        if (!idx.nifty.stale) this.hours.noteLastTrade(idx.nifty.lastTradeTime);
       })
     );
 
@@ -177,6 +179,9 @@ export class IndianMarketComponent implements OnInit, OnDestroy {
   // than daily levels mislabeled as intraday.
   callMode: 'SWING' | 'INTRADAY' = 'SWING';
   analyzeIntraday(stock: LiveQuote) {
+    // Out of hours the newest 15-minute candle is from the last session, so an "intraday"
+    // call would look fresh while being stale. The button is disabled then; this is the guard.
+    if (!this.hours.nse().open) return;
     this.analyzing     = stock.symbol;
     this.selectedStock = stock;
     this.callMode       = 'INTRADAY';
@@ -201,14 +206,7 @@ export class IndianMarketComponent implements OnInit, OnDestroy {
   intradayUnavailable = '';
 
   private runAnalysisPipeline(stock: LiveQuote, data: any[], higherTf: any[] | undefined, tf: string) {
-    const smc = this.smcSvc.analyze(data, stock.symbol);
-    const vp  = this.vpSvc.analyze(data);
-    const smcForTA = { bias: smc.bias, biasStrength: smc.biasStrength, entrySetup: smc.entrySetup, structureBreaks: smc.structureBreaks, orderBlocks: smc.orderBlocks };
-    const vpForTA  = { priceLocation: vp.priceLocation, poc: vp.poc, vah: vp.vah, val: vp.val, bias: vp.bias, nearestHVN: vp.nearestHVN };
-    const reg = this.regimeSvc.detect(data, stock.symbol);
-    const regForTA = { regime: reg.regime, label: reg.label, emoji: reg.emoji, color: reg.color, confidence: reg.confidence, riskMultiplier: reg.strategy.riskMultiplier, slMultiplier: reg.strategy.slMultiplier, weightAdjustments: reg.weightAdjustments, strategy: reg.strategy, warnings: reg.warnings };
-
-    this.tradeCall = this.ta.analyzeWithMTF(data, stock.symbol, tf, higherTf, undefined, 'STOCK', smcForTA, undefined, vpForTA, regForTA);
+    this.tradeCall = this.stockAnalysis.analyze(stock.symbol, data, higherTf, tf);
     this.modalVisible = true;
     this.analyzing    = '';
     this.selectedForHistory = stock.symbol;
@@ -221,6 +219,23 @@ export class IndianMarketComponent implements OnInit, OnDestroy {
   // Bound into <app-stock-chart [tradeLevels]="chartTradeLevels()"> — only
   // supplies levels when they belong to the symbol currently on screen, so
   // switching charts never shows a stale call from a different stock.
+  /** Opens the full analysis for a scanner result, as if its card had been tapped. */
+  openScanHit(h: ScanHit) {
+    const onPage = this.stocks.find(s => s.symbol === h.symbol);
+    this.selectedStock = onPage ?? { symbol: h.symbol, name: h.name, sector: h.sector, price: h.price,
+      change: 0, changePct: 0, high: h.price, low: h.price, open: h.price, volume: 0 };
+    this.callMode = h.call.timeframe === '15m' ? 'INTRADAY' : 'SWING';
+    this.tradeCall = h.call;
+    this.selectedForHistory = h.symbol;
+    this.modalVisible = true;
+  }
+
+  /** Shown on the analysis while NSE is closed: the call is built on the last session's prices. */
+  modalNote(): string {
+    const s = this.hours.nse();
+    return s.open ? '' : `${s.label}. This call uses prices up to the last close, so check it again once trading starts.`;
+  }
+
   chartTradeLevels() {
     if (!this.tradeCall || this.selectedStock?.symbol !== this.chartSymbol) return null;
     return {
@@ -249,10 +264,7 @@ export class IndianMarketComponent implements OnInit, OnDestroy {
   formatPrice(inrPrice: number): string {
     return IndianMarketComponent.inr(inrPrice);
   }
-  static inr(v: number): string {
-    if (v == null || !isFinite(v)) return '—';
-    return '₹' + v.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  }
+  static inr(v: number): string { return formatInr(v); }
 
   priceFormatter = (v: number) => this.formatPrice(v);
 

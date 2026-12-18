@@ -100,3 +100,5 @@
 
 @keyframes shimmer{0%{background-position:200% 0}100%{background-position:-200% 0}}
 @keyframes spin{to{transform:rotate(360deg)}}
+
+.ft-closed { margin:4px 0 8px; padding:14px 16px; border-radius:10px; font-size:13px; color:var(--tv-text-2); border:1px dashed var(--tv-line-2); background:var(--tv-bg-1); }

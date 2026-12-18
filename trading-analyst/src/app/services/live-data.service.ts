@@ -4,6 +4,7 @@ import { HttpClient } from '@angular/common/http';
 import { Observable, interval, of, forkJoin, timer } from 'rxjs';
 import { retryWhen, delayWhen, take, tap } from 'rxjs/operators';
 import { switchMap, startWith, map, catchError } from 'rxjs/operators';
+import { currentNseSymbol } from '../shared/symbols';
 
 export interface LiveQuote {
   symbol: string; name: string; price: number;
@@ -61,7 +62,8 @@ export class LiveDataService {
     {sym:'ASIANPAINT.NS', name:'Asian Paints',           sector:'Chemicals'},
     {sym:'MARUTI.NS',     name:'Maruti Suzuki',          sector:'Auto'},
     {sym:'SUNPHARMA.NS',  name:'Sun Pharma',             sector:'Pharma'},
-    {sym:'TATAMOTORS.NS', name:'Tata Motors (CV & PV)',            sector:'Auto'},
+    {sym:'TMPV.NS',       name:'Tata Motors Passenger Vehicles',   sector:'Auto'},
+    {sym:'TMCV.NS',       name:'Tata Motors (Commercial Vehicles)', sector:'Auto'},
     {sym:'WIPRO.NS',      name:'Wipro',                  sector:'IT'},
     {sym:'ULTRACEMCO.NS', name:'UltraTech Cement',       sector:'Cement'},
     {sym:'BAJFINANCE.NS', name:'Bajaj Finance',          sector:'Finance'},
@@ -85,7 +87,7 @@ export class LiveDataService {
     {sym:'PIDILITIND.NS', name:'Pidilite Industries',    sector:'Chemicals'},
     {sym:'DMART.NS',      name:'DMart (Avenue Supermarts)',sector:'Retail'},
     {sym:'NAUKRI.NS',     name:'Info Edge (Naukri)',     sector:'IT'},
-    {sym:'ZOMATO.NS',     name:'Zomato',                 sector:'Consumer Tech'},
+    {sym:'ETERNAL.NS',    name:'Eternal (Zomato)',       sector:'Consumer Tech'},
     {sym:'PAYTM.NS',      name:'Paytm (One97 Comm)',     sector:'Fintech'},
     {sym:'NYKAA.NS',      name:'Nykaa (FSN E-Commerce)', sector:'Consumer Tech'},
     {sym:'POLICYBZR.NS',  name:'PB Fintech (Policybazaar)',sector:'Fintech'},
@@ -155,16 +157,14 @@ export class LiveDataService {
     {sym:'COFORGE.NS',    name:'Coforge',                sector:'IT'},
     {sym:'KPITTECH.NS',   name:'KPIT Technologies',      sector:'IT'},
     {sym:'TATAELXSI.NS',  name:'Tata Elxsi',             sector:'IT'},
-    {sym:'INFY.NS',       name:'Infosys',                sector:'IT'},
     {sym:'OFSS.NS',       name:'Oracle Financial Services',sector:'IT'},
     {sym:'FSL.NS',        name:'Firstsource Solutions',  sector:'IT'},
     {sym:'REDINGTON.NS',  name:'Redington India',        sector:'IT'},
     {sym:'DELHIVERY.NS',  name:'Delhivery',              sector:'Logistics'},
     {sym:'BLUEDART.NS',   name:'Blue Dart Express',      sector:'Logistics'},
     {sym:'CONCOR.NS',     name:'Container Corp',         sector:'Logistics'},
-    {sym:'INTERGLOBE.NS', name:'InterGlobe Aviation',    sector:'Aviation'},
     {sym:'SPICEJET.NS',   name:'SpiceJet',               sector:'Aviation'},
-    {sym:'GMRINFRA.NS',   name:'GMR Airports Infra',     sector:'Infrastructure'},
+    {sym:'GMRAIRPORT.NS', name:'GMR Airports',           sector:'Infrastructure'},
     {sym:'AIAENG.NS',     name:'AIA Engineering',        sector:'Engineering'},
     {sym:'ABB.NS',        name:'ABB India',              sector:'Engineering'},
     {sym:'CUMMINSIND.NS', name:'Cummins India',          sector:'Engineering'},
@@ -179,7 +179,6 @@ export class LiveDataService {
     {sym:'HDFCLIFE.NS',   name:'HDFC Life Insurance',    sector:'Insurance'},
     {sym:'ICICIGI.NS',    name:'ICICI General Insurance', sector:'Insurance'},
     {sym:'BAJAJHLDNG.NS', name:'Bajaj Holdings',         sector:'Finance'},
-    {sym:'NAUKRI.NS',     name:'Naukri (Info Edge)',      sector:'Consumer Tech'},
     {sym:'JUSTDIAL.NS',   name:'Just Dial',              sector:'Consumer Tech'},
     {sym:'MAPMYINDIA.NS', name:'MapMyIndia (CE Info)',   sector:'Consumer Tech'},
   ];
@@ -203,7 +202,7 @@ export class LiveDataService {
     {id:'injective-protocol',symbol:'INJ',  name:'Injective'},
     {id:'shiba-inu',        symbol:'SHIB',   name:'Shiba Inu'},
     {id:'litecoin',         symbol:'LTC',    name:'Litecoin'},
-    {id:'polygon',          symbol:'MATIC',  name:'Polygon'},
+    {id:'polygon-ecosystem-token', symbol:'POL', name:'Polygon (ex-MATIC)'},
     {id:'tron',             symbol:'TRX',    name:'TRON'},
     {id:'stellar',          symbol:'XLM',    name:'Stellar'},
     {id:'aptos',            symbol:'APT',    name:'Aptos'},
@@ -217,7 +216,7 @@ export class LiveDataService {
     {id:'vechain',          symbol:'VET',    name:'VeChain'},
     {id:'internet-computer',symbol:'ICP',   name:'Internet Computer'},
     {id:'hedera-hashgraph', symbol:'HBAR',   name:'Hedera'},
-    {id:'render-token',     symbol:'RNDR',   name:'Render'},
+    {id:'render-token',     symbol:'RENDER', name:'Render'},
     {id:'immutable-x',      symbol:'IMX',    name:'Immutable X'},
     {id:'mantra-dao',       symbol:'OM',     name:'MANTRA'},
     {id:'worldcoin-wld',    symbol:'WLD',    name:'Worldcoin'},
@@ -231,7 +230,7 @@ export class LiveDataService {
     {id:'jito-governance-token',symbol:'JTO',name:'Jito'},
     {id:'pyth-network',     symbol:'PYTH',   name:'Pyth Network'},
     {id:'tensor',           symbol:'TNSR',   name:'Tensor'},
-    {id:'sonic-svm',        symbol:'S',      name:'Sonic'},
+    {id:'sonic-3',          symbol:'S',      name:'Sonic (ex-Fantom)'},
     {id:'axelar',           symbol:'AXL',    name:'Axelar'},
     {id:'theta-token',      symbol:'THETA',  name:'Theta Network'},
     {id:'aave',             symbol:'AAVE',   name:'Aave'},
@@ -314,7 +313,8 @@ export class LiveDataService {
 
   // ── Fetch single stock quote ──────────────────────────────
   fetchStockQuote(s: { sym: string; name: string; sector: string }): Observable<LiveQuote | null> {
-    return this.yfChart(s.sym, 'range=5d&interval=1d&includePrePost=false&events=div%7Csplit&lang=en-US&region=US').pipe(
+    // Every caller is an NSE stock; renamed symbols (TATAMOTORS → TMPV) still find their prices.
+    return this.yfChart(currentNseSymbol(s.sym) + '.NS', 'range=5d&interval=1d&includePrePost=false&events=div%7Csplit&lang=en-US&region=US').pipe(
       map(data => {
         const meta = data?.chart?.result?.[0]?.meta;
         if (!meta?.regularMarketPrice) return null;
@@ -440,7 +440,7 @@ export class LiveDataService {
   }
 
   getCryptoLive(currency: 'usd'|'inr' = 'usd'): Observable<LiveQuote[]> {
-    const defaultIds = 'bitcoin,ethereum,solana,ondo-finance,fetch-ai,binancecoin,ripple,cardano,avalanche-2,chainlink,polkadot,dogecoin,near,uniswap,injective-protocol,shiba-inu,litecoin,polygon,tron,aptos';
+    const defaultIds = 'bitcoin,ethereum,solana,ondo-finance,fetch-ai,binancecoin,ripple,cardano,avalanche-2,chainlink,polkadot,dogecoin,near,uniswap,injective-protocol,shiba-inu,litecoin,polygon-ecosystem-token,tron,aptos';
     return interval(30000).pipe(
       startWith(0),
       switchMap(() => this.getCryptoByIds(defaultIds, currency))
@@ -593,7 +593,7 @@ export class LiveDataService {
       {symbol:'SBIN',     name:'SBI',                sector:'Banking',   exchange:'NSE',price:812, change:13,  changePct:1.63, high:818, low:800, open:799, volume:23456789},
       {symbol:'WIPRO',    name:'Wipro',              sector:'IT',        exchange:'NSE',price:462, change:5,   changePct:1.09, high:468, low:455, open:457, volume:7654321},
       {symbol:'BAJFINANCE',name:'Bajaj Finance',     sector:'Finance',   exchange:'NSE',price:6834,change:98,  changePct:1.45, high:6890,low:6780,open:6736,volume:3456789},
-      {symbol:'TATAMOTORS',name:'Tata Motors',       sector:'Auto',      exchange:'NSE',price:678, change:14,  changePct:2.11, high:685, low:665, open:664, volume:9876543},
+      {symbol:'TMPV',     name:'Tata Motors PV',     sector:'Auto',      exchange:'NSE',price:678, change:14,  changePct:2.11, high:685, low:665, open:664, volume:9876543},
       {symbol:'SUNPHARMA',name:'Sun Pharma',         sector:'Pharma',    exchange:'NSE',price:1698,change:-8,  changePct:-0.47,high:1715,low:1690,open:1706,volume:2345678},
       {symbol:'MARUTI',   name:'Maruti Suzuki',      sector:'Auto',      exchange:'NSE',price:12340,change:220,changePct:1.81, high:12480,low:12180,open:12120,volume:456789},
       {symbol:'ONGC',     name:'ONGC',               sector:'Energy',    exchange:'NSE',price:263, change:4,   changePct:1.54, high:267, low:259, open:259, volume:34567890},

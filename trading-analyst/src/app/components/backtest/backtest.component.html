@@ -56,7 +56,7 @@
               (ngModelChange)="onSymbolInput()"
               (focus)="onSymbolFocus()"
               (blur)="onSymbolBlur()"
-              placeholder="e.g. BTC, ETH, RELIANCE, ZOMATO…"
+              placeholder="e.g. BTC, ETH, RELIANCE, ETERNAL…"
               autocomplete="off">
             <span class="sym-badge">{{config.market==='CRYPTO'?'USDT pair':'NSE'}}</span>
             @if (showSuggest) {
@@ -71,7 +71,7 @@
             <div class="sym-hint">Binance: any USDT pair — PEPE, WIF, BONK, any altcoin</div>
           }
           @if (config.market==='STOCK') {
-            <div class="sym-hint">NSE: any stock — ZOMATO, IRCTC, SUZLON, YESBANK etc</div>
+            <div class="sym-hint">NSE: any stock — ETERNAL, IRCTC, SUZLON, YESBANK etc</div>
           }
         </div>
 

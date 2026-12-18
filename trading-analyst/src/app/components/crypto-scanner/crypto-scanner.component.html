@@ -1,0 +1,78 @@
+<section class="scan" aria-labelledby="cscan-title">
+  <div class="scan-head">
+    <div>
+      <h3 id="cscan-title">🔎 Crypto scanner</h3>
+      <p>Runs the terminal's analysis over the {{coinCount()}} most traded coins on Binance and lists only the setups you ask for. Tap a result to open it on the chart.</p>
+    </div>
+    @if (scanner.running()) {
+      <button class="scan-btn stop" (click)="scanner.stop()">■ Stop</button>
+    } @else {
+      <button class="scan-btn" (click)="scan()">▶ Scan {{coinCount()}} coins</button>
+    }
+  </div>
+
+  <div class="scan-controls">
+    <div class="sc-group" role="group" aria-label="Call type">
+      <span class="sc-label">Call type</span>
+      <button class="sc-chip" [class.active]="mode==='SWING'" [attr.aria-pressed]="mode==='SWING'" [disabled]="scanner.running()" (click)="mode='SWING'">📊 Swing · {{tfFor.SWING}}</button>
+      <button class="sc-chip" [class.active]="mode==='INTRADAY'" [attr.aria-pressed]="mode==='INTRADAY'" [disabled]="scanner.running()" (click)="mode='INTRADAY'">⚡ Intraday · {{tfFor.INTRADAY}}</button>
+    </div>
+    <div class="sc-group" role="group" aria-label="Signals to show">
+      <span class="sc-label">Show</span>
+      @for (o of signalOptions; track o.value) {
+        <button class="sc-chip" [class.active]="signals().includes(o.value)" [attr.aria-pressed]="signals().includes(o.value)"
+          (click)="toggleSignal(o.value)">{{o.label}}</button>
+      }
+    </div>
+    <div class="sc-group sc-conf">
+      <label class="sc-label" for="cscan-minconf">Confidence ≥ <b>{{minConf()}}%</b></label>
+      <input id="cscan-minconf" type="range" min="50" max="95" step="5" [ngModel]="minConf()" (ngModelChange)="setMinConf($event)"
+        [attr.aria-valuetext]="minConf() + '%'">
+    </div>
+  </div>
+
+  @if (scanner.running()) {
+    <div class="scan-progress" role="status" aria-live="polite">
+      <div class="sp-bar"><div class="sp-fill" [style.width.%]="progressPct()"></div></div>
+      <span>Scanned {{scanner.done()}} of {{scanner.total() || '…'}} · {{results().length}} match so far</span>
+    </div>
+  }
+  @if (scanner.note()) { <p class="scan-note">{{scanner.note()}}</p> }
+
+  @if (scanner.finishedAt() && !scanner.running()) {
+    <p class="scan-meta">
+      {{scanner.mode()==='SWING' ? 'Swing (' + tfFor.SWING + ')' : 'Intraday (' + tfFor.INTRADAY + ')'}} scan of {{scanner.total()}} coins · {{ago(scanner.finishedAt())}}
+      · {{scanner.hits().length}} with a buy or sell call
+      @if (scanner.failed()) { · {{scanner.failed()}} without enough data }
+    </p>
+    @if (stale()) {
+      <p class="scan-closed">⏱ New candles have closed since this scan. Scan again for current calls.</p>
+    }
+  }
+
+  @if (scanner.finishedAt() || scanner.running()) {
+    @if (results().length) {
+      <div class="scan-table" role="group" aria-label="Scan results">
+        <div class="st-row st-head" aria-hidden="true">
+          <span>Coin</span><span>Call</span><span>Confidence</span>
+          <span>Entry</span><span>Stop</span><span>Target 1</span><span>R:R</span>
+        </div>
+        @for (h of results(); track h.pair) {
+          <button class="st-row" (click)="openCall.emit(h)" [attr.title]="'Open ' + h.name + ' on the ' + h.tf + ' chart'">
+            <span class="st-stock"><b>{{h.symbol}}</b><small>{{h.name}}@if (h.volume24h) { · {{vol(h.volume24h)}} traded 24h }</small></span>
+            <span><span [class]="'st-sig ' + sigClass(h.call.signal)">{{h.call.signal}}</span></span>
+            <span class="st-conf">{{h.call.confidence}}%</span>
+            <span class="st-num" data-label="Entry">{{price(h.call.entry)}}</span>
+            <span class="st-num" data-label="Stop">{{price(h.call.stopLoss)}}</span>
+            <span class="st-num" data-label="Target 1">{{price(h.call.target1)}}</span>
+            <span class="st-num" data-label="R:R">{{h.call.rrRatio.replace(" : ", ":")}}</span>
+          </button>
+        }
+      </div>
+    } @else if (!scanner.running()) {
+      <div class="scan-empty">
+        No coin matches these filters. Try a lower confidence or add another call type.
+      </div>
+    }
+  }
+</section>

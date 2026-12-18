@@ -6,6 +6,7 @@ import { TaEngineService, OHLCV, TradeCall } from './ta-engine.service';
 import { SmcEngineService } from './smc-engine.service';
 import { VolumeProfileService } from './volume-profile.service';
 import { MarketRegimeService } from './market-regime.service';
+import { binancePair, currentNseSymbol } from '../shared/symbols';
 
 export interface BacktestTrade {
   entryTime:    number;
@@ -440,7 +441,7 @@ export class BacktestService {
   // Binance returns at most 1000 candles per request, so page through the whole range. Any
   // failed page fails the run: a silently shortened history gives a misleading result.
   private fetchCryptoHistory(symbol: string, tf: string, startYear: number, endYear: number): Observable<OHLCV[]> {
-    const binanceSymbol = symbol.toUpperCase() + 'USDT';
+    const binanceSymbol = binancePair(symbol);
     // Extra earlier candles so the first day of the chosen range already has a full window.
     const startTs = Date.UTC(+startYear, 0, 1)
       - (BacktestService.SERVER_WINDOW - 1) * (BacktestService.INTERVAL_MS[tf] ?? 0);
@@ -490,7 +491,7 @@ export class BacktestService {
     const interval = tf === '4h' ? '1h' : tf; // Yahoo has no 4h; it is built from 1h below
 
     return this.http.get<any>(
-      `/yf-api/v8/finance/chart/${symbol}.NS?period1=${Math.floor(from)}&period2=${end}&interval=${interval}&events=div&lang=en-US`
+      `/yf-api/v8/finance/chart/${currentNseSymbol(symbol)}.NS?period1=${Math.floor(from)}&period2=${end}&interval=${interval}&events=div&lang=en-US`
     ).pipe(
       catchError(() => throwError(() => new Error('Could not download the stock history. Check the symbol and try again.'))),
       map(data => {

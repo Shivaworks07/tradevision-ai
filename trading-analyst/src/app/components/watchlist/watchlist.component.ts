@@ -6,6 +6,7 @@ import { LiveDataService } from '../../services/live-data.service';
 import { TaEngineService, TradeCall } from '../../services/ta-engine.service';
 import { forkJoin, Subscription, interval } from 'rxjs';
 import { switchMap, startWith } from 'rxjs/operators';
+import { binancePair } from '../../shared/symbols';
 
 interface WatchItem {
   symbol:     string;
@@ -67,7 +68,7 @@ export class WatchlistComponent implements OnInit, OnDestroy {
       const prevSignal = item.call?.signal;
 
       if (item.type === 'CRYPTO') {
-        const sym = item.symbol.includes('USDT') ? item.symbol : item.symbol + 'USDT';
+        const sym = item.symbol.endsWith('USDT') ? item.symbol : binancePair(item.symbol);
         this.liveData.getCryptoKlinesOnce(sym, '1h', 150).subscribe(candles => {
           if (!candles.length) { item.loading = false; return; }
           const lastClose = candles[candles.length-1].close;

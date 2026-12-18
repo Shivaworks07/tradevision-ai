@@ -32,6 +32,9 @@ public class StockBotAccount {
     /** False = paper trading (no real orders). */
     private boolean live = false;
     private boolean botEnabled = false;
+    /** Set by the kill switch: no new buys until the user turns the bot on again. Open trades are still managed. */
+    private Instant haltedAt;
+    private String haltReason;
 
     private double maxPerTradeInr = 5000;
     private int maxOpenTrades = 3;

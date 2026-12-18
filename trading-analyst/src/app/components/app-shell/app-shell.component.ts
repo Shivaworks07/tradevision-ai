@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
+import { Component, inject, OnInit, OnDestroy, ChangeDetectionStrategy, HostListener } from '@angular/core';
 
 import { RouterModule, Router, NavigationEnd } from '@angular/router';
 import { filter } from 'rxjs/operators';
@@ -50,6 +50,25 @@ export class AppShellComponent implements OnInit, OnDestroy {
     });
   }
   toggleNotifPanel() { this.showNotifPanel = !this.showNotifPanel; }
+
+  /** Closes the alert panel on a click outside it, or on Escape. */
+  @HostListener('document:click', ['$event'])
+  onDocClick(e: MouseEvent) {
+    if (!this.showNotifPanel) return;
+    const t = e.target as Element | null;
+    // A click that re-rendered its own button (e.g. a tab) has left the page by now: keep the panel.
+    if (t && t.isConnected && !t.closest('.notif-wrap')) this.showNotifPanel = false;
+  }
+  @HostListener('document:keydown.escape')
+  onEscape() { this.showNotifPanel = false; }
+
+  alertAgo(ts: number): string {
+    const m = Math.max(0, Math.floor((Date.now() - ts) / 60_000));
+    if (m < 1) return 'just now';
+    if (m < 60) return `${m} min ago`;
+    const h = Math.floor(m / 60);
+    return h < 24 ? `${h} h ago` : new Date(ts).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' });
+  }
   get alertHistory() { return this.notif.getHistory().slice(0, 10); }
   clearAlerts() { this.notif.clearHistory(); }
 

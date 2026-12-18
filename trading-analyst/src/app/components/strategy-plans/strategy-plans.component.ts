@@ -1,3 +1,4 @@
+import { RouterLink } from '@angular/router';
 import { Component, inject, OnInit, signal, ChangeDetectionStrategy } from '@angular/core';
 
 import { FormsModule } from '@angular/forms';
@@ -17,7 +18,7 @@ import { StrategyPlanService, StrategyPlan, StrategyPlanRequest, TradeDirection,
  */
 @Component({
     selector: 'app-strategy-plans',
-    imports: [FormsModule],
+    imports: [FormsModule, RouterLink],
     templateUrl: './strategy-plans.component.html',
     changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./strategy-plans.component.scss']

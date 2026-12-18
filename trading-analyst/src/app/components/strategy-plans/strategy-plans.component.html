@@ -26,7 +26,8 @@
 
     @if (credentials().length === 0) {
       <div class="sp-section">
-        <div class="ss-desc">Connect a broker credential first, on the Bot Connection page, before creating a strategy plan.</div>
+        <div class="ss-desc">A strategy plan trades through a broker connection, so connect one first. Paper trading with a free Binance testnet key is fine.</div>
+        <a class="empty-cta" routerLink="/app/broker">Go to Bot Connection →</a>
       </div>
     }
 

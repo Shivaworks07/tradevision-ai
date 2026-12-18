@@ -57,10 +57,6 @@ export class PositionsComponent implements OnInit, OnDestroy {
     private router: Router
   ) {}
 
-  goBack(): void {
-    this.router.navigate(['/app/broker']);
-  }
-
   ngOnInit() {
     this.brokerService.list().subscribe({
       next: (r: any) => {

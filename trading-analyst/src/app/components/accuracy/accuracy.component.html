@@ -1,7 +1,7 @@
 <div class="acc-wrap">
   <div class="acc-header">
     <div>
-      <h2 class="gradient-text">Track Record</h2>
+      <h2>Track Record</h2>
       <p>Live accuracy data from your AI signal history</p>
     </div>
     @if (allTimeStats && allTimeStats.total > 0) {
@@ -36,6 +36,10 @@
           <div class="ae-icon">📊</div>
           <div class="ae-title">No signals yet</div>
           <div class="ae-desc">Start generating trade calls. Your accuracy will appear here as you mark results.</div>
+          <div class="ae-ctas">
+            <a class="empty-cta" routerLink="/app/stocks">Get a stock call</a>
+            <a class="empty-cta" routerLink="/app/crypto">Get a crypto call</a>
+          </div>
         </div>
       }
       @if (allCalls.length > 0) {

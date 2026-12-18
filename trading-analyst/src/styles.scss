@@ -122,8 +122,9 @@ html {
   }
   .section-title {
     flex: 1; min-width: 0;
-    h2 { font-size: clamp(18px, 4vw, 26px); font-weight: 700; letter-spacing:-0.5px; }
-    p  { font-size: 12px; color: var(--text-secondary); margin-top:2px; }
+    /* Same title size and weight as every other page's header */
+    h2 { font-size: 22px; font-weight: 800; color: var(--tv-text-1); margin: 0 0 4px; }
+    p  { font-size: 12px; color: var(--tv-text-3); margin: 0; }
   }
   .hdr-right { display:flex; align-items:center; gap:8px; margin-left:auto; flex-wrap:wrap; }
   .section-badge {
@@ -453,3 +454,12 @@ router-outlet + * { animation:pageIn 0.18s ease-out; }
 @keyframes pageIn  { from { opacity:0;transform:translateY(5px); } to { opacity:1;transform:none; } }
 @keyframes shimmer { 0%{background-position:200% 0} 100%{background-position:-200% 0} }
 @keyframes spin    { to { transform:rotate(360deg); } }
+
+/* Next-step button in an empty state ("Go to Bot Connection" and the like). */
+.empty-cta {
+  display:inline-flex; align-self:flex-start; width:fit-content; align-items:center; justify-content:center; gap:6px; margin-top:12px;
+  min-height:38px; padding:8px 18px; border-radius:8px; border:1px solid var(--tv-line-2);
+  background:color-mix(in srgb, var(--tv-cyan) 8%, transparent); color:var(--tv-cyan); text-decoration:none;
+  font-family:'Space Grotesk',sans-serif; font-size:13px; font-weight:700; cursor:pointer; transition:background 0.15s;
+  &:hover { background:color-mix(in srgb, var(--tv-cyan) 16%, transparent); }
+}

@@ -3,6 +3,9 @@
   &:hover,&:focus-visible{opacity:1;transform:translateY(-2px);box-shadow:0 8px 28px rgba(123,97,255,0.5);}
   &.open{background:var(--tv-bg-3);border:1px solid var(--tv-line-2);box-shadow:none;opacity:1;}
   @media(max-width:600px){bottom:14px;right:14px;width:40px;height:40px;}
+  // On phones it covered buttons on the cards; feedback opens from the menu there instead.
+  // While the panel is open the button stays, so it can be closed.
+  @media(max-width:768px){&:not(.open){display:none;}}
 }
 .fb-panel { position:fixed;bottom:72px;right:24px;z-index:499;width:360px;background:var(--tv-bg-1);border:1px solid var(--tv-line-2);border-radius:16px;box-shadow:0 24px 60px rgba(0,0,0,0.7);overflow:hidden;animation:slideUp 0.2s ease-out;
   @keyframes slideUp{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}

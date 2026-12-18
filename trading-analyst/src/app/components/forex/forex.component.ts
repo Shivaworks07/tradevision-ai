@@ -1,4 +1,5 @@
 import { Component, OnInit, OnDestroy, inject, ChangeDetectionStrategy } from '@angular/core';
+import { SkeletonCardComponent } from '../../shared/skeleton.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
@@ -12,7 +13,7 @@ import { AuthService } from '../../services/auth.service';
 
 @Component({
     selector: 'app-forex',
-    imports: [CommonModule, FormsModule, AnalysisModalComponent, CallHistoryComponent],
+    imports: [CommonModule, FormsModule, AnalysisModalComponent, CallHistoryComponent, SkeletonCardComponent],
     templateUrl: './forex.component.html',
     changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./forex.component.scss']
@@ -93,12 +94,11 @@ export class ForexComponent implements OnInit, OnDestroy {
       }
     } else {
       // USD mode — show actual pair price
+      // A pair's price is quoted in its second currency, so USD/INR is a rupee
+      // figure whichever display currency is chosen. Converting it to dollars
+      // turned USD/INR into a meaningless $1.0000.
       if (sym.endsWith('/INR')) {
-        // USD/INR etc: convert to show USD equivalent
-        // USD/INR price = INR per USD. In USD mode show: $1 / price
-        if (sym === 'USD/INR') return '$1.0000';
-        // EUR/INR: EUR/USD = EUR/INR / usdToInr
-        return '$' + (pair.price / this.currency.usdToInr()).toFixed(5);
+        return '₹' + pair.price.toFixed(4);
       } else {
         // Show normal pair price in USD
         return pair.price.toFixed(5);
@@ -135,9 +135,10 @@ export class ForexComponent implements OnInit, OnDestroy {
     });
   }
   analysisUnavailable = '';
+  readonly skeletons = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
   fmtPrice = (v: number) => {
-    if (this.currency.currency() === 'INR') return '₹' + v.toFixed(4);
+    if (this.currency.currency() === 'INR' || this.selectedPair?.symbol.endsWith('/INR')) return '₹' + v.toFixed(4);
     return '$' + v.toFixed(5);
   };
 }

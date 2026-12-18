@@ -8,12 +8,14 @@
 
   <!-- Config panel (shown before load) -->
   @if (!loaded) {
+    <div class="rp-setup">
     <div class="rp-config">
       <!-- Market tabs -->
       <div class="mkt-tabs">
         <button [class.active]="activeMarket==='CRYPTO'" (click)="setMarket('CRYPTO')">₿ Crypto</button>
         <button [class.active]="activeMarket==='STOCK'"  (click)="setMarket('STOCK')">🇮🇳 Indian Stocks</button>
-        <button [class.active]="activeMarket==='FOREX'"  (click)="setMarket('FOREX')">💱 Forex</button>
+        <!-- Forex is hidden for now; uncomment with the Forex tab. -->
+        <!-- <button [class.active]="activeMarket==='FOREX'"  (click)="setMarket('FOREX')">💱 Forex</button> -->
       </div>
       <!-- CRYPTO input -->
       @if (activeMarket==='CRYPTO') {
@@ -116,6 +118,19 @@
           <span><span class="mini-spin"></span> Loading…</span>
         }
       </button>
+    </div>
+    <!-- Fills the space beside the form before a replay is loaded -->
+    <aside class="rp-howto">
+      <div class="rh-icon">🎬</div>
+      <strong>How replay works</strong>
+      <ol>
+        <li>Choose a symbol, timeframe and how far back to go.</li>
+        <li>The chart plays candle by candle, as if it were live.</li>
+        <li>When the AI is confident it opens a trade, with its stop and targets drawn on the chart.</li>
+        <li>Pause, step or speed up at any time, and check the result of every trade at the end.</li>
+      </ol>
+      <p>It only uses past prices, so it shows how the strategy behaved, not what it will do next.</p>
+    </aside>
     </div>
   }
 

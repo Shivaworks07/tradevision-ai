@@ -126,3 +126,8 @@
   .pref-row { flex-direction: column; gap: 8px; .pr-label { min-width: unset; padding-top: 0; } }
   .set-actions { flex-direction: column; .btn-save, .btn-reset { width: 100%; text-align: center; } }
 }
+
+.conf-slider { display:flex; align-items:center; gap:12px; flex:1; max-width:420px;
+  input[type=range] { flex:1; accent-color:var(--tv-cyan); cursor:pointer; min-height:32px; }
+  .conf-val { min-width:44px; text-align:right; font-family:'JetBrains Mono',monospace; font-size:14px; font-weight:700; color:var(--tv-cyan); }
+}

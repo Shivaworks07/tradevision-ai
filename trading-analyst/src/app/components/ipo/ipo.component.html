@@ -14,10 +14,7 @@
   <!-- Data freshness / source honesty banner -->
   @if (!loading && isStale) {
     <div class="ipo-stale-banner">
-      ⚠️ Live IPO data could not be refreshed recently — showing the last successful fetch.
-      @if (fetchWarning) {
-        <span> ({{fetchWarning}})</span>
-      }
+      ⚠️ Couldn't refresh IPO data just now{{allIPOs.length ? ' — showing the last list we saved' : ''}}. It will try again shortly.
     </div>
   }
   @if (!loading && gmpDisclaimer) {
@@ -139,13 +136,20 @@
           </div>
         }
       </div>
+      @if (!filtered.length) {
+        <div class="ipo-empty">
+          <div class="ipo-empty-icon">🚀</div>
+          <strong>No IPOs to show</strong>
+          <p>{{allIPOs.length ? 'None match this filter or search. Try "All".' : 'No IPO data is available right now. Check back soon.'}}</p>
+        </div>
+      }
     }
 
     @if (!loading) {
       <div class="ipo-disclaimer">
         ⚠️ GMP = Grey Market Premium (indicative only). Subscription figures from public sources.
         Recommendations based on issue fundamentals, GMP & market conditions.
-        Always read the DRHP before investing. Last updated: {{lastUpdated}}.
+        Always read the DRHP before investing.@if (lastUpdated) { Last updated: {{lastUpdated}}.}
         Showing {{filtered.length}} of {{allIPOs.length}} IPOs.
       </div>
     }

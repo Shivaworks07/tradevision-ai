@@ -1,3 +1,4 @@
+import { RouterLink } from '@angular/router';
 import { Component, OnInit, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TradeHistoryService } from '../../services/trade-history.service';
@@ -19,7 +20,7 @@ import { PagerComponent } from '../../shared/pager.component';
 
 @Component({
     selector: 'app-accuracy',
-    imports: [CommonModule, PagerComponent],
+    imports: [CommonModule, PagerComponent, RouterLink],
     templateUrl: './accuracy.component.html',
     changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./accuracy.component.scss']

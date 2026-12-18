@@ -79,7 +79,7 @@
   .ipo-grid { grid-template-columns:1fr; }
   .ipo-controls { gap:8px; }
   .filter-pills button { font-size:11px;padding:4px 9px; }
-  .ipo-stats { gap:8px; .stat-pill { padding:8px 14px; .sp-val{font-size:18px;} } }
+  .ipo-stats { display:grid; grid-template-columns:1fr 1fr; gap:8px; .stat-pill { padding:8px 14px; .sp-val{font-size:18px;} } }
 }
 
 /* ── IPO Detail Modal ─────────────────────────────────────── */
@@ -124,4 +124,10 @@
   background: rgba(0,212,255,0.05); border: 1px solid rgba(0,212,255,0.15);
   color: var(--tv-text-2); font-size: 11px; padding: 8px 14px; border-radius: 10px;
   margin-bottom: 14px; line-height: 1.5;
+}
+
+.ipo-empty { text-align:center; padding:40px 16px; color:var(--tv-text-2);
+  .ipo-empty-icon { font-size:34px; margin-bottom:8px; }
+  strong { display:block; color:var(--tv-text-1); font-size:15px; margin-bottom:4px; }
+  p { font-size:13px; margin:0; }
 }

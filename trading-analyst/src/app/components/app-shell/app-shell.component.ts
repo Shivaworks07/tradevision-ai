@@ -60,7 +60,8 @@ export class AppShellComponent implements OnInit, OnDestroy {
   readonly navItems = [
     { label: 'Stocks',     icon: 'stocks',   route: '/app/stocks'    },
     { label: 'Crypto',     icon: 'crypto',   route: '/app/crypto'    },
-    { label: 'Forex',      icon: 'globe',    route: '/app/forex'     },
+    // Forex is hidden for now. The page and its /app/forex route still exist; uncomment to bring the tab back.
+    // { label: 'Forex',      icon: 'globe',    route: '/app/forex'     },
     { label: 'IPO',        icon: 'ipo',      route: '/app/ipo'       },
     { label: 'Backtest',   icon: 'backtest', route: '/app/backtest'  },
     { label: 'Watchlist',  icon: 'heart',    route: '/app/watchlist' },

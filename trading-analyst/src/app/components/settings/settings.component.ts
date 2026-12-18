@@ -20,7 +20,6 @@ export class SettingsComponent {
   saved = false;
   permStatus = '';
 
-  readonly minConfOptions = [50, 60, 65, 70, 75, 80, 85, 90];
   readonly signalOptions  = [
     { label:'🔥 Strong Buy',  value:'STRONG BUY'  },
     { label:'▲ Buy',          value:'BUY'          },
@@ -30,7 +29,8 @@ export class SettingsComponent {
   readonly marketOptions  = [
     { label:'₿ Crypto',      value:'CRYPTO' as const },
     { label:'🇮🇳 Stocks',   value:'STOCK'  as const },
-    { label:'💱 Forex',      value:'FOREX'  as const },
+    // Forex is hidden for now; uncomment with the Forex tab.
+    // { label:'💱 Forex',      value:'FOREX'  as const },
   ];
 
   // ── Checkbox toggles ─────────────────────────────────────

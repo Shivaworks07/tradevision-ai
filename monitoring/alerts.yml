@@ -41,3 +41,25 @@ groups:
         for: 10m
         labels: {severity: warning}
         annotations: {summary: "Java heap has been over 90% for 10 minutes."}
+  - name: stockbot
+    rules:
+      - alert: StockBotTradeNeedsReview
+        expr: 'tradevision_stockbot_live_trades_needs_review > 0'
+        for: 1m
+        labels: {severity: critical}
+        annotations: {summary: "A live stock bot trade needs checking in the Angel One app; the bot has stopped acting on it."}
+      - alert: StockBotOrderStuck
+        expr: 'tradevision_stockbot_live_orders_inflight > 0'
+        for: 20m
+        labels: {severity: warning}
+        annotations: {summary: "A live stock buy or sell has been waiting on Angel One for 20 minutes."}
+      - alert: StockBotNotRunning
+        expr: 'tradevision_stockbot_market_open == 1 and tradevision_stockbot_run_age_seconds > 900'
+        for: 5m
+        labels: {severity: critical}
+        annotations: {summary: "NSE is open but the stock bot has not completed a run for 15 minutes. Open live trades are not being followed up."}
+      - alert: StockBotRunErrors
+        expr: 'increase(tradevision_stockbot_run_errors_total[15m]) > 3'
+        for: 1m
+        labels: {severity: warning}
+        annotations: {summary: "Stock bot runs keep failing (see each account's last error)."}

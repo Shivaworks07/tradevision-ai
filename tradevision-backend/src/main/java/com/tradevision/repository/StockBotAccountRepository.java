@@ -9,4 +9,5 @@ import java.util.Optional;
 public interface StockBotAccountRepository extends MongoRepository<StockBotAccount, String> {
     Optional<StockBotAccount> findByUserId(String userId);
     List<StockBotAccount> findByBotEnabledTrue();
+    long countByBotEnabledFalseAndHaltedAtNotNull();
 }

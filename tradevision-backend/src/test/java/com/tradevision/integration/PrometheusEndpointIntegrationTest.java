@@ -57,6 +57,8 @@ class PrometheusEndpointIntegrationTest {
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.body()).contains("tradevision_worker_healthy", "tradevision_positions_open",
             "tradevision_incidents_critical_unresolved", "tradevision_alerts_undelivered",
-            "tradevision_binance_blocked", "jvm_memory_used_bytes");
+            "tradevision_binance_blocked", "jvm_memory_used_bytes",
+            "tradevision_stockbot_run_age_seconds", "tradevision_stockbot_live_orders_inflight",
+            "tradevision_stockbot_live_trades_needs_review", "tradevision_stockbot_run_errors_total");
     }
 }

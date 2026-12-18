@@ -68,6 +68,8 @@ public class StockBotService {
     static final int QUOTE_THREADS = 8;
     static final Duration SCAN_BUDGET = Duration.ofSeconds(60);
     Duration scanBudget = SCAN_BUDGET;   // shortened in tests
+    private volatile Instant lastRunCompletedAt;
+    private final java.util.concurrent.atomic.AtomicLong runErrors = new java.util.concurrent.atomic.AtomicLong();
     private final java.util.concurrent.ExecutorService quotePool = java.util.concurrent.Executors.newFixedThreadPool(QUOTE_THREADS, r -> {
         Thread th = new Thread(r, "stockbot-quote");
         th.setDaemon(true);
@@ -426,7 +428,17 @@ public class StockBotService {
             if (shutdownState.isShuttingDown()) return;
             runLocked(a, now, shared);
         }
+        lastRunCompletedAt = clock.instant();
     }
+
+    /** When the scheduled run last finished (null before the first one); for StockBotMetrics. */
+    public Instant lastRunCompletedAt() { return lastRunCompletedAt; }
+
+    /** User runs that ended in an error since start; for StockBotMetrics. */
+    public long runErrors() { return runErrors.get(); }
+
+    /** Whether NSE's regular session is open now. */
+    public boolean marketOpen() { return inSession(now()); }
 
     /** Runs one user's bot under the distributed lock; skips it when another runner holds the lock. */
     void runLocked(StockBotAccount a, ZonedDateTime now, Map<String, Optional<StockQuoteService.Quote>> shared) {
@@ -441,6 +453,7 @@ public class StockBotService {
         try {
             runFor(a, now, shared, () -> locks.renew(key, instanceId, LOCK_LEASE));
         } catch (Exception e) {
+            runErrors.incrementAndGet();
             log.warn("[StockBot] run failed for user {}: {}", a.getUserId(), e.getMessage());
             try {
                 a.setLastError(e.getMessage());

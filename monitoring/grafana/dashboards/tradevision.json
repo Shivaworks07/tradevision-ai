@@ -259,6 +259,111 @@
      "expr": "process_cpu_usage"
     }
    ]
+  },
+  {
+   "id": 13,
+   "title": "Stock bot live trades",
+   "type": "stat",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 4,
+    "w": 6,
+    "x": 0,
+    "y": 28
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "tradevision_stockbot_live_trades_active"
+    }
+   ]
+  },
+  {
+   "id": 14,
+   "title": "Stock orders waiting on Angel One",
+   "type": "stat",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 4,
+    "w": 6,
+    "x": 6,
+    "y": 28
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "tradevision_stockbot_live_orders_inflight"
+    }
+   ]
+  },
+  {
+   "id": 15,
+   "title": "Stock trades needing a check",
+   "type": "stat",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 4,
+    "w": 6,
+    "x": 12,
+    "y": 28
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "tradevision_stockbot_live_trades_needs_review"
+    }
+   ]
+  },
+  {
+   "id": 16,
+   "title": "Stock bots halted",
+   "type": "stat",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 4,
+    "w": 6,
+    "x": 18,
+    "y": 28
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "tradevision_stockbot_halted"
+    }
+   ]
+  },
+  {
+   "id": 17,
+   "title": "Stock bot: seconds since last run",
+   "type": "timeseries",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 24,
+    "x": 0,
+    "y": 32
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "tradevision_stockbot_run_age_seconds"
+    }
+   ]
   }
  ]
 }

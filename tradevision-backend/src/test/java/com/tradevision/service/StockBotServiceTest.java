@@ -128,6 +128,19 @@ class StockBotServiceTest {
         when(angel.login(eq("key"), eq("A123"), eq("1234"), anyString())).thenReturn(session);
     }
 
+    /** Per-stock calls: the engine is told apart by each stock's (flat) price. */
+    private final java.util.Map<Double, ServerSignalEngine.Signal> callsByPrice = new java.util.HashMap<>();
+
+    private void stock(String sym, double price, double confidence) {
+        quote(sym, price);
+        callsByPrice.put(price, new ServerSignalEngine.Signal("LONG", "BUY", confidence, 0,
+            price * 0.95, price * 1.05, price * 1.07, price * 1.09, 0, 0, 0));
+        when(engine.analyze(any(List.class))).thenAnswer(i -> {
+            List<Candle> c = i.getArgument(0);
+            return callsByPrice.getOrDefault(c.get(0).close(), new ServerSignalEngine.Signal("NEUTRAL", "NEUTRAL", 40, 0, 0, 0, 0, 0, 0, 0, 0));
+        });
+    }
+
     // ── Paper ───────────────────────────────────────────────
 
     @Test
@@ -147,7 +160,7 @@ class StockBotServiceTest {
         assertThat(t.getTarget()).isEqualTo(1260);
         assertThat(t.getStatus()).isEqualTo(StockBotTrade.OPEN);
         verify(angel, never()).login(any(), any(), any(), any());
-        assertThat(account.getLastRunNote()).contains("Bought 1");
+        assertThat(account.getLastRunNote()).contains("bought 1");
     }
 
     @Test
@@ -178,7 +191,7 @@ class StockBotServiceTest {
         account.setMaxOpenTrades(2);
         bot.runFor(account, at("2026-12-21T05:30:00Z"));
         assertThat(store).hasSize(2);
-        assertThat(account.getLastRunNote()).contains("Bought 2");
+        assertThat(account.getLastRunNote()).contains("bought 2");
 
         bot.runFor(account, at("2026-12-21T05:30:00Z"));
         assertThat(store).hasSize(2);
@@ -398,14 +411,14 @@ class StockBotServiceTest {
         account.setLive(false);
         when(angel.funds(session)).thenReturn(new ObjectMapper().createObjectNode());
 
-        assertThatThrownBy(() -> bot.updateSettings("u1", new StockBotService.SettingsRequest(null, true, null, null, null, null, "9999")))
+        assertThatThrownBy(() -> bot.updateSettings("u1", new StockBotService.SettingsRequest(null, true, null, null, null, null, "9999", null)))
             .hasMessageContaining("PIN");
         assertThat(account.isLive()).isFalse();
 
-        bot.updateSettings("u1", new StockBotService.SettingsRequest(null, true, null, null, null, null, "1234"));
+        bot.updateSettings("u1", new StockBotService.SettingsRequest(null, true, null, null, null, null, "1234", null));
         assertThat(account.isLive()).isTrue();
 
-        assertThatThrownBy(() -> bot.updateSettings("u1", new StockBotService.SettingsRequest(null, null, 100.0, null, null, null, null)))
+        assertThatThrownBy(() -> bot.updateSettings("u1", new StockBotService.SettingsRequest(null, null, 100.0, null, null, null, null, null)))
             .hasMessageContaining("between 500 and 200000");
     }
 
@@ -430,5 +443,79 @@ class StockBotServiceTest {
         assertThat(StockBotService.inSession(at("2026-12-19T05:30:00Z"))).isFalse();  // Saturday
         assertThat(StockBotService.entryWindow(at("2026-12-21T09:45:00Z"))).isFalse(); // 15:15
         assertThat(StockBotService.entryWindow(at("2026-12-21T09:30:00Z"))).isTrue();  // 15:00
+    }
+
+    // ── Nifty 100 scan ──────────────────────────────────────
+
+    @Test
+    void theScanBuysTheStrongestNifty100CallsAndSaysWhereTheyCameFrom() {
+        account.setWatchList(StockBotAccount.WATCH_STARRED_NIFTY100);
+        account.setMaxOpenTrades(2);
+        stock("SBIN", 800, 75);
+        stock("INFY", 1500, 90);
+        stock("TCS", 3000, 80);
+
+        bot.runFor(account, at("2026-12-21T05:30:00Z"));
+
+        assertThat(store).extracting(StockBotTrade::getSymbol).containsExactly("INFY", "TCS");
+        assertThat(store).allSatisfy(t -> assertThat(t.getSource()).isEqualTo("NIFTY100"));
+        assertThat(account.getLastScanAt()).isEqualTo(MONDAY_11_IST);
+        assertThat(account.getLastRunNote()).contains("Checked 100 stocks (starred + Nifty 100)").contains("bought 2");
+    }
+
+    @Test
+    void starredStocksAreCheckedEveryRunButTheScanAtMostEvery15Minutes() {
+        account.setWatchList(StockBotAccount.WATCH_STARRED_NIFTY100);
+        favorites.add("ZEEL");
+        quote("ZEEL", 120);
+        quote("INFY", 1500);
+        signal("WAIT", 40, 0, 0);
+
+        bot.runFor(account, at("2026-12-21T05:30:00Z"));          // 11:00 — scan
+        bot.runFor(account, at("2026-12-21T05:35:00Z"));          // 11:05 — starred only
+        assertThat(account.getLastRunNote()).contains("Checked 1 starred stock;");
+        bot.runFor(account, at("2026-12-21T05:45:00Z"));          // 11:15 — scan again
+
+        verify(quotes, times(3)).quote("ZEEL");
+        verify(quotes, times(2)).quote("INFY");
+    }
+
+    @Test
+    void aStarredStockWinsATieWithAScannedOne() {
+        account.setWatchList(StockBotAccount.WATCH_STARRED_NIFTY100);
+        account.setMaxOpenTrades(1);
+        favorites.add("ZEEL");
+        stock("ZEEL", 120, 80);
+        stock("HDFCBANK", 1700, 80);
+
+        bot.runFor(account, at("2026-12-21T05:30:00Z"));
+
+        assertThat(store).singleElement().satisfies(t -> {
+            assertThat(t.getSymbol()).isEqualTo("ZEEL");
+            assertThat(t.getSource()).isEqualTo("STARRED");
+        });
+    }
+
+    @Test
+    void starredOnlyNeverScans() {
+        quote("INFY", 1500);
+        signal("LONG", 90, 1400, 1600);
+
+        bot.runFor(account, at("2026-12-21T05:30:00Z"));
+
+        verify(quotes, never()).quote("INFY");
+        assertThat(account.getLastRunNote()).contains("Star stocks");
+    }
+
+    @Test
+    void theWatchListSettingIsCheckedAndAChangeScansOnTheNextRun() {
+        account.setLastScanAt(MONDAY_11_IST);
+        assertThatThrownBy(() -> bot.updateSettings("u1", new StockBotService.SettingsRequest(null, null, null, null, null, null, null, "ALL_NSE")))
+            .isInstanceOf(IllegalArgumentException.class);
+
+        bot.updateSettings("u1", new StockBotService.SettingsRequest(null, null, null, null, null, null, null, "STARRED_NIFTY100"));
+        assertThat(account.scansNifty100()).isTrue();
+        assertThat(account.getLastScanAt()).isNull();
+        assertThat(bot.view("u1")).containsEntry("watchList", "STARRED_NIFTY100").containsEntry("scanSize", 100);
     }
 }

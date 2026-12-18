@@ -40,6 +40,7 @@ export class StockBotComponent implements OnInit, OnDestroy {
   maxOpenTrades = 3;
   minConfidence = 70;
   dailyLossLimitInr = 2000;
+  watchList: 'STARRED' | 'STARRED_NIFTY100' = 'STARRED';
   livePin = '';
 
   ngOnInit() {
@@ -66,6 +67,7 @@ export class StockBotComponent implements OnInit, OnDestroy {
     this.maxOpenTrades = v.maxOpenTrades;
     this.minConfidence = v.minConfidence;
     this.dailyLossLimitInr = v.dailyLossLimitInr;
+    this.watchList = v.watchList ?? 'STARRED';
     this.livePin = '';
   }
 
@@ -107,6 +109,7 @@ export class StockBotComponent implements OnInit, OnDestroy {
       maxOpenTrades: Number(this.maxOpenTrades),
       minConfidence: Number(this.minConfidence),
       dailyLossLimitInr: Number(this.dailyLossLimitInr),
+      watchList: this.watchList,
       pin: this.switchingToLive ? this.livePin : undefined,
     }).subscribe({
       next: r => { this.done(r.message); this.apply(r.data); },

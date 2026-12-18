@@ -39,6 +39,16 @@ public class StockBotAccount {
     /** No new buys for the rest of the day once today's closed trades lose this much. */
     private double dailyLossLimitInr = 2000;
 
+    /** What the bot may buy: STARRED (the user's starred NSE stocks) or STARRED_NIFTY100 (those plus a Nifty 100 scan). */
+    private String watchList = WATCH_STARRED;
+    /** When the last Nifty 100 scan ran; the scan runs at most every 15 minutes. */
+    private Instant lastScanAt;
+
+    public static final String WATCH_STARRED = "STARRED";
+    public static final String WATCH_STARRED_NIFTY100 = "STARRED_NIFTY100";
+
+    public boolean scansNifty100() { return WATCH_STARRED_NIFTY100.equals(watchList); }
+
     private Instant lastLoginAt;
     private String lastError;
     private Instant lastErrorAt;

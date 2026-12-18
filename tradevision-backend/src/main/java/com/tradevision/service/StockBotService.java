@@ -36,14 +36,16 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Comparator;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
 /**
  * The stock bot: every 5 minutes while NSE is open it checks each enabled user's starred stocks
- * with the server's signal engine on daily candles, buys on a confident LONG call and sells at
- * the stop-loss, at the first target, or when the call turns to a confident SHORT.
+ * (and, if they choose, the Nifty 100 at most every 15 minutes) with the server's signal engine on
+ * daily candles, buys the strongest confident LONG calls first, and sells at the stop-loss, at the
+ * first target, or when the call turns to a confident SHORT.
  *
  * Long-only NSE delivery (CNC). Paper mode records the trades at the quoted price and needs no
  * broker. Live mode places market orders through Angel One, then a GTT stop-loss there, so the
@@ -59,6 +61,8 @@ public class StockBotService {
     /** A quote older than this during market hours means no trading (holiday, halt or bad data). */
     static final long FRESH_QUOTE_SEC = 20 * 60;
     static final int MIN_CANDLES = 60;
+    /** The Nifty 100 scan costs 100 quote requests, so it runs at most this often (the starred list every run). */
+    static final long SCAN_EVERY_SEC = 15 * 60 - 30;
 
     private final StockBotAccountRepository accounts;
     private final StockBotTradeRepository trades;
@@ -96,7 +100,7 @@ public class StockBotService {
     public record ConnectRequest(String clientCode, String apiKey, String pin, String totpSecret) {}
 
     public record SettingsRequest(Boolean botEnabled, Boolean live, Double maxPerTradeInr, Integer maxOpenTrades,
-                                  Integer minConfidence, Double dailyLossLimitInr, String pin) {}
+                                  Integer minConfidence, Double dailyLossLimitInr, String pin, String watchList) {}
 
     public StockBotAccount account(String userId) {
         return accounts.findByUserId(userId).orElseGet(() -> {
@@ -122,6 +126,9 @@ public class StockBotService {
         v.put("maxOpenTrades", a.getMaxOpenTrades());
         v.put("minConfidence", a.getMinConfidence());
         v.put("dailyLossLimitInr", a.getDailyLossLimitInr());
+        v.put("watchList", a.scansNifty100() ? StockBotAccount.WATCH_STARRED_NIFTY100 : StockBotAccount.WATCH_STARRED);
+        v.put("scanSize", NseUniverse.NIFTY_100.size());
+        v.put("lastScanAt", a.getLastScanAt());
         v.put("lastLoginAt", a.getLastLoginAt());
         v.put("lastError", a.getLastError());
         v.put("lastErrorAt", a.getLastErrorAt());
@@ -217,6 +224,14 @@ public class StockBotService {
         if (req.maxOpenTrades() != null) a.setMaxOpenTrades((int) range(req.maxOpenTrades(), 1, 10, "Open trades"));
         if (req.minConfidence() != null) a.setMinConfidence((int) range(req.minConfidence(), 55, 95, "Minimum confidence"));
         if (req.dailyLossLimitInr() != null) a.setDailyLossLimitInr(range(req.dailyLossLimitInr(), 100, 100_000, "Daily loss limit"));
+        if (req.watchList() != null) {
+            if (!StockBotAccount.WATCH_STARRED.equals(req.watchList())
+                    && !StockBotAccount.WATCH_STARRED_NIFTY100.equals(req.watchList())) {
+                throw new IllegalArgumentException("Choose starred stocks, or starred stocks plus the Nifty 100.");
+            }
+            if (!req.watchList().equals(a.getWatchList())) a.setLastScanAt(null);   // scan on the next run
+            a.setWatchList(req.watchList());
+        }
 
         if (Boolean.TRUE.equals(req.live()) && !a.isLive()) {
             if (!a.hasCredentials()) throw new IllegalArgumentException("Connect your Angel One account before turning on live trading.");
@@ -280,9 +295,11 @@ public class StockBotService {
         if (shutdownState.isShuttingDown()) return;
         ZonedDateTime now = now();
         if (!inSession(now)) return;
+        // One quote per stock per run, however many users' bots look at it.
+        Map<String, Optional<StockQuoteService.Quote>> shared = new HashMap<>();
         for (StockBotAccount a : accounts.findByBotEnabledTrue()) {
             try {
-                runFor(a, now);
+                runFor(a, now, shared);
             } catch (Exception e) {
                 log.warn("[StockBot] run failed for user {}: {}", a.getUserId(), e.getMessage());
                 a.setLastError(e.getMessage());
@@ -293,7 +310,10 @@ public class StockBotService {
     }
 
     void runFor(StockBotAccount a, ZonedDateTime now) {
-        Map<String, Optional<StockQuoteService.Quote>> cache = new HashMap<>();
+        runFor(a, now, new HashMap<>());
+    }
+
+    void runFor(StockBotAccount a, ZonedDateTime now, Map<String, Optional<StockQuoteService.Quote>> cache) {
         Function<String, Optional<StockQuoteService.Quote>> quote =
             sym -> cache.computeIfAbsent(sym, quotes::quote).filter(q -> fresh(q, now));
         List<String> notes = new ArrayList<>();
@@ -344,14 +364,27 @@ public class StockBotService {
             .filter(t -> t.isLive() == a.isLive()).mapToDouble(StockBotTrade::getPnl).sum();
         if (todayPnl <= -a.getDailyLossLimitInr()) { notes.add("Daily loss limit reached; no new buys today."); return; }
 
-        TreeSet<String> watch = new TreeSet<>();
+        TreeSet<String> starred = new TreeSet<>();
         users.findById(a.getUserId()).map(User::getFavoriteStocks).ifPresent(f ->
-            f.forEach(sym -> watch.add(sym.trim().toUpperCase().replaceAll("\\.NS$", ""))));
-        if (watch.isEmpty()) { notes.add("Star stocks in the app for the bot to watch."); return; }
+            f.forEach(sym -> starred.add(sym.trim().toUpperCase().replaceAll("\\.NS$", ""))));
+        boolean scan = a.scansNifty100() && (a.getLastScanAt() == null
+            || a.getLastScanAt().isBefore(now.toInstant().minusSeconds(SCAN_EVERY_SEC)));
+        if (starred.isEmpty() && !scan) {
+            notes.add(a.scansNifty100() ? "Waiting for the next Nifty 100 scan." : "Star stocks in the app for the bot to watch.");
+            return;
+        }
+        Map<String, String> watch = new LinkedHashMap<>();   // symbol → why the bot looks at it
+        starred.forEach(sym -> watch.put(sym, "STARRED"));
+        if (scan) {
+            NseUniverse.NIFTY_100.forEach(sym -> watch.putIfAbsent(sym, "NIFTY100"));
+            a.setLastScanAt(now.toInstant());
+        }
 
-        int bought = 0;
-        for (String sym : watch) {
-            if (openInMode >= a.getMaxOpenTrades()) break;
+        // Score every stock first, then buy the strongest calls (starred first on a tie) up to the limits.
+        record Pick(String sym, String source, double price, ServerSignalEngine.Signal sig) {}
+        List<Pick> picks = new ArrayList<>();
+        for (Map.Entry<String, String> w : watch.entrySet()) {
+            String sym = w.getKey();
             if (stillOpen.stream().anyMatch(t -> sym.equals(t.getSymbol()))) continue;
             Optional<StockQuoteService.Quote> q = quote.apply(sym);
             if (q.isEmpty() || q.get().daily().size() < MIN_CANDLES) continue;
@@ -359,21 +392,33 @@ public class StockBotService {
             double price = q.get().price();
             if (!"LONG".equals(sig.direction()) || sig.confidence() < a.getMinConfidence()) continue;
             if (!(sig.stopLoss() > 0 && sig.stopLoss() < price && sig.target1() > price)) continue;
-            int qty = (int) Math.floor(a.getMaxPerTradeInr() / price);
-            if (qty < 1) continue;
+            if (Math.floor(a.getMaxPerTradeInr() / price) < 1) continue;
+            picks.add(new Pick(sym, w.getValue(), price, sig));
+        }
+        picks.sort(Comparator.comparingDouble((Pick p) -> -p.sig().confidence())
+            .thenComparing(p -> "STARRED".equals(p.source()) ? 0 : 1)
+            .thenComparing(Pick::sym));
+
+        int bought = 0;
+        for (Pick p : picks) {
+            if (openInMode >= a.getMaxOpenTrades()) break;
+            int qty = (int) Math.floor(a.getMaxPerTradeInr() / p.price());
             try {
-                buy(a, s, sym, qty, price, sig);
+                buy(a, s, p.sym(), p.source(), qty, p.price(), p.sig());
                 openInMode++;
                 bought++;
             } catch (AngelOneException e) {
                 if (e.isSessionExpired()) throw e;
-                notes.add(sym + ": " + e.getMessage());
+                notes.add(p.sym() + ": " + e.getMessage());
             }
         }
-        notes.add(bought == 0 ? "Checked " + watch.size() + " stocks; no new buys." : "Bought " + bought + ".");
+        String checked = scan
+            ? "Checked " + watch.size() + " stocks (starred + Nifty 100)"
+            : "Checked " + watch.size() + " starred stock" + (watch.size() == 1 ? "" : "s");
+        notes.add(bought == 0 ? checked + "; no new buys." : checked + "; bought " + bought + ".");
     }
 
-    private void buy(StockBotAccount a, Session s, String sym, int qty, double price, ServerSignalEngine.Signal sig) {
+    private void buy(StockBotAccount a, Session s, String sym, String source, int qty, double price, ServerSignalEngine.Signal sig) {
         StockBotTrade t = new StockBotTrade();
         t.setUserId(a.getUserId());
         t.setLive(a.isLive());
@@ -384,6 +429,7 @@ public class StockBotService {
         t.setTarget(round2(sig.target1()));
         t.setConfidence((int) Math.round(sig.confidence()));
         t.setSignal(sig.signalLabel());
+        t.setSource(source);
         t.setOpenedAt(clock.instant());
         if (!a.isLive()) {
             t.setEntryConfirmed(true);

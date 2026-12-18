@@ -14,6 +14,7 @@ export interface StockBotTrade {
   target: number;
   confidence: number;
   signal: string;
+  source?: 'STARRED' | 'NIFTY100';
   status: 'OPEN' | 'CLOSED' | 'FAILED';
   exitReason?: 'TARGET' | 'STOP' | 'SIGNAL' | 'MANUAL' | 'BROKER_STOP';
   exitPrice?: number;
@@ -36,6 +37,9 @@ export interface StockBotView {
   maxOpenTrades: number;
   minConfidence: number;
   dailyLossLimitInr: number;
+  watchList: 'STARRED' | 'STARRED_NIFTY100';
+  scanSize: number;
+  lastScanAt?: string;
   lastLoginAt?: string;
   lastError?: string;
   lastErrorAt?: string;
@@ -53,6 +57,7 @@ export interface StockBotSettings {
   maxOpenTrades?: number;
   minConfidence?: number;
   dailyLossLimitInr?: number;
+  watchList?: 'STARRED' | 'STARRED_NIFTY100';
   pin?: string;
 }
 

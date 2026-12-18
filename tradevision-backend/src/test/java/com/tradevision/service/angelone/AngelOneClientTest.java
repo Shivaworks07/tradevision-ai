@@ -212,6 +212,22 @@ class AngelOneClientTest {
     }
 
     @Test
+    void readsAngelOnesLastTradedPrice() {
+        server.expect(requestTo(BASE + AngelOneClient.LTP))
+            .andExpect(method(HttpMethod.POST))
+            .andExpect(jsonPath("$.exchange").value("NSE"))
+            .andExpect(jsonPath("$.tradingsymbol").value("SBIN-EQ"))
+            .andExpect(jsonPath("$.symboltoken").value("3045"))
+            .andRespond(withSuccess(ok("{\"exchange\":\"NSE\",\"tradingsymbol\":\"SBIN-EQ\",\"symboltoken\":\"3045\","
+                + "\"open\":801,\"high\":812,\"low\":798,\"close\":800,\"ltp\":806.35}"), MediaType.APPLICATION_JSON));
+        assertThat(client.ltp(session, "SBIN-EQ", "3045")).isEqualTo(806.35);
+
+        server.reset();
+        server.expect(requestTo(BASE + AngelOneClient.LTP)).andRespond(withSuccess(ok("null"), MediaType.APPLICATION_JSON));
+        assertThat(client.ltp(session, "SBIN-EQ", "3045")).isZero();
+    }
+
+    @Test
     void cancelsAnOrderByVarietyAndId() {
         server.expect(requestTo(BASE + AngelOneClient.CANCEL_ORDER))
             .andExpect(method(HttpMethod.POST))

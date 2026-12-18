@@ -46,6 +46,8 @@ public class AngelOneClient {
     static final String GTT_CREATE   = "/gtt-service/rest/secure/angelbroking/gtt/v1/createRule";
     static final String GTT_CANCEL   = "/gtt-service/rest/secure/angelbroking/gtt/v1/cancelRule";
     static final String CANCEL_ORDER = "/rest/secure/angelbroking/order/v1/cancelOrder";
+    /** Last traded price (smartapi-python's ltpData: exchange, tradingsymbol, symboltoken). */
+    static final String LTP          = "/rest/secure/angelbroking/order/v1/getLtpData";
 
     /** A signed-in session. The JWT is valid for the trading day. */
     public record Session(String apiKey, String jwtToken, String refreshToken) {}
@@ -252,6 +254,20 @@ public class AngelOneClient {
             if (filledShares > 0) return filledShares;
             return "complete".equals(status) ? quantity : 0;
         }
+    }
+
+    /**
+     * Angel One's last traded price for an NSE listing, or 0 when Angel One gave none. The live
+     * bot decides its stops, targets and order sizes on this rather than a third-party feed.
+     */
+    public double ltp(Session s, String tradingSymbol, String symbolToken) {
+        ObjectNode body = mapper.createObjectNode();
+        body.put("exchange", "NSE");
+        body.put("tradingsymbol", tradingSymbol);
+        body.put("symboltoken", symbolToken);
+        JsonNode data = call(HttpMethod.POST, LTP, s.apiKey(), s.jwtToken(), body);
+        double ltp = data == null ? 0 : data.path("ltp").asDouble(0);
+        return Double.isFinite(ltp) && ltp > 0 ? ltp : 0;
     }
 
     /** Cancels an order that has not fully filled yet. */

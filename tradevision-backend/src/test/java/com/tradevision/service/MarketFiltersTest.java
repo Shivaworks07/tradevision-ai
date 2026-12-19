@@ -39,6 +39,14 @@ class MarketFiltersTest {
     }
 
     @Test
+    void springKnowsWhichConstructorToUse() throws Exception {
+        // With a second, test-only constructor Spring needs to be told; without it the app doesn't start.
+        assertThat(MarketContextService.class
+            .getConstructor(StockQuoteService.class, com.tradevision.service.broker.BinanceBrokerAdapter.class)
+            .isAnnotationPresent(org.springframework.beans.factory.annotation.Autowired.class)).isTrue();
+    }
+
+    @Test
     void listsOnlyAnnouncedEventsByMarket() {
         assertThat(MarketEvents.on(LocalDate.of(2027, 2, 5), MarketEvents.STOCK)).map(MarketEvents.Event::name).contains("RBI policy decision");
         assertThat(MarketEvents.on(LocalDate.of(2027, 2, 5), MarketEvents.CRYPTO)).isEmpty();

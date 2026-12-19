@@ -6,6 +6,7 @@ import com.tradevision.service.broker.dto.Candle;
 import com.tradevision.util.IndicatorMath;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.time.Clock;
@@ -48,6 +49,7 @@ public class MarketContextService {
     private final AtomicReference<Cached> nifty = new AtomicReference<>();
     private final AtomicReference<Cached> btc = new AtomicReference<>();
 
+    @Autowired
     public MarketContextService(StockQuoteService quotes, BinanceBrokerAdapter binance) {
         this(quotes, binance, Clock.systemUTC());
     }

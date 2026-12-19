@@ -54,6 +54,10 @@ public class ProxyController {
     // sliding window for simplicity on infrastructure this codebase already has.
     private final DistributedRateLimitService distributedRateLimitService;
 
+    // Holds this server's shared Binance ban/rate-limit state, so the proxy stops with the
+    // trading engine during a ban instead of extending it.
+    private final com.tradevision.service.broker.BinanceBrokerAdapter binance;
+
     // Trusting X-Forwarded-For unconditionally would let an attacker hitting this app directly
     // (no reverse proxy in front) set any value and get a fresh rate-limit bucket per request.
     // Defaults to false; set true only when genuinely deployed behind infra (a load balancer,
@@ -110,7 +114,24 @@ public class ProxyController {
         if (rateLimited(req)) return rateLimitResponse();
         String path = req.getRequestURI().replace("/binance-spot", "");
         String qs   = req.getQueryString() != null ? "?" + req.getQueryString() : "";
-        return forward("https://api.binance.com" + path + qs, req, null);
+        // Binance bans this server's IP, not one user: while a ban or rate limit is on, a request
+        // sent anyway makes Binance lengthen it for the trading engine too.
+        long wait = binance.blockedSecondsLeft();
+        if (wait > 0) return binanceBlocked(wait);
+        ResponseEntity<String> resp = forward("https://api.binance.com" + path + qs, req, null);
+        int status = resp.getStatusCode().value();
+        if (status == 418 || status == 429) {
+            binance.noteBlocked(status, resp.getHeaders().getFirst(HttpHeaders.RETRY_AFTER), resp.getBody(), path);
+            return binanceBlocked(Math.max(1, binance.blockedSecondsLeft()));
+        }
+        return resp;
+    }
+
+    private ResponseEntity<String> binanceBlocked(long seconds) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+            .header(HttpHeaders.RETRY_AFTER, String.valueOf(seconds))
+            .contentType(MediaType.APPLICATION_JSON)
+            .body("{\"error\":\"Binance is limiting this server. Try again in " + Math.max(1, (seconds + 59) / 60) + " minute(s).\"}");
     }
 
     // ── Binance Futures ───────────────────────────────────────
@@ -253,6 +274,10 @@ public class ProxyController {
 
             HttpHeaders respHeaders = new HttpHeaders();
             respHeaders.setContentType(MediaType.APPLICATION_JSON);
+            // Passed on so a caller told to slow down (429) knows for how long.
+            if (resp.headers() != null) {
+                resp.headers().firstValue(HttpHeaders.RETRY_AFTER).ifPresent(v -> respHeaders.set(HttpHeaders.RETRY_AFTER, v));
+            }
             return ResponseEntity.status(resp.statusCode())
                 .headers(respHeaders)
                 .body(resp.body());

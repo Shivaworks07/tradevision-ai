@@ -31,6 +31,7 @@ class ProxyControllerTest {
 
     @Mock DistributedRateLimitService distributedRateLimitService;
     @Mock HttpServletRequest request;
+    @Mock com.tradevision.service.broker.BinanceBrokerAdapter binance;
 
     @InjectMocks ProxyController controller;
 
@@ -198,5 +199,41 @@ class ProxyControllerTest {
         when(request.getQueryString()).thenReturn("limit=30&format=json&x=1");
 
         assertThat(controller.fngApi(request).getStatusCode().value()).isEqualTo(400);
+    }
+
+    @Test
+    @DisplayName("binanceSpot: while Binance has this server banned, the proxy answers 503 with Retry-After and never calls Binance (a call during a ban lengthens it)")
+    void binanceSpot_duringBan_neverCallsBinance() throws Exception {
+        when(distributedRateLimitService.allow(any(), any(), anyInt(), anyLong())).thenReturn(true);
+        when(request.getRequestURI()).thenReturn("/binance-spot/api/v3/klines");
+        when(binance.blockedSecondsLeft()).thenReturn(600L);
+        var mockHttp = org.mockito.Mockito.mock(java.net.http.HttpClient.class);
+        injectMockHttpClient(controller, mockHttp);
+
+        var response = controller.binanceSpot("user1", request);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(503);
+        assertThat(response.getHeaders().getFirst("Retry-After")).isEqualTo("600");
+        assertThat(response.getBody()).contains("10 minute");
+        verify(mockHttp, org.mockito.Mockito.never()).send(any(java.net.http.HttpRequest.class), any(java.net.http.HttpResponse.BodyHandler.class));
+    }
+
+    @Test
+    @DisplayName("binanceSpot: a 418 from Binance is recorded on the shared ban, so the trading engine and every other caller stop too")
+    void binanceSpot_upstream418_recordsSharedBan() throws Exception {
+        when(distributedRateLimitService.allow(any(), any(), anyInt(), anyLong())).thenReturn(true);
+        when(request.getRequestURI()).thenReturn("/binance-spot/api/v3/klines");
+        when(binance.blockedSecondsLeft()).thenReturn(0L, 4000L);
+        var mockHttp = org.mockito.Mockito.mock(java.net.http.HttpClient.class);
+        injectMockHttpClient(controller, mockHttp);
+        String banned = "{\"code\":-1003,\"msg\":\"Way too much request weight used; IP banned until 1797663537659.\"}";
+        var upstream = mockUpstreamResponse(418, banned);
+        when(mockHttp.send(any(java.net.http.HttpRequest.class), any(java.net.http.HttpResponse.BodyHandler.class))).thenReturn(upstream);
+
+        var response = controller.binanceSpot("user1", request);
+
+        verify(binance).noteBlocked(eq(418), org.mockito.ArgumentMatchers.isNull(), eq(banned), eq("/api/v3/klines"));
+        assertThat(response.getStatusCode().value()).isEqualTo(503);
+        assertThat(response.getHeaders().getFirst("Retry-After")).isEqualTo("4000");
     }
 }

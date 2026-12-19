@@ -228,6 +228,9 @@ public class IndexInitializer {
         ensureCompoundIndex(com.tradevision.model.ExecutionContext.class, new org.bson.Document("credentialId", 1).append("createdAt", 1));
         ensureCompoundIndex(com.tradevision.model.ExecutionContext.class, new org.bson.Document("signalId", 1).append("createdAt", 1));
         ensureIndex(com.tradevision.model.ExecutionContext.class, "positionId");
+        // The bot-decisions list: one user's evaluations on one credential, newest first.
+        ensureCompoundIndex(com.tradevision.model.ExecutionContext.class,
+            new org.bson.Document("credentialId", 1).append("userId", 1).append("createdAt", -1));
         ensureCompoundIndex(com.tradevision.model.ExposureReservationRecord.class,
             new org.bson.Document("credentialId", 1).append("status", 1).append("createdAt", 1));
         ensureCompoundIndex(com.tradevision.model.PositionSlotReservationRecord.class,

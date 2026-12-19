@@ -55,6 +55,10 @@ export interface RiskProfile {
  * Thin wrapper around /api/broker/**. Every call here relies on the same HttpOnly session
  * cookie the rest of the app already uses — nothing broker-specific about auth.
  */
+/** One of the bot's recent decisions: BLOCK (a limit or safety check stopped it), SKIP (the call
+ *  didn't qualify) or TRADE (it went on to buy). */
+export interface BotDecision { at: string; symbol: string; level: 'BLOCK' | 'SKIP' | 'TRADE'; code: string; text: string; }
+
 @Injectable({ providedIn: 'root' })
 export class BrokerService {
   private readonly API = `${environment.apiUrl}/broker`;
@@ -198,6 +202,11 @@ export class BrokerService {
   startLiveCanary(credentialId: string, symbol: string): Observable<any> {
     return this.http.post(`${this.API}/${credentialId}/live-canary`,
       { symbol, confirm: 'I CONFIRM THIS PLACES A REAL LIVE ORDER WITH REAL MONEY' });
+  }
+
+  /** Why the bot did or didn't trade each coin it looked at lately, newest first. */
+  decisions(credentialId: string, limit = 15): Observable<{ data: BotDecision[] }> {
+    return this.http.get<{ data: BotDecision[] }>(`${this.API}/${credentialId}/decisions?limit=${limit}`);
   }
 
   liveCanaryStatus(credentialId: string): Observable<any> {

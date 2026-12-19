@@ -4,7 +4,8 @@ import { TradeCall } from '../../services/ta-engine.service';
 import { CurrencyService } from '../../services/currency.service';
 import { TradeHistoryService } from '../../services/trade-history.service';
 import { AuthService } from '../../services/auth.service';
-import { TradeOddsService, TradeOdds, OddsCandle } from '../../services/trade-odds.service';
+import { TradeOddsService, TradeOdds } from '../../services/trade-odds.service';
+import { MarketContextService, MarketContext, MarketCheckLine, ContextCandle, marketCheck } from '../../services/market-context.service';
 
 @Component({
     selector: 'app-analysis-modal',
@@ -23,19 +24,24 @@ export class AnalysisModalComponent implements OnChanges {
   /** A line shown above the analysis, e.g. that the market is closed and prices are from the last close. */
   @Input() note = '';
   @Input() priceFormatter: (v: number) => string = (v) => `₹${v}`;
-  /** The candles the call was made from, for its odds. Without them the call's last 50 are used. */
-  @Input() candles: OddsCandle[] | null = null;
+  /** The candles the call was made from, for its odds and market check. Without them the call's last 50 are used. */
+  @Input() candles: ContextCandle[] | null = null;
   @Output() close    = new EventEmitter<void>();
   @Output() callSaved = new EventEmitter<void>();
 
   private tradeHistory = inject(TradeHistoryService);
   private oddsService  = inject(TradeOddsService);
+  private marketContext = inject(MarketContextService);
   auth                 = inject(AuthService);
   currency             = inject(CurrencyService);
 
   /** Odds of reaching Target 1 before the stop, worked out when the call or its levels change. */
   odds: TradeOdds | null = null;
   private oddsKey = '';
+
+  /** The market around the call: index or BTC trend, strength, turnover, volume and event days. */
+  marketLines: MarketCheckLine[] = [];
+  private ctx: MarketContext | null = null;
 
   saved = false;
   saveError: string | null = null;
@@ -49,6 +55,8 @@ export class AnalysisModalComponent implements OnChanges {
   ngOnChanges(ch: SimpleChanges) {
     const reopened = ch['visible'] && ch['visible'].currentValue && !ch['visible'].previousValue;
     this.refreshOdds();
+    if (reopened) this.marketContext.context().subscribe(c => { this.ctx = c; this.refreshMarket(); });
+    this.refreshMarket();
     if (reopened || (this.saved && this.callKey() !== this.savedKey)) {
       this.saved = false;
       if (!this.saving) this.saveError = null;
@@ -65,6 +73,14 @@ export class AnalysisModalComponent implements OnChanges {
     if (key === this.oddsKey) return;
     this.oddsKey = key;
     this.odds = this.oddsService.compute(candles, r.direction, r.entry, r.stopLoss, r.target1, r.timeframe);
+  }
+
+  private refreshMarket() {
+    const r = this.result;
+    if (!r || r.direction === 'WAIT' || !this.visible) { this.marketLines = []; return; }
+    const candles = this.candles?.length ? this.candles
+      : (r.rawCandles || []).map(([time, open, high, low, close, volume]) => ({ time, open, high, low, close, volume }));
+    this.marketLines = marketCheck(this.ctx, this.market, this.symbol, r.direction, r.timeframe, candles);
   }
 
   oddsVerdictText(o: TradeOdds): string {

@@ -1,4 +1,5 @@
 import { istParts } from './market-hours.service';
+import { slotVolumeRatio } from './market-context.service';
 
 export interface RangeCandle { time: number; open: number; high: number; low: number; close: number; volume: number; }
 
@@ -25,6 +26,8 @@ export interface OpeningRangeBreakout {
   riskPct: number;
   /** The breakout candle's volume against the day's average candle before it. */
   volumeRatio: number;
+  /** The breakout candle's volume against the same 5 minutes on earlier days; null without two of them. */
+  slotVolumeRatio: number | null;
   /** Where the trade stands at the last candle. A candle that touches both counts as the stop. */
   status: OrbStatus;
   lastPrice: number;
@@ -80,7 +83,8 @@ export function findOpeningRangeBreakout(candles: RangeCandle[], now: Date = new
 
   return {
     rangeHigh, rangeLow, side, breakoutTime: b.time, entry, stop, target1,
-    riskPct: Math.round((risk / entry) * 10000) / 100, volumeRatio, status, lastPrice,
+    riskPct: Math.round((risk / entry) * 10000) / 100, volumeRatio,
+    slotVolumeRatio: slotVolumeRatio(candles, b), status, lastPrice,
   };
 }
 

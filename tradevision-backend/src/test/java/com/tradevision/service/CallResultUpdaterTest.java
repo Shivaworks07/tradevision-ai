@@ -40,6 +40,7 @@ class CallResultUpdaterTest {
     @Mock MongoTemplate mongoTemplate;
     @Mock com.tradevision.config.ShutdownState shutdownState;
     @Mock com.tradevision.service.broker.BinanceBrokerAdapter binance;
+    @Mock YahooRateGuard yahoo;
 
     @InjectMocks CallResultUpdater updater;
 
@@ -309,5 +310,42 @@ class CallResultUpdaterTest {
 
         assertThat(updater.fetchPriceRange(call)).isNull();
         verify(binance).noteBlocked(eq(418), org.mockito.ArgumentMatchers.isNull(), eq(body), eq("/api/v3/klines"));
+    }
+
+    @Test
+    @DisplayName("fetchPriceRange (stock) -- while Yahoo is limiting the server, no request is sent; the call is checked on a later run")
+    void fetchPriceRange_stockWhileYahooLimited_sendsNothing() throws Exception {
+        call.setMarket("STOCK");
+        call.setSymbol("TCS");
+        call.setCalledAt(java.time.LocalDateTime.now().minusHours(2));
+        var restTemplateField = CallResultUpdater.class.getDeclaredField("restTemplate");
+        restTemplateField.setAccessible(true);
+        var mockHttp = org.mockito.Mockito.mock(RestTemplate.class);
+        restTemplateField.set(updater, mockHttp);
+        when(yahoo.isBlocked()).thenReturn(true);
+
+        assertThat(updater.fetchPriceRange(call)).isNull();
+        org.mockito.Mockito.verifyNoInteractions(mockHttp);
+    }
+
+    @Test
+    @DisplayName("fetchPriceRange (stock) -- a 429 from Yahoo is recorded on the shared pause, so the stock bot backs off too")
+    void fetchPriceRange_yahoo429_recordsSharedPause() throws Exception {
+        call.setMarket("STOCK");
+        call.setSymbol("KOTAKBANK");
+        call.setCalledAt(java.time.LocalDateTime.now().minusHours(2));
+        var restTemplateField = CallResultUpdater.class.getDeclaredField("restTemplate");
+        restTemplateField.setAccessible(true);
+        var mockHttp = org.mockito.Mockito.mock(RestTemplate.class);
+        restTemplateField.set(updater, mockHttp);
+        var headers = new org.springframework.http.HttpHeaders();
+        headers.set("Retry-After", "30");
+        when(mockHttp.getForObject(org.mockito.ArgumentMatchers.contains("finance.yahoo.com"), eq(String.class)))
+            .thenThrow(org.springframework.web.client.HttpClientErrorException.create(
+                org.springframework.http.HttpStatusCode.valueOf(429), "Too Many Requests", headers,
+                "Edge: Too Many Requests".getBytes(java.nio.charset.StandardCharsets.UTF_8), java.nio.charset.StandardCharsets.UTF_8));
+
+        assertThat(updater.fetchPriceRange(call)).isNull();
+        verify(yahoo).noteFailure(429, "30", "KOTAKBANK.NS");
     }
 }

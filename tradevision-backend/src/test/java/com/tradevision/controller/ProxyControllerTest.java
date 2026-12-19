@@ -32,6 +32,7 @@ class ProxyControllerTest {
     @Mock DistributedRateLimitService distributedRateLimitService;
     @Mock HttpServletRequest request;
     @Mock com.tradevision.service.broker.BinanceBrokerAdapter binance;
+    @Mock com.tradevision.service.YahooRateGuard yahoo;
 
     @InjectMocks ProxyController controller;
 
@@ -328,5 +329,46 @@ class ProxyControllerTest {
         verify(mockHttp).send(org.mockito.ArgumentMatchers.argThat((java.net.http.HttpRequest r) ->
             r.uri().toString().equals("https://query1.finance.yahoo.com/v8/finance/chart/GC%3DF?range=1d&interval=1d")),
             any(java.net.http.HttpResponse.BodyHandler.class));
+    }
+
+    @Test
+    @DisplayName("yahooFinance: while Yahoo is limiting the server, a signed-in request gets a readable 503 and never reaches Yahoo")
+    void yahooFinance_whileLimited_answers503WithoutCallingYahoo() throws Exception {
+        when(request.getRequestURI()).thenReturn("/yf-api/v8/finance/chart/TCS.NS");
+        when(request.getQueryString()).thenReturn("range=1d&interval=5m");
+        when(request.getRemoteAddr()).thenReturn("203.0.113.9");
+        when(distributedRateLimitService.allow(any(), any(), anyInt(), anyLong())).thenReturn(true);
+        when(yahoo.blockedSecondsLeft()).thenReturn(90L);
+        var mockHttp = org.mockito.Mockito.mock(java.net.http.HttpClient.class);
+        injectMockHttpClient(controller, mockHttp);
+
+        var response = controller.yahooFinance("user1", request);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(503);
+        assertThat(response.getHeaders().getFirst("Retry-After")).isEqualTo("90");
+        assertThat(response.getBody()).contains("Yahoo is limiting this server").contains("2 minute(s)");
+        verify(mockHttp, org.mockito.Mockito.never())
+            .send(any(java.net.http.HttpRequest.class), any(java.net.http.HttpResponse.BodyHandler.class));
+    }
+
+    @Test
+    @DisplayName("yahooFinance: a 429 from Yahoo starts the shared pause and comes back as a readable 503")
+    void yahooFinance_upstream429_startsSharedPause() throws Exception {
+        when(request.getRequestURI()).thenReturn("/yf-api/v8/finance/chart/TCS.NS");
+        when(request.getQueryString()).thenReturn("range=1d&interval=5m");
+        when(request.getRemoteAddr()).thenReturn("203.0.113.9");
+        when(distributedRateLimitService.allow(any(), any(), anyInt(), anyLong())).thenReturn(true);
+        when(yahoo.blockedSecondsLeft()).thenReturn(0L, 60L);
+        var mockHttp = org.mockito.Mockito.mock(java.net.http.HttpClient.class);
+        injectMockHttpClient(controller, mockHttp);
+        var upstreamResponse = mockUpstreamResponse(429, "Edge: Too Many Requests");
+        when(mockHttp.send(any(java.net.http.HttpRequest.class), any(java.net.http.HttpResponse.BodyHandler.class)))
+            .thenReturn(upstreamResponse);
+
+        var response = controller.yahooFinance("user1", request);
+
+        verify(yahoo).noteFailure(eq(429), any(), eq("/v8/finance/chart/TCS.NS"));
+        assertThat(response.getStatusCode().value()).isEqualTo(503);
+        assertThat(response.getBody()).contains("Yahoo is limiting this server");
     }
 }

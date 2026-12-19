@@ -23,7 +23,7 @@
         <span class="cs-spin" *ngIf="searching">⟳</span>
         <div class="coin-drop" *ngIf="showCoinDrop && coinResults.length">
           <div class="cd-item" *ngFor="let c of coinResults" (mousedown)="selectCoin(c)">
-            <img *ngIf="c.thumb" [src]="c.thumb" class="cd-thumb" onerror="this.style.display='none'">
+            <img *ngIf="c.thumb" [src]="c.thumb" class="cd-thumb" (error)="hideImage($event)">
             <span class="cd-sym">{{c.symbol}}</span>
             <span class="cd-name">{{c.name}}</span>
             <span class="cd-rank" *ngIf="c.market_cap_rank">#{{c.market_cap_rank}}</span>

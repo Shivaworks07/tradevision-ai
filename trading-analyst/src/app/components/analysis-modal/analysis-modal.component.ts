@@ -4,6 +4,7 @@ import { TradeCall } from '../../services/ta-engine.service';
 import { CurrencyService } from '../../services/currency.service';
 import { TradeHistoryService } from '../../services/trade-history.service';
 import { AuthService } from '../../services/auth.service';
+import { TradeOddsService, TradeOdds, OddsCandle } from '../../services/trade-odds.service';
 
 @Component({
     selector: 'app-analysis-modal',
@@ -22,12 +23,19 @@ export class AnalysisModalComponent implements OnChanges {
   /** A line shown above the analysis, e.g. that the market is closed and prices are from the last close. */
   @Input() note = '';
   @Input() priceFormatter: (v: number) => string = (v) => `₹${v}`;
+  /** The candles the call was made from, for its odds. Without them the call's last 50 are used. */
+  @Input() candles: OddsCandle[] | null = null;
   @Output() close    = new EventEmitter<void>();
   @Output() callSaved = new EventEmitter<void>();
 
   private tradeHistory = inject(TradeHistoryService);
+  private oddsService  = inject(TradeOddsService);
   auth                 = inject(AuthService);
   currency             = inject(CurrencyService);
+
+  /** Odds of reaching Target 1 before the stop, worked out when the call or its levels change. */
+  odds: TradeOdds | null = null;
+  private oddsKey = '';
 
   saved = false;
   saveError: string | null = null;
@@ -40,10 +48,28 @@ export class AnalysisModalComponent implements OnChanges {
    *  it "saved", so the same call isn't saved twice by accident. */
   ngOnChanges(ch: SimpleChanges) {
     const reopened = ch['visible'] && ch['visible'].currentValue && !ch['visible'].previousValue;
+    this.refreshOdds();
     if (reopened || (this.saved && this.callKey() !== this.savedKey)) {
       this.saved = false;
       if (!this.saving) this.saveError = null;
     }
+  }
+
+  /** 10,000 replays take a few milliseconds, so they run only when the levels or candles change. */
+  private refreshOdds() {
+    const r = this.result;
+    if (!r || r.direction === 'WAIT' || !this.visible) { this.odds = null; this.oddsKey = ''; return; }
+    const candles = this.candles?.length ? this.candles : TradeOddsService.fromRows(r.rawCandles);
+    const last = candles[candles.length - 1];
+    const key = [this.symbol, r.timeframe, r.direction, r.entry, r.stopLoss, r.target1, candles.length, last?.close].join('|');
+    if (key === this.oddsKey) return;
+    this.oddsKey = key;
+    this.odds = this.oddsService.compute(candles, r.direction, r.entry, r.stopLoss, r.target1, r.timeframe);
+  }
+
+  oddsVerdictText(o: TradeOdds): string {
+    return o.verdict === 'FAVOURABLE' ? 'Odds favour this trade'
+      : o.verdict === 'UNFAVOURABLE' ? 'Odds are against this trade' : 'Odds are about even for this reward to risk';
   }
 
   private callKey(): string {

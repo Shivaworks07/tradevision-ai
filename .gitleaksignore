@@ -19,3 +19,5 @@ aed20a2c11c9fb324bce5eec77cb001fe196e7ea:tradevision-backend/src/test/java/com/t
 7db190ba92957190485854d1a6e2cf75dda7d7cd:tradevision-backend/src/test/java/com/tradevision/util/TotpTest.java:generic-api-key:15
 7db190ba92957190485854d1a6e2cf75dda7d7cd:tradevision-backend/src/test/java/com/tradevision/service/StockBotServiceTest.java:generic-api-key:46
 145754df4f4a97e4bda065b58c37c091ac599499:tradevision-backend/src/test/java/com/tradevision/service/StockBotTestKit.java:generic-api-key:48
+# A localStorage key name (tv_squareoff_reminded_v1), not a secret.
+d6022f35c84039aaf9e4148ae3f3d715cbaf6cf6:trading-analyst/src/app/services/square-off-reminder.service.ts:generic-api-key:13

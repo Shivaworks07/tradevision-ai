@@ -8,6 +8,7 @@ import { IconComponent } from '../../shared/icon.component';
 import { FeedbackComponent } from '../feedback/feedback.component';
 import { NotificationService, NotificationPrefs } from '../../services/notification.service';
 import { SignalAlertService } from '../../services/signal-alert.service';
+import { SquareOffReminderService } from '../../services/square-off-reminder.service';
 import { ThemeService } from '../../services/theme.service';
 
 @Component({
@@ -24,6 +25,7 @@ export class AppShellComponent implements OnInit, OnDestroy {
   notif    = inject(NotificationService);
   theme    = inject(ThemeService);
   private signalAlerts = inject(SignalAlertService);
+  private squareOff    = inject(SquareOffReminderService);
   get notifPrefs() { return this.notif.prefs(); }
 
   togglePrefArr(key: 'directions'|'markets'|'signalTypes', value: string) {
@@ -112,13 +114,14 @@ export class AppShellComponent implements OnInit, OnDestroy {
     if (!this.auth.isLoggedIn) { this.router.navigate(['/']); return; }
     // Once the profile is in, so the first check already knows the watchlist.
     this.auth.refreshProfile().subscribe(() => this.signalAlerts.start(() => this.router.url.startsWith('/app/crypto')));
+    this.squareOff.start();
     this.router.events
       .pipe(filter(e => e instanceof NavigationEnd))
       .subscribe((e: any) => { this.currentRoute = e.urlAfterRedirects; this.menuOpen = false; this.moreOpen = false; });
     this.currentRoute = this.router.url;
   }
 
-  ngOnDestroy() { this.signalAlerts.stop(); }
+  ngOnDestroy() { this.signalAlerts.stop(); this.squareOff.stop(); }
 
   navigate(route: string) { this.moreOpen = false; this.router.navigate([route]); }
   isActive(r: string) { return this.currentRoute.startsWith(r); }

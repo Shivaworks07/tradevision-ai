@@ -137,6 +137,15 @@ export class NotificationService {
     } catch {}
   }
 
+  /** A reminder that isn't a signal, such as closing intraday trades: the master switch still applies. */
+  notifyReminder(title: string, body: string, tag: string): void {
+    if (!this.prefs().enabled || !this.isPermitted) return;
+    try {
+      const n = new Notification(title, { body, icon: '/favicon.svg', badge: '/favicon.svg', tag, requireInteraction: true } as NotificationOptions);
+      n.onclick = () => { window.focus(); n.close(); };
+    } catch {}
+  }
+
   notifySignalChange(symbol: string, prevSignal: string, newSignal: string,
                      confidence: number, price: number, market?: string) {
     // If onlyOnChange pref is set, only alert when signal actually changed

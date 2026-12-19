@@ -16,9 +16,9 @@ name: Dependency scan
 
 on:
   push:
-    branches: [main]
+    branches: [main, dev, release]
   pull_request:
-    branches: [main]
+    branches: [main, dev, release]
   schedule:
     # Every Monday 06:00 UTC -- independent of Dependabot's own weekly cadence, so a scan still
     # runs even in a week with no dependency-bump PR to trigger one via `pull_request` above.

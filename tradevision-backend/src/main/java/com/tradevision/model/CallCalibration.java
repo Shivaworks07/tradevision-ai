@@ -32,9 +32,22 @@ public class CallCalibration {
     /** The data each market and timeframe was measured on. */
     private List<String> notes = new ArrayList<>();
 
-    /** Calls of one kind. {@code recentFrom} (ms) starts the most recent year, held out from the older ones. */
+    /**
+     * Calls of one kind. {@code recentFrom} (ms) starts the most recent year, held out from the
+     * older ones; {@code lately} covers the last 90 days of the data, for spotting a kind of call
+     * that has stopped working. Results saved before it was added have no {@code lately}.
+     */
     public record Group(String market, String timeframe, String direction, String bucket, long recentFrom,
-                        CallSimulator.Stats all, CallSimulator.Stats older, CallSimulator.Stats recent) {}
+                        CallSimulator.Stats all, CallSimulator.Stats older, CallSimulator.Stats recent,
+                        CallSimulator.Stats lately) {
+
+        /** Losing lately: 30 calls or more in the last 90 days, losing on average after costs. */
+        public boolean losingLately() {
+            return lately != null && lately.trades() >= MIN_LATELY && lately.avgRAllAtTarget() < 0;
+        }
+    }
+
+    public static final int MIN_LATELY = 30;
 
     /** The two ways of selling, compared for one market and timeframe over every call. */
     public record ExitComparison(String market, String timeframe, CallSimulator.Stats older,

@@ -162,8 +162,28 @@ class CallSimulatorTest {
         assertThat(done.getExits()).extracting(CallCalibration.ExitComparison::timeframe).contains("1h", "4h", "1d");
         assertThat(done.getNotes()).anyMatch(n -> n.startsWith("Crypto: 5 coins"))
             .anyMatch(n -> n.startsWith("NSE stocks: Yahoo gave no past prices"));
+        // The last 90 days are counted apart, inside the last year.
+        assertThat(done.getGroups()).allMatch(g -> g.lately() != null && g.lately().trades() <= g.recent().trades());
         // 17,520 hours read a page of 1,000 at a time: 18 pages a coin.
         verify(binance, org.mockito.Mockito.times(18 * 5)).getCandlesFrom(anyString(), eq("1h"), anyLong(), anyInt());
+    }
+
+    @Test
+    void findsTheKindOfCallLosingLatelyFromTheSavedRecord() {
+        CallCalibrationRepository repo = mock(CallCalibrationRepository.class);
+        CallCalibration c = new CallCalibration();
+        var bad = new CallSimulator.Stats(45, 10, 30, 22.2, -0.3, -0.2);
+        var good = new CallSimulator.Stats(45, 30, 10, 66.7, 0.4, 0.5);
+        c.setGroups(List.of(new CallCalibration.Group("CRYPTO", "1h", "LONG", "70-80", 0, good, good, good, bad),
+            new CallCalibration.Group("CRYPTO", "1h", "LONG", "80+", 0, good, good, good, good)));
+        when(repo.findById(CallCalibration.LATEST)).thenReturn(Optional.of(c));
+        CallCalibrationService svc = new CallCalibrationService(repo, mock(BinanceBrokerAdapter.class),
+            mock(StockQuoteService.class), new ServerSignalEngine(), Clock.fixed(Instant.parse("2026-12-19T00:00:00Z"), ZoneOffset.UTC));
+        assertThat(svc.losingLately("CRYPTO", "1H", "LONG", 75)).isPresent();
+        assertThat(svc.losingLately("CRYPTO", "1h", "LONG", 85)).isEmpty();
+        assertThat(svc.losingLately("STOCK", "1d", "LONG", 75)).isEmpty();
+        // Read once, then from memory for 10 minutes.
+        verify(repo, org.mockito.Mockito.times(1)).findById(CallCalibration.LATEST);
     }
 
     @Test

@@ -1,0 +1,27 @@
+# HTTPS for the app. Caddy gets and renews the certificate itself (Let's Encrypt), as long as
+# DOMAIN's DNS A record points at this server and ports 80 and 443 are open.
+{
+	email {$ACME_EMAIL}
+}
+
+www.{$DOMAIN} {
+	redir https://{$DOMAIN}{uri} permanent
+}
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	# Metrics and admin endpoints stay inside the server; the app also protects them itself.
+	@internal path /actuator/prometheus /actuator/metrics*
+	respond @internal 404
+
+	reverse_proxy app:8080 {
+		# Caddy replaces any X-Forwarded-For the visitor sent, so the app sees the real address.
+		header_up X-Real-IP {remote_host}
+	}
+
+	log {
+		output stdout
+		format console
+	}
+}

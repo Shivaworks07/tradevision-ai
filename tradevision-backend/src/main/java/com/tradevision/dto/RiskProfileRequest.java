@@ -59,6 +59,7 @@ public class RiskProfileRequest {
     private boolean trailingStopEnabled = false;
     private boolean btcTrendFilter = false;
     private boolean eventDayPause = false;
+    private boolean skipLosingSetups = false;
     @Min(1) @Max(100) private int circuitBreakerThreshold = 3;
 
     /**

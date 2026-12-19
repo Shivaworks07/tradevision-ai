@@ -289,8 +289,33 @@ class StockBotServiceTest {
         assertThat(account.getLastRunChecks()).extracting(StockBotAccount.RunCheck::getText)
             .contains("RBI policy decision today: no new buys (event-day pause).");
         assertThat(bot.updateSettings("u1", new StockBotService.SettingsRequest(null, null, null, null, null, null, null, null, null,
-            true, true, true, false)).isEventDayPause()).isFalse();
-        assertThat(account.isNiftyTrendFilter() && account.isStrengthFilter() && account.isLiquidityFilter()).isTrue();
+            true, true, true, false, true)).isEventDayPause()).isFalse();
+        assertThat(account.isNiftyTrendFilter() && account.isStrengthFilter() && account.isLiquidityFilter()
+            && account.isSkipLosingSetups()).isTrue();
+    }
+
+    @Test
+    void theLosingSetupSwitchSkipsBuyCallsOfAKindThatHasBeenLosingLately() {
+        favorites.add("RELIANCE");
+        quote("RELIANCE", 1200);
+        signal("LONG", 80, 1150, 1260);
+        CallCalibrationService cal = mock(CallCalibrationService.class);
+        var lately = new CallSimulator.Stats(64, 20, 40, 31.3, -0.21, -0.15);
+        when(cal.losingLately("STOCK", "1d", "LONG", 80)).thenReturn(Optional.of(new com.tradevision.model.CallCalibration.Group(
+            "STOCK", "1d", "LONG", "80+", 0, lately, lately, lately, lately)));
+        bot.setCalibration(cal);
+
+        // Off: the record is not used.
+        bot.runFor(account, at("2026-12-21T05:30:00Z"));
+        assertThat(store).hasSize(1);
+
+        store.clear();
+        account.setSkipLosingSetups(true);
+        bot.runFor(account, at("2026-12-21T05:30:00Z"));
+        assertThat(store).isEmpty();
+        assertThat(account.getLastRunChecks()).extracting(StockBotAccount.RunCheck::getLevel, StockBotAccount.RunCheck::getText)
+            .contains(org.assertj.core.groups.Tuple.tuple("SKIP", "Buy calls of a kind that has been losing lately "
+                + "(80+% confidence: -0.21R a trade over 64 calls in the last 90 days; past-record filter): RELIANCE 80%."));
     }
 
     @Test

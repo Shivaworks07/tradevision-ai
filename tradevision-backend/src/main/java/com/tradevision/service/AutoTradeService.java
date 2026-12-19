@@ -154,6 +154,25 @@ public class AutoTradeService {
     @org.springframework.beans.factory.annotation.Autowired
     void setMarketContext(MarketContextService marketContext) { this.marketContext = marketContext; }
 
+    /** The measured record of past calls, for the "skip setups losing lately" switch. May be null in tests. */
+    private CallCalibrationService calibration;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setCalibration(CallCalibrationService calibration) { this.calibration = calibration; }
+
+    /**
+     * Why a call is skipped as a kind that has been losing lately, or null. Only with the switch
+     * on, and only when that kind of call was measured: with no record nothing is skipped.
+     */
+    String losingSetupSkip(RiskProfile profile, String timeframe, String direction, double confidence) {
+        if (!profile.isSkipLosingSetups() || calibration == null) return null;
+        return calibration.losingLately("CRYPTO", timeframe, direction, confidence)
+            .map(g -> String.format(java.util.Locale.ROOT,
+                "%s calls on %s with %s%% confidence have been losing lately (%+.2fR a trade over %d calls in the last 90 days): skipped.",
+                "LONG".equals(direction) ? "Buy" : "Sell", g.timeframe(), g.bucket(), g.lately().avgRAllAtTarget(), g.lately().trades()))
+            .orElse(null);
+    }
+
     /**
      * The user's optional market filters, checked before any exchange work: the event-day pause
      * (US Fed decision and inflation-report days, by UTC date) and, for every coin but BTC itself,
@@ -604,6 +623,13 @@ public class AutoTradeService {
                 "Signal on " + signal.getSymbol() + " refused: server-computed entry/stop-loss/target1 must all be "
                     + "positive — a position that can't be protected should never be opened in the first place.");
             executionContextService.recordTerminal(executionId, "REJECTED_NON_POSITIVE_LEVELS", "Server-computed entry/stop-loss/target1 must all be positive.");
+            return;
+        }
+        String losingSkip = losingSetupSkip(profile, signal.getTimeframe(), serverSignal.direction(), serverSignal.confidence());
+        if (losingSkip != null) {
+            credentialService.audit(profile.getUserId(), credential.getId(), credential.getBroker(),
+                "SIGNAL_NO_TRADE", "Signal on " + signal.getSymbol() + ": " + losingSkip);
+            executionContextService.recordTerminal(executionId, "REJECTED_LOSING_SETUP", losingSkip);
             return;
         }
 

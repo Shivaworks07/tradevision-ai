@@ -414,6 +414,7 @@ public class RiskProfileService {
         profile.setTrailingStopEnabled(req.isTrailingStopEnabled());
         profile.setBtcTrendFilter(req.isBtcTrendFilter());
         profile.setEventDayPause(req.isEventDayPause());
+        profile.setSkipLosingSetups(req.isSkipLosingSetups());
         profile.setCorrelationGroups(req.getCorrelationGroups() != null ? req.getCorrelationGroups() : new java.util.HashMap<>());
         profile.setCorrelationGroupCaps(req.getCorrelationGroupCaps() != null ? req.getCorrelationGroupCaps() : new java.util.HashMap<>());
         profile.setUpdatedAt(LocalDateTime.now());
@@ -454,6 +455,7 @@ public class RiskProfileService {
                 .set("trailingStopEnabled", profile.isTrailingStopEnabled())
                 .set("btcTrendFilter", profile.isBtcTrendFilter())
                 .set("eventDayPause", profile.isEventDayPause())
+                .set("skipLosingSetups", profile.isSkipLosingSetups())
                 .set("correlationGroups", profile.getCorrelationGroups())
                 .set("correlationGroupCaps", profile.getCorrelationGroupCaps())
                 .set("updatedAt", profile.getUpdatedAt())

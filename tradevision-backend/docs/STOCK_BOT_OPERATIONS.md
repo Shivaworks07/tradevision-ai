@@ -8,6 +8,11 @@ to watch. The crypto engine's own procedures are in `DISASTER_RECOVERY_RUNBOOK.m
 
 ## 1. How a release reaches production (Render)
 
+> **Moving to AWS Lightsail.** The new production server (Mumbai, fixed IP) and the branch flow
+> `dev → main → release`, where a green push to `release` deploys automatically, are described
+> in [`deploy/README.md`](../../deploy/README.md). This section covers Render until the
+> switch-over.
+
 There is no `render.yaml` in this repository: the Render service is configured in the Render
 dashboard, and auto-deploy is set there. Check these settings in the dashboard
 (service → Settings), because none of them can be checked from the code:

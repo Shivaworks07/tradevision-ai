@@ -1,0 +1,65 @@
+# TradeVision on one server (AWS Lightsail, Mumbai) with a fixed public IP.
+# Lives in /opt/tradevision on the server, next to .env and Caddyfile.
+#
+#   app   -- the Spring Boot backend + the built Angular app (image built by GitHub Actions and
+#            copied here by deploy.yml; never pulled from a registry). Reachable only from caddy.
+#   caddy -- HTTPS on ports 80/443 with a free, auto-renewed certificate for DOMAIN.
+#
+# The database stays on MongoDB Atlas (MONGODB_URI in .env): Atlas gives the replica set the
+# app's live-trading checks need, plus backups.
+name: tradevision
+
+services:
+  app:
+    image: tradevision:current
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      # Caddy is the only thing in front of the app, on this private network.
+      APP_PROXY_TRUST_FORWARDED_FOR: "true"
+      APP_PROXY_TRUSTED_PROXY_CIDRS: 172.30.0.0/24
+    # 2 GB server: leave room for Caddy, Docker and the OS. The image runs Java with
+    # MaxRAMPercentage=70, so the heap gets about 1 GB of this.
+    mem_limit: 1400m
+    expose: ["8080"]
+    # Readiness = the app is up and MongoDB answers. The image's own check (/actuator/health)
+    # also includes trading-worker status, which should alert but not restart the container.
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8080/actuator/health/readiness"]
+      interval: 15s
+      timeout: 5s
+      start_period: 120s
+      retries: 4
+    logging: &logs
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+    networks: [web]
+
+  caddy:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on: [app]
+    logging: *logs
+    networks: [web]
+
+networks:
+  web:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+
+volumes:
+  caddy_data:
+  caddy_config:

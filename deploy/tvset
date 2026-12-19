@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""Set one value in /opt/tradevision/.env without showing it on screen.
+
+    sudo tvset NAME      # asks for the value (hidden, like a password) and saves NAME='value'
+
+Values are written in single quotes, so Docker Compose takes them literally ($, #, & are safe).
+"""
+import getpass
+import sys
+
+PATH = '/opt/tradevision/.env'
+
+if len(sys.argv) != 2:
+    sys.exit("Usage: sudo tvset NAME")
+key = sys.argv[1].strip()
+value = getpass.getpass(f"Paste the value for {key} (it stays hidden), then press Enter: ").strip()
+if not value:
+    sys.exit(f"Nothing pasted; {key} not changed.")
+if "'" in value:
+    sys.exit(f"That value contains a ' character; {key} not changed.")
+
+lines, done = [], False
+with open(PATH) as f:
+    for line in f.read().splitlines():
+        if line.split('=', 1)[0].strip() == key:
+            if not done:
+                lines.append(f"{key}='{value}'")
+            done = True
+        else:
+            lines.append(line)
+if not done:
+    lines.append(f"{key}='{value}'")
+with open(PATH, 'w') as f:  # rewriting in place keeps the file's owner and 600 mode
+    f.write('\n'.join(lines) + '\n')
+print(f"{key} saved ({len(value)} characters).")

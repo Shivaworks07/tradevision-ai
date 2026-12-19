@@ -48,3 +48,12 @@ describe('CryptoTerminalComponent risk calculator currency', () => {
     expect(params.accountSize).toBe(10000);
   });
 });
+
+/** Coin logos in the search list used an inline onerror="...", which the CSP blocks (script-src 'self'). */
+describe('CryptoTerminalComponent coin logo fallback', () => {
+  it('hides a logo that fails to load', () => {
+    const img = document.createElement('img');
+    (CryptoTerminalComponent.prototype as any).hideImage({ target: img } as unknown as Event);
+    expect(img.style.display).toBe('none');
+  });
+});

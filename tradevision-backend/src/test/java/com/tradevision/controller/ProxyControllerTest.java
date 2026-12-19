@@ -371,4 +371,75 @@ class ProxyControllerTest {
         assertThat(response.getStatusCode().value()).isEqualTo(503);
         assertThat(response.getBody()).contains("Yahoo is limiting this server");
     }
+
+    // ── NSE (nseindia.in) ─────────────────────────────────────
+
+    private java.net.http.HttpClient nseClientAnswering(int... apiStatuses) throws Exception {
+        var mock = org.mockito.Mockito.mock(java.net.http.HttpClient.class);
+        ReflectionTestUtils.setField(controller, "nseHttp", mock);
+        java.util.concurrent.atomic.AtomicInteger call = new java.util.concurrent.atomic.AtomicInteger();
+        when(mock.send(any(java.net.http.HttpRequest.class), any(java.net.http.HttpResponse.BodyHandler.class)))
+            .thenAnswer(inv -> {
+                java.net.http.HttpRequest r = inv.getArgument(0);
+                if (r.uri().getPath().equals("/option-chain")) return mockUpstreamResponse(200, "");
+                int i = Math.min(call.getAndIncrement(), apiStatuses.length - 1);
+                return mockUpstreamResponse(apiStatuses[i], "{\"records\":{}}");
+            });
+        when(request.getRemoteAddr()).thenReturn("203.0.113.40");
+        when(distributedRateLimitService.allow(any(), any(), anyInt(), anyLong())).thenReturn(true);
+        return mock;
+    }
+
+    private java.util.List<String> sentPaths(java.net.http.HttpClient mock) throws Exception {
+        var captor = org.mockito.ArgumentCaptor.forClass(java.net.http.HttpRequest.class);
+        verify(mock, org.mockito.Mockito.atLeastOnce()).send(captor.capture(), any(java.net.http.HttpResponse.BodyHandler.class));
+        return captor.getAllValues().stream().map(r -> r.uri().getHost() + r.uri().getPath()).toList();
+    }
+
+    @Test
+    @DisplayName("nseApi: opens NSE's option-chain page for a session, then asks nseindia.in (not the old nseindia.com) for v3")
+    void nseApi_opensSessionThenCallsNewHost() throws Exception {
+        var mock = nseClientAnswering(200);
+        when(request.getRequestURI()).thenReturn("/nse-api/api/option-chain-v3");
+        when(request.getQueryString()).thenReturn("type=Indices&symbol=NIFTY&expiry=22-Dec-2026");
+
+        var resp = controller.nseApi("user1", request);
+
+        assertThat(resp.getStatusCode().value()).isEqualTo(200);
+        assertThat(sentPaths(mock)).containsExactly("www.nseindia.in/option-chain", "www.nseindia.in/api/option-chain-v3");
+    }
+
+    @Test
+    @DisplayName("nseApi: a 403 (expired NSE session) opens a fresh session and retries once")
+    void nseApi_403_refreshesSessionAndRetriesOnce() throws Exception {
+        var mock = nseClientAnswering(403, 200);
+        when(request.getRequestURI()).thenReturn("/nse-api/api/option-chain-contract-info");
+        when(request.getQueryString()).thenReturn("symbol=NIFTY");
+
+        var resp = controller.nseApi("user1", request);
+
+        assertThat(resp.getStatusCode().value()).isEqualTo(200);
+        assertThat(sentPaths(mock)).containsExactly(
+            "www.nseindia.in/option-chain", "www.nseindia.in/api/option-chain-contract-info",
+            "www.nseindia.in/option-chain", "www.nseindia.in/api/option-chain-contract-info");
+    }
+
+    @Test
+    @DisplayName("nseApi: any path other than the two option-chain reads is refused without calling NSE")
+    void nseApi_otherPath_refusedWithoutUpstreamCall() throws Exception {
+        var mock = nseClientAnswering(200);
+        when(request.getRequestURI()).thenReturn("/nse-api/api/quote-equity");
+        when(request.getQueryString()).thenReturn("symbol=RELIANCE");
+
+        var resp = controller.nseApi("user1", request);
+
+        assertThat(resp.getStatusCode().value()).isEqualTo(404);
+        org.mockito.Mockito.verifyNoInteractions(mock);
+    }
+
+    @Test
+    @DisplayName("nseApi: signed-out callers get 401")
+    void nseApi_signedOut_401() {
+        assertThat(controller.nseApi(null, request).getStatusCode().value()).isEqualTo(401);
+    }
 }

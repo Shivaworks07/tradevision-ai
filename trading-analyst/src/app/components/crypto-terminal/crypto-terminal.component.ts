@@ -422,6 +422,11 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
 
   onCoinSearch() { this.showCoinDrop=true; this.searchSubj.next(this.coinSearch); }
 
+  /** A coin logo that fails to load is hidden. Bound with (error): the page's CSP blocks inline onerror="...". */
+  hideImage(event: Event) {
+    (event.target as HTMLElement).style.display = 'none';
+  }
+
   selectCoin(coin: CoinResult) {
     this.selectedSymbol  = coin.symbol;
     this.selectedName    = coin.name;

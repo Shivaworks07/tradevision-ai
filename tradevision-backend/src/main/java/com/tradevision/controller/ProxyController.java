@@ -279,13 +279,59 @@ public class ProxyController {
     }
 
     // ── NSE India ─────────────────────────────────────────────
+    // NSE moved from nseindia.com to nseindia.in (the old host answers 301, and the old
+    // option-chain-indices/-equities paths now redirect to /not-found). The option chain is now
+    // two calls: option-chain-contract-info?symbol=X for the expiry dates, then
+    // option-chain-v3?type=Indices|Equity&symbol=X&expiry=DD-Mon-YYYY for one expiry's strikes.
+    // NSE only answers a session that has first opened one of its pages, so this keeps NSE's
+    // cookies in its own client and opens the option-chain page first, and again on 401/403.
+    static final String NSE_BASE = "https://www.nseindia.in";
+    static final java.util.Set<String> NSE_PATHS = java.util.Set.of("/api/option-chain-contract-info", "/api/option-chain-v3");
+    private static final java.util.Map<String, String> NSE_HEADERS = java.util.Map.of(
+        "User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36",
+        "Accept-Language", "en-US,en;q=0.9",
+        "Referer", NSE_BASE + "/option-chain");
+    private java.net.http.HttpClient nseHttp = java.net.http.HttpClient.newBuilder()
+        .connectTimeout(java.time.Duration.ofMillis(CONNECT_TIMEOUT_MS))
+        .cookieHandler(new java.net.CookieManager(null, java.net.CookiePolicy.ACCEPT_ALL))
+        .build();
+    private volatile long nseSessionAt;
+    private static final long NSE_SESSION_MS = 10 * 60_000;
+
     @GetMapping("/nse-api/**")
     public ResponseEntity<String> nseApi(@org.springframework.security.core.annotation.AuthenticationPrincipal String userId, HttpServletRequest req) {
         if (userId == null) return unauthorized();
         if (rateLimited(req)) return rateLimitResponse();
         String path = req.getRequestURI().replace("/nse-api", "");
-        String qs   = req.getQueryString() != null ? "?" + req.getQueryString() : "";
-        return forward("https://www.nseindia.com" + path + qs, req, null);
+        if (!NSE_PATHS.contains(path)) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body("{\"error\":\"Not an NSE path this app reads.\"}");
+        }
+        String qs = req.getQueryString() != null ? "?" + req.getQueryString() : "";
+        String url = NSE_BASE + path + qs;
+        if (System.currentTimeMillis() - nseSessionAt > NSE_SESSION_MS) openNseSession();
+        ResponseEntity<String> resp = forward(nseHttp, url, NSE_HEADERS);
+        int code = resp.getStatusCode().value();
+        if (code == 401 || code == 403) {
+            openNseSession();
+            resp = forward(nseHttp, url, NSE_HEADERS);
+        }
+        return resp;
+    }
+
+    /** Opens NSE's option-chain page so its session cookies land in nseHttp's cookie store. */
+    private void openNseSession() {
+        try {
+            var page = java.net.http.HttpRequest.newBuilder(URI.create(NSE_BASE + "/option-chain"))
+                .GET().timeout(java.time.Duration.ofMillis(READ_TIMEOUT_MS));
+            NSE_HEADERS.forEach(page::header);
+            page.setHeader("Accept", "text/html");
+            nseHttp.send(page.build(), java.net.http.HttpResponse.BodyHandlers.discarding());
+            nseSessionAt = System.currentTimeMillis();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (Exception e) {
+            log.warn("NSE session page failed: {}", e.toString());
+        }
     }
 
     // ── CoinGecko ─────────────────────────────────────────────
@@ -306,19 +352,23 @@ public class ProxyController {
 
     // ── Helper ────────────────────────────────────────────────
     private ResponseEntity<String> forward(String url, HttpServletRequest req, String body) {
+        return forward(http, url, java.util.Map.of("User-Agent", "Mozilla/5.0 TradeVisionAI/1.0"));
+    }
+
+    private ResponseEntity<String> forward(java.net.http.HttpClient client, String url, java.util.Map<String, String> headers) {
         try {
-            java.net.http.HttpRequest request = java.net.http.HttpRequest.newBuilder()
+            var builder = java.net.http.HttpRequest.newBuilder()
                 .uri(URI.create(url))
                 .GET()
                 .timeout(java.time.Duration.ofMillis(READ_TIMEOUT_MS))
-                .header("User-Agent", "Mozilla/5.0 TradeVisionAI/1.0")
-                .header("Accept", "application/json")
-                .build();
+                .header("Accept", "application/json");
+            headers.forEach(builder::header);
+            java.net.http.HttpRequest request = builder.build();
 
             // The cap is enforced inside the streaming subscriber below -- by the time send()
             // returns (successfully or not), either the whole body arrived under
             // MAX_RESPONSE_BYTES, or the download was already aborted mid-stream.
-            java.net.http.HttpResponse<String> resp = http.send(request, new SizeCappedBodyHandler(MAX_RESPONSE_BYTES));
+            java.net.http.HttpResponse<String> resp = client.send(request, new SizeCappedBodyHandler(MAX_RESPONSE_BYTES));
 
             HttpHeaders respHeaders = new HttpHeaders();
             respHeaders.setContentType(MediaType.APPLICATION_JSON);

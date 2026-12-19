@@ -72,18 +72,22 @@ GitHub, copy it, and paste it into `nano server-setup.sh` instead.)
 The last line it prints is the server's SSH host key. Keep it for step 7.
 
 ### 5. Settings file on the server
-Still in the browser SSH:
+Still in the browser SSH, fetch the template and two helpers (pasting long blocks into the
+browser terminal garbles them, so each is one line):
 ```bash
-sudo -u deploy nano /opt/tradevision/.env
+sudo -u deploy curl -fsSL https://raw.githubusercontent.com/Shivaworks07/tradevision-ai/release/deploy/env.example -o /opt/tradevision/.env && sudo chmod 600 /opt/tradevision/.env
+sudo curl -fsSL https://raw.githubusercontent.com/Shivaworks07/tradevision-ai/release/deploy/tvset -o /usr/local/bin/tvset && sudo curl -fsSL https://raw.githubusercontent.com/Shivaworks07/tradevision-ai/release/deploy/tvcheck -o /usr/local/bin/tvcheck && sudo chmod 755 /usr/local/bin/tvset /usr/local/bin/tvcheck
 ```
-Paste `deploy/env.example`, then fill it in:
+Then set each value with `sudo tvset NAME`: it asks for the value without showing it, and saves
+it quoted so `$`, `#` and `&` are kept as they are. `sudo tvcheck` lists what is set (secrets
+only as a length). Fill in:
 - `DOMAIN`, `ACME_EMAIL`, `CORS_ORIGINS=https://<your domain>`
 - `APP_ANGELONE_CLIENT_PUBLIC_IP` = the static IP
 - everything under "Copy from Render": copy each value exactly from Render → your service →
   Environment. **`APP_ENCRYPTION_KEY` must be identical**, or saved broker keys can't be
   decrypted.
-
-Then `sudo chmod 600 /opt/tradevision/.env`.
+- the optional ones only if Render has them; leave the rest commented out (an empty `NAME=`
+  overrides the app's default).
 
 ### 6. Domain and DNS
 - Buy the domain. Add it to Cloudflare (free plan) and set the registrar's nameservers to the two

@@ -2,6 +2,7 @@ import { Component, ChangeDetectionStrategy, inject, output, signal, computed } 
 import { FormsModule } from '@angular/forms';
 import { StockScannerService, ScanHit, ScanMode } from '../../services/stock-scanner.service';
 import { MarketHoursService } from '../../services/market-hours.service';
+import { openingRangeComplete, OrbStatus } from '../../services/opening-range';
 import { formatInr } from '../../shared/format';
 
 type Sig = 'STRONG BUY' | 'BUY' | 'SELL' | 'STRONG SELL';
@@ -36,6 +37,8 @@ export class StockScannerComponent {
 
   readonly results = computed(() => {
     const want = this.signals(), min = this.minConf();
+    // Opening-range scans list every breakout; the signal filters are for the call scans.
+    if (this.scanner.mode() === 'ORB') return this.scanner.hits().filter(h => !!h.orb);
     return this.scanner.hits().filter(h => want.includes(h.call.signal as Sig) && h.call.confidence >= min);
   });
 
@@ -65,8 +68,16 @@ export class StockScannerComponent {
   /** Intraday calls need a trading session; out of hours only swing scans run. */
   intradayBlocked() { return !this.hours.nse().open; }
 
+  /** The opening range is 9:15 to 9:30; a breakout needs the session open and a candle after it. */
+  orbBlocked() { return this.intradayBlocked() || !openingRangeComplete(); }
+  orbBlockedReason(): string {
+    return this.intradayBlocked() ? 'Opening-range scans need the market open. ' + this.hours.nse().label
+      : 'The opening range is 9:15 to 9:30 AM. Breakouts can be scanned from 9:35 AM.';
+  }
+
   scan() {
     if (this.mode === 'INTRADAY' && this.intradayBlocked()) this.mode = 'SWING';
+    if (this.mode === 'ORB' && this.orbBlocked()) this.mode = 'SWING';
     this.expanded = true;
     this.scanner.start(this.mode);
   }
@@ -87,6 +98,17 @@ export class StockScannerComponent {
     const t = Math.max(0, ...this.scanner.hits().map(h => h.asOf));
     if (!t) return '';
     return new Date(t * 1000).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  }
+
+  modeLabel(m: string) { return m === 'SWING' ? 'Swing' : m === 'INTRADAY' ? 'Intraday' : 'Opening-range'; }
+
+  readonly orbStatusText: Record<OrbStatus, string> = {
+    HOLDING: 'Holding', BACK_IN_RANGE: 'Back in range', TARGET_HIT: 'Target 1 reached', STOPPED: 'Stopped out',
+  };
+
+  /** India time of a candle, e.g. "9:45 AM". */
+  istTime(sec: number): string {
+    return new Date(sec * 1000).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' });
   }
 
   sigClass(s: string) { return s.includes('BUY') ? 'buy' : 'sell'; }

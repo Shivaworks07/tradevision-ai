@@ -21,6 +21,7 @@ import { MarketHoursService } from '../../services/market-hours.service';
 import { SignalAlertService } from '../../services/signal-alert.service';
 import { StockScannerComponent } from '../stock-scanner/stock-scanner.component';
 import { ScanHit } from '../../services/stock-scanner.service';
+import { OpeningRangeBreakout } from '../../services/opening-range';
 
 @Component({
     selector: 'app-indian-market',
@@ -232,16 +233,27 @@ export class IndianMarketComponent implements OnInit, OnDestroy {
     const onPage = this.stocks.find(s => s.symbol === h.symbol);
     this.selectedStock = onPage ?? { symbol: h.symbol, name: h.name, sector: h.sector, price: h.price,
       change: 0, changePct: 0, high: h.price, low: h.price, open: h.price, volume: 0 };
-    this.callMode = h.call.timeframe === '15m' ? 'INTRADAY' : 'SWING';
+    this.callMode = h.call.timeframe === '1D' ? 'SWING' : 'INTRADAY';
     this.tradeCall = h.call;
     this.callCandles = null;
+    this.openOrb = h.orb ? { symbol: h.symbol, orb: h.orb } : null;
     this.selectedForHistory = h.symbol;
     this.modalVisible = true;
   }
 
+  /** The breakout an opened opening-range scan result came with, said above its analysis. */
+  private openOrb: { symbol: string; orb: OpeningRangeBreakout } | null = null;
+
   /** Shown on the analysis while NSE is closed: the call is built on the last session's prices. */
   modalNote(): string {
     const s = this.hours.nse();
+    const o = this.openOrb?.symbol === this.selectedStock?.symbol && this.tradeCall?.timeframe === '5m' ? this.openOrb!.orb : null;
+    if (o) {
+      const t = new Date(o.breakoutTime * 1000).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' });
+      return `Opening-range breakout ${o.side === 'UP' ? 'above' : 'below'} today's 9:15 to 9:30 AM range at ${t}: `
+        + `entry ${formatInr(o.entry)}, stop ${formatInr(o.stop)}, Target 1 ${formatInr(o.target1)}. `
+        + `The levels below are from the 5-minute analysis and can differ.`;
+    }
     return s.open ? '' : `${s.label}. This call uses prices up to the last close, so check it again once trading starts.`;
   }
 

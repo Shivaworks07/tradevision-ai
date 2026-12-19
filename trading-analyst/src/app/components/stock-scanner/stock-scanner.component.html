@@ -18,7 +18,11 @@
       <button class="sc-chip" [class.active]="mode==='INTRADAY'" [disabled]="scanner.running() || intradayBlocked()"
         [attr.title]="intradayBlocked() ? 'Intraday scans need the market open. ' + hours.nse().label : null"
         (click)="mode='INTRADAY'">⚡ Intraday</button>
+      <button class="sc-chip" [class.active]="mode==='ORB'" [disabled]="scanner.running() || orbBlocked()"
+        [attr.title]="orbBlocked() ? orbBlockedReason() : 'Stocks that broke out of their 9:15 to 9:30 AM range today'"
+        (click)="mode='ORB'">🚀 Opening range</button>
     </div>
+    @if (mode !== 'ORB') {
     <div class="sc-group" role="group" aria-label="Signals to show">
       <span class="sc-label">Show</span>
       @for (o of signalOptions; track o.value) {
@@ -31,6 +35,10 @@
       <input id="scan-minconf" type="range" min="50" max="95" step="5" [ngModel]="minConf()" (ngModelChange)="setMinConf($event)"
         [attr.aria-valuetext]="minConf() + '%'">
     </div>
+    } @else {
+      <p class="sc-orb-help">Finds the stocks whose first 5-minute candle to close outside today's 9:15 to 9:30 AM range
+        did so above it (▲) or below it (▼). The stop is the other side of the range; Target 1 is 1.5 times that risk.</p>
+    }
   </div>
 
   @if (intradayBlocked()) {
@@ -47,15 +55,34 @@
 
   @if (scanner.finishedAt() && !scanner.running()) {
     <p class="scan-meta">
-      {{scanner.mode()==='SWING' ? 'Swing' : 'Intraday'}} scan · {{ago(scanner.finishedAt())}}
+      {{modeLabel(scanner.mode())}} scan · {{ago(scanner.finishedAt())}}
       @if (asOfLabel()) { · prices up to {{asOfLabel()}} }
-      · {{scanner.hits().length}} with a buy or sell call
+      · {{scanner.hits().length}} {{scanner.mode()==='ORB' ? 'broke out' : 'with a buy or sell call'}}
       @if (scanner.failed()) { · {{scanner.failed()}} without enough data }
     </p>
   }
 
   @if (scanner.finishedAt() || scanner.running()) {
-    @if (results().length) {
+    @if (results().length && scanner.mode() === 'ORB') {
+      <div class="scan-table orb" role="group" aria-label="Opening-range breakouts">
+        <div class="st-row st-head" aria-hidden="true">
+          <span>Stock</span><span>Breakout</span><span>Range</span>
+          <span>Entry</span><span>Stop</span><span>Target 1</span><span>Volume</span><span>Now</span>
+        </div>
+        @for (h of results(); track h.symbol) {
+          <button class="st-row" (click)="openCall.emit(h)" [attr.title]="'Open the 5-minute analysis for ' + h.name">
+            <span class="st-stock"><b>{{h.symbol}}</b><small>{{h.name}} · {{h.sector}}</small></span>
+            <span><span class="st-sig" [class]="'st-sig ' + (h.orb!.side === 'UP' ? 'buy' : 'sell')">{{h.orb!.side === 'UP' ? '▲ Up' : '▼ Down'}} {{istTime(h.orb!.breakoutTime)}}</span></span>
+            <span class="st-num" data-label="Range">{{inr(h.orb!.rangeLow)}} – {{inr(h.orb!.rangeHigh)}}</span>
+            <span class="st-num" data-label="Entry">{{inr(h.orb!.entry)}}</span>
+            <span class="st-num" data-label="Stop">{{inr(h.orb!.stop)}} <small>({{h.orb!.riskPct}}%)</small></span>
+            <span class="st-num" data-label="Target 1">{{inr(h.orb!.target1)}}</span>
+            <span class="st-num" data-label="Volume">{{h.orb!.volumeRatio}}×</span>
+            <span class="st-orb-status" [class]="'st-orb-status ' + h.orb!.status.toLowerCase()" data-label="Now">{{orbStatusText[h.orb!.status]}}</span>
+          </button>
+        }
+      </div>
+    } @else if (results().length) {
       <div class="scan-table" role="group" aria-label="Scan results">
         <div class="st-row st-head" aria-hidden="true">
           <span>Stock</span><span>Call</span><span>Confidence</span>
@@ -75,7 +102,8 @@
       </div>
     } @else if (!scanner.running()) {
       <div class="scan-empty">
-        No stock matches these filters. Try a lower confidence or add another call type.
+        @if (scanner.mode() === 'ORB') { No stock has broken out of its opening range yet. }
+        @else { No stock matches these filters. Try a lower confidence or add another call type. }
       </div>
     }
   }

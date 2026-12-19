@@ -1,6 +1,6 @@
 import { Injectable, inject } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, of, map, catchError, forkJoin } from 'rxjs';
+import { Observable, of, map, catchError, switchMap } from 'rxjs';
 
 export interface OptionStrike {
   strikePrice:  number;
@@ -57,15 +57,24 @@ export interface OptionChainData {
 export class OptionChainService {
   private http = inject(HttpClient);
 
-  getOptionChain(symbol = 'NIFTY', expiry = ''): Observable<OptionChainData> {
-    const url = symbol === 'NIFTY'
-      ? '/nse-api/api/option-chain-indices?symbol=NIFTY'
-      : symbol === 'BANKNIFTY'
-      ? '/nse-api/api/option-chain-indices?symbol=BANKNIFTY'
-      : `/nse-api/api/option-chain-equities?symbol=${symbol}`;
+  /** NSE's index option chains; every other symbol is a stock ("Equity"). */
+  static readonly INDICES = new Set(['NIFTY', 'BANKNIFTY', 'FINNIFTY', 'MIDCPNIFTY', 'NIFTYNXT50']);
 
-    return this.http.get<any>(url).pipe(
-      map(r => this.processChain(r, symbol, expiry)),
+  /**
+   * NSE (now nseindia.in) serves the chain in two steps: the expiry dates, then one expiry's
+   * strikes from option-chain-v3. The old option-chain-indices/-equities paths are gone.
+   */
+  getOptionChain(symbol = 'NIFTY', expiry = ''): Observable<OptionChainData> {
+    const sym = encodeURIComponent(symbol);
+    const type = OptionChainService.INDICES.has(symbol) ? 'Indices' : 'Equity';
+    return this.http.get<any>(`/nse-api/api/option-chain-contract-info?symbol=${sym}`).pipe(
+      switchMap(info => {
+        const dates: string[] = Array.isArray(info?.expiryDates) ? info.expiryDates : [];
+        const exp = expiry && (dates.length === 0 || dates.includes(expiry)) ? expiry : (dates[0] || '');
+        if (!exp) return of(this.emptyChain(symbol));
+        return this.http.get<any>(`/nse-api/api/option-chain-v3?type=${type}&symbol=${sym}&expiry=${encodeURIComponent(exp)}`)
+          .pipe(map(r => this.processChain(r, symbol, exp, dates)));
+      }),
       catchError(err => {
         console.warn('[OptionChain] NSE API failed:', err.message);
         return of(this.emptyChain(symbol));
@@ -73,15 +82,20 @@ export class OptionChainService {
     );
   }
 
-  private processChain(raw: any, symbol: string, selectedExpiry: string): OptionChainData {
+  private processChain(raw: any, symbol: string, selectedExpiry: string, dates: string[] = []): OptionChainData {
     const records    = raw?.records;
-    const filtered   = raw?.filtered;
     if (!records) return this.emptyChain(symbol);
 
     const spotPrice   = records.underlyingValue || 0;
-    const expiryDates = records.expiryDates || [];
+    const expiryDates: string[] = dates.length ? dates : (records.expiryDates || []);
     const expiry      = selectedExpiry || expiryDates[0] || '';
-    const data        = (records.data || []).filter((d: any) => d.expiryDate === expiry);
+    // v3 rows name their expiry "expiryDates" (one date) and keep strikePrice inside CE/PE;
+    // the old layout had "expiryDate" and a row-level strikePrice. Both are read.
+    const strikeOf = (d: any): number => d.strikePrice || d.CE?.strikePrice || d.PE?.strikePrice || 0;
+    const data        = (records.data || []).filter((d: any) => {
+      const rowExpiry = d.expiryDate ?? d.expiryDates;
+      return (!rowExpiry || rowExpiry === expiry) && strikeOf(d) > 0;
+    });
 
     if (!data.length) return this.emptyChain(symbol);
 
@@ -89,7 +103,7 @@ export class OptionChainService {
     const strikes: OptionStrike[] = data
       .filter((d: any) => d.CE || d.PE)
       .map((d: any) => {
-        const sp = d.strikePrice;
+        const sp = strikeOf(d);
         const ce = d.CE || {};
         const pe = d.PE || {};
         return {

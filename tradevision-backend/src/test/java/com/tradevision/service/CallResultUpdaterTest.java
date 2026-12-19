@@ -39,6 +39,7 @@ class CallResultUpdaterTest {
     @Mock OrderRepository orderRepo;
     @Mock MongoTemplate mongoTemplate;
     @Mock com.tradevision.config.ShutdownState shutdownState;
+    @Mock com.tradevision.service.broker.BinanceBrokerAdapter binance;
 
     @InjectMocks CallResultUpdater updater;
 
@@ -274,5 +275,39 @@ class CallResultUpdaterTest {
         updater.updatePendingCalls();
 
         org.assertj.core.api.Assertions.assertThat(call.getLastCheckedAt()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("fetchPriceRange (crypto) -- sends nothing to Binance while it has this server banned, and checks the call again on a later run")
+    void fetchPriceRange_binanceBanned_sendsNothing() throws Exception {
+        call.setMarket("CRYPTO");
+        call.setCalledAt(java.time.LocalDateTime.now().minusHours(2));
+        var restTemplateField = CallResultUpdater.class.getDeclaredField("restTemplate");
+        restTemplateField.setAccessible(true);
+        var mockHttp = org.mockito.Mockito.mock(RestTemplate.class);
+        restTemplateField.set(updater, mockHttp);
+        when(binance.isBlocked()).thenReturn(true);
+
+        assertThat(updater.fetchPriceRange(call)).isNull();
+        org.mockito.Mockito.verifyNoInteractions(mockHttp);
+    }
+
+    @Test
+    @DisplayName("fetchPriceRange (crypto) -- a 418 from Binance is recorded on the shared ban, so the trading engine stops too")
+    void fetchPriceRange_binance418_recordsSharedBan() throws Exception {
+        call.setMarket("CRYPTO");
+        call.setCalledAt(java.time.LocalDateTime.now().minusHours(2));
+        var restTemplateField = CallResultUpdater.class.getDeclaredField("restTemplate");
+        restTemplateField.setAccessible(true);
+        var mockHttp = org.mockito.Mockito.mock(RestTemplate.class);
+        restTemplateField.set(updater, mockHttp);
+        String body = "{\"code\":-1003,\"msg\":\"IP banned until 1797663537659.\"}";
+        when(mockHttp.getForObject(org.mockito.ArgumentMatchers.contains("api.binance.com"), eq(String.class)))
+            .thenThrow(org.springframework.web.client.HttpClientErrorException.create(
+                org.springframework.http.HttpStatusCode.valueOf(418), "I'm a teapot", new org.springframework.http.HttpHeaders(),
+                body.getBytes(java.nio.charset.StandardCharsets.UTF_8), java.nio.charset.StandardCharsets.UTF_8));
+
+        assertThat(updater.fetchPriceRange(call)).isNull();
+        verify(binance).noteBlocked(eq(418), org.mockito.ArgumentMatchers.isNull(), eq(body), eq("/api/v3/klines"));
     }
 }

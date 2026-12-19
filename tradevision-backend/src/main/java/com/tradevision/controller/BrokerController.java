@@ -47,6 +47,7 @@ public class BrokerController {
     private final BrokerCredentialService credentialService;
     private final OrderExecutionService orderExecutionService;
     private final RiskProfileService riskProfileService;
+    private final com.tradevision.service.StockBotService stockBotService;
     // Drives the live-canary order flow: a small real-money probe order used to validate a
     // LIVE credential end-to-end before autonomous trading is authorized on it.
     private final LiveCanaryService liveCanaryService;
@@ -318,7 +319,8 @@ public class BrokerController {
                                             @RequestBody(required = false) Map<String, String> body) {
         String reason = body != null ? body.get("reason") : null;
         riskProfileService.haltAll(userId, reason);
-        return ResponseEntity.ok(ApiResponse.ok("All auto-trading halted across every connected credential. New signal-triggered "
+        stockBotService.halt(userId, reason);   // the stock bot too: no new buys, open trades still managed
+        return ResponseEntity.ok(ApiResponse.ok("All auto-trading halted across every connected credential, and the stock bot. New signal-triggered "
             + "orders will not be submitted. An execution already in progress at the exact moment this was clicked may still reach "
             + "the exchange -- this application automatically reconciles any such case against the real exchange state right after "
             + "this halt completes."));
@@ -334,6 +336,7 @@ public class BrokerController {
                                                  @RequestBody(required = false) Map<String, String> body) {
         String reason = body != null ? body.get("reason") : null;
         long affectedOpenPositions = riskProfileService.emergencyRevokeAll(userId, reason);
+        stockBotService.halt(userId, reason);
         String positionWarning = affectedOpenPositions > 0
             ? " NOTE: " + affectedOpenPositions + " open position(s) remain. So they are not left unprotected, this application "
                 + "keeps monitoring them with the stored key, and may sell them, until they close. You can still close them yourself. "

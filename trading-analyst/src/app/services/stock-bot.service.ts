@@ -15,7 +15,14 @@ export interface StockBotTrade {
   confidence: number;
   signal: string;
   source?: 'STARRED' | 'NIFTY100';
-  status: 'OPEN' | 'CLOSED' | 'FAILED';
+  /** PENDING: buy sent, waiting for Angel One. CLOSING: sell sent, waiting for Angel One. */
+  status: 'PENDING' | 'OPEN' | 'CLOSING' | 'CLOSED' | 'FAILED';
+  requestedQuantity?: number;
+  soldQuantity?: number;
+  /** True when the exit price is the stop price, because Angel One's fill price could not be found. */
+  exitPriceEstimated?: boolean;
+  /** Set when the bot could not tell what happened at Angel One and stopped acting on this trade. */
+  needsReview?: boolean;
   exitReason?: 'TARGET' | 'STOP' | 'SIGNAL' | 'MANUAL' | 'BROKER_STOP';
   exitPrice?: number;
   pnl?: number;
@@ -33,6 +40,9 @@ export interface StockBotView {
   accountName?: string;
   live: boolean;
   botEnabled: boolean;
+  /** Set when the kill switch turned the bot off. */
+  haltedAt?: string;
+  haltReason?: string;
   maxPerTradeInr: number;
   maxOpenTrades: number;
   minConfidence: number;
@@ -59,6 +69,8 @@ export interface StockBotSettings {
   dailyLossLimitInr?: number;
   watchList?: 'STARRED' | 'STARRED_NIFTY100';
   pin?: string;
+  /** The emailed code, needed with the PIN to switch to live. */
+  otp?: string;
 }
 
 interface ApiResponse<T> { success: boolean; message: string; data: T; }
@@ -91,5 +103,15 @@ export class StockBotService {
 
   close(tradeId: string): Observable<ApiResponse<StockBotView>> {
     return this.http.post<ApiResponse<StockBotView>>(`${this.API}/trades/${encodeURIComponent(tradeId)}/close`, {});
+  }
+
+  /** Emails the one-time code needed to switch to live trading. */
+  requestLiveOtp(): Observable<ApiResponse<null>> {
+    return this.http.post<ApiResponse<null>>(`${this.API}/live/request-otp`, {});
+  }
+
+  /** Tells the bot you have checked a flagged trade at Angel One, so it follows the trade up again. */
+  markChecked(tradeId: string): Observable<ApiResponse<StockBotView>> {
+    return this.http.post<ApiResponse<StockBotView>>(`${this.API}/trades/${encodeURIComponent(tradeId)}/checked`, {});
   }
 }

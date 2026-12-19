@@ -42,6 +42,8 @@ export class StockBotComponent implements OnInit, OnDestroy {
   dailyLossLimitInr = 2000;
   watchList: 'STARRED' | 'STARRED_NIFTY100' = 'STARRED';
   livePin = '';
+  liveOtp = '';
+  codeSent = signal(false);
 
   ngOnInit() {
     this.load();
@@ -69,6 +71,8 @@ export class StockBotComponent implements OnInit, OnDestroy {
     this.dailyLossLimitInr = v.dailyLossLimitInr;
     this.watchList = v.watchList ?? 'STARRED';
     this.livePin = '';
+    this.liveOtp = '';
+    this.codeSent.set(false);
   }
 
   get switchingToLive(): boolean { return this.mode === 'LIVE' && !this.view()?.live; }
@@ -101,6 +105,10 @@ export class StockBotComponent implements OnInit, OnDestroy {
       this.flash('error', 'Enter your Angel One PIN to turn on live trading.');
       return;
     }
+    if (this.switchingToLive && !this.liveOtp.trim()) {
+      this.flash('error', this.codeSent() ? 'Enter the code we sent to your email.' : 'Press Send code, then enter the code from your email.');
+      return;
+    }
     this.busy.set(true);
     this.api.saveSettings({
       botEnabled: this.botEnabled,
@@ -111,9 +119,19 @@ export class StockBotComponent implements OnInit, OnDestroy {
       dailyLossLimitInr: Number(this.dailyLossLimitInr),
       watchList: this.watchList,
       pin: this.switchingToLive ? this.livePin : undefined,
+      otp: this.switchingToLive ? this.liveOtp.trim() : undefined,
     }).subscribe({
       next: r => { this.done(r.message); this.apply(r.data); },
-      error: e => { this.fail(e); this.livePin = ''; },
+      error: e => { this.fail(e); this.livePin = ''; this.liveOtp = ''; },
+    });
+  }
+
+  /** Emails the one-time code needed to switch to live trading. */
+  sendLiveCode() {
+    this.busy.set(true);
+    this.api.requestLiveOtp().subscribe({
+      next: r => { this.codeSent.set(true); this.done(r.message); },
+      error: e => this.fail(e),
     });
   }
 
@@ -127,10 +145,19 @@ export class StockBotComponent implements OnInit, OnDestroy {
   }
 
   sellNow(t: StockBotTrade) {
-    const what = t.live ? `Sell ${t.quantity} ${t.symbol} at market price on Angel One?` : `Close the paper trade in ${t.symbol} at the latest price?`;
+    const what = t.live ? `Sell ${t.quantity} ${t.symbol} on Angel One? The bot sends a limit order 1% under Angel One's current price, so it fills like a market order; anything unfilled after 3 minutes is cancelled.` : `Close the paper trade in ${t.symbol} at the latest price?`;
     if (!confirm(what)) return;
     this.busy.set(true);
     this.api.close(t.id).subscribe({
+      next: r => { this.done(r.message); this.apply(r.data, false); },
+      error: e => this.fail(e),
+    });
+  }
+
+  markChecked(t: StockBotTrade) {
+    if (!confirm(`Have you checked ${t.symbol} in the Angel One app (orders, holdings and the stop-loss GTT)? The bot will start following this trade up again.`)) return;
+    this.busy.set(true);
+    this.api.markChecked(t.id).subscribe({
       next: r => { this.done(r.message); this.apply(r.data, false); },
       error: e => this.fail(e),
     });
@@ -167,6 +194,9 @@ export class StockBotComponent implements OnInit, OnDestroy {
   }
 
   statusLabel(t: StockBotTrade): string {
+    if (t.needsReview && t.status !== 'CLOSED' && t.status !== 'FAILED') return 'Check needed';
+    if (t.status === 'PENDING') return 'Buying';
+    if (t.status === 'CLOSING') return 'Selling';
     if (t.status === 'OPEN') return t.live && !t.entryConfirmed ? 'Buying' : 'Open';
     if (t.status === 'FAILED') return 'Failed';
     return ({ TARGET: 'Target hit', STOP: 'Stop-loss', SIGNAL: 'Call turned', MANUAL: 'Sold by you', BROKER_STOP: 'Stop at Angel One' } as Record<string, string>)[t.exitReason || ''] || 'Closed';

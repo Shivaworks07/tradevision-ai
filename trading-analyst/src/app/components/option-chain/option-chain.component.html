@@ -3,14 +3,16 @@
   <div class="oc-header" (click)="expanded=!expanded">
     <div class="och-left">
       <span class="och-title">Option Chain Analysis</span>
-      @if (data) {
-        <span class="och-sub">PCR: <strong [style.color]="pcrColor(data.pcr)">{{data.pcr}}</strong> · {{data.pcrSignal}}</span>
+      @if (data?.available) {
+        <span class="och-sub">PCR: <strong [style.color]="pcrColor(data!.pcr)">{{data!.pcr}}</strong> · {{data!.pcrSignal}}</span>
+      } @else if (data) {
+        <span class="och-sub">No data from NSE</span>
       }
     </div>
     <div class="och-right">
-      @if (data) {
-        <div class="pcr-badge" [style.color]="pcrColor(data.pcr)" [style.border-color]="'color-mix(in srgb, ' + pcrColor(data.pcr) + ' 27%, transparent)'">
-          {{data.bias}}
+      @if (data?.available) {
+        <div class="pcr-badge" [style.color]="pcrColor(data!.pcr)" [style.border-color]="'color-mix(in srgb, ' + pcrColor(data!.pcr) + ' 27%, transparent)'">
+          {{data!.bias}}
         </div>
       }
       <span class="expand-btn">{{expanded?'▲':'▼'}}</span>
@@ -48,10 +50,10 @@
           }
         </button>
       </div>
-      @if (error) {
-        <div class="oc-error">{{error}} — NSE option chain requires VPN or direct network access</div>
+      @if (error || (data && !data.available)) {
+        <div class="oc-error">NSE isn't sending option chain data to this server right now, so nothing is shown here. NSE often refuses cloud servers.</div>
       }
-      @if (data && !error) {
+      @if (data?.available && !error) {
         <div>
           <!-- Summary row -->
           <div class="oc-summary">

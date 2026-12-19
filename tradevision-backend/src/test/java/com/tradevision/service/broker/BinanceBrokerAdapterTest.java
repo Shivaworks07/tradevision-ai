@@ -1219,4 +1219,29 @@ class BinanceBrokerAdapterTest {
         assertThat(accountCalls.get()).isEqualTo(2);
         assertThat(timeCalls.get()).isEqualTo(2);
     }
+
+    @Test
+    @DisplayName("blockSeconds: a 418 with no Retry-After stays away until the end time Binance's message gives, not the 2-minute default")
+    void blockSeconds_readsBanEndFromMessage() {
+        java.time.Instant now = java.time.Instant.ofEpochMilli(1797659097616L);
+        String body = "{\"code\":-1003,\"msg\":\"Way too much request weight used; IP banned until 1797663537659.\"}";
+        assertThat(BinanceBrokerAdapter.blockSeconds(418, null, body, now)).isEqualTo(4441);
+        assertThat(BinanceBrokerAdapter.blockSeconds(418, 30L, body, now)).isEqualTo(30);          // the header wins
+        assertThat(BinanceBrokerAdapter.blockSeconds(418, null, "{}", now)).isEqualTo(120);
+        assertThat(BinanceBrokerAdapter.blockSeconds(429, null, null, now)).isEqualTo(60);
+        assertThat(BinanceBrokerAdapter.blockSeconds(418, null, "banned until 1000000000000", now)).isEqualTo(120);   // already past
+    }
+
+    @Test
+    @DisplayName("noteBlocked: a ban another caller hit stops this adapter too, and a shorter later report never shortens it")
+    void noteBlocked_opensSharedCircuit() {
+        assertThat(adapter.isBlocked()).isFalse();
+        adapter.noteBlocked(418, "900", null, "/api/v3/klines");
+        assertThat(adapter.isBlocked()).isTrue();
+        assertThat(adapter.blockedSecondsLeft()).isBetween(890L, 900L);
+        adapter.noteBlocked(418, "10", null, "/api/v3/klines");
+        assertThat(adapter.blockedSecondsLeft()).isGreaterThan(800L);
+        adapter.noteBlocked(404, "999999", null, "/api/v3/klines");   // not a ban
+        assertThat(adapter.blockedSecondsLeft()).isLessThan(1000L);
+    }
 }

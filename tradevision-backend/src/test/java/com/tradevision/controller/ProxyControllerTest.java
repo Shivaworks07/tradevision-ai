@@ -31,6 +31,7 @@ class ProxyControllerTest {
 
     @Mock DistributedRateLimitService distributedRateLimitService;
     @Mock HttpServletRequest request;
+    @Mock com.tradevision.service.broker.BinanceBrokerAdapter binance;
 
     @InjectMocks ProxyController controller;
 
@@ -198,5 +199,94 @@ class ProxyControllerTest {
         when(request.getQueryString()).thenReturn("limit=30&format=json&x=1");
 
         assertThat(controller.fngApi(request).getStatusCode().value()).isEqualTo(400);
+    }
+
+    @Test
+    @DisplayName("binanceSpot: while Binance has this server banned, the proxy answers 503 with Retry-After and never calls Binance (a call during a ban lengthens it)")
+    void binanceSpot_duringBan_neverCallsBinance() throws Exception {
+        when(distributedRateLimitService.allow(any(), any(), anyInt(), anyLong())).thenReturn(true);
+        when(request.getRequestURI()).thenReturn("/binance-spot/api/v3/klines");
+        when(binance.blockedSecondsLeft()).thenReturn(600L);
+        var mockHttp = org.mockito.Mockito.mock(java.net.http.HttpClient.class);
+        injectMockHttpClient(controller, mockHttp);
+
+        var response = controller.binanceSpot("user1", request);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(503);
+        assertThat(response.getHeaders().getFirst("Retry-After")).isEqualTo("600");
+        assertThat(response.getBody()).contains("10 minute");
+        verify(mockHttp, org.mockito.Mockito.never()).send(any(java.net.http.HttpRequest.class), any(java.net.http.HttpResponse.BodyHandler.class));
+    }
+
+    @Test
+    @DisplayName("binanceSpot: a 418 from Binance is recorded on the shared ban, so the trading engine and every other caller stop too")
+    void binanceSpot_upstream418_recordsSharedBan() throws Exception {
+        when(distributedRateLimitService.allow(any(), any(), anyInt(), anyLong())).thenReturn(true);
+        when(request.getRequestURI()).thenReturn("/binance-spot/api/v3/klines");
+        when(binance.blockedSecondsLeft()).thenReturn(0L, 4000L);
+        var mockHttp = org.mockito.Mockito.mock(java.net.http.HttpClient.class);
+        injectMockHttpClient(controller, mockHttp);
+        String banned = "{\"code\":-1003,\"msg\":\"Way too much request weight used; IP banned until 1797663537659.\"}";
+        var upstream = mockUpstreamResponse(418, banned);
+        when(mockHttp.send(any(java.net.http.HttpRequest.class), any(java.net.http.HttpResponse.BodyHandler.class))).thenReturn(upstream);
+
+        var response = controller.binanceSpot("user1", request);
+
+        verify(binance).noteBlocked(eq(418), org.mockito.ArgumentMatchers.isNull(), eq(banned), eq("/api/v3/klines"));
+        assertThat(response.getStatusCode().value()).isEqualTo(503);
+        assertThat(response.getHeaders().getFirst("Retry-After")).isEqualTo("4000");
+    }
+
+    @Test
+    @DisplayName("forexApi: asks Frankfurter at its current address, api.frankfurter.dev (api.frankfurter.app now answers 301, which the proxy does not follow)")
+    void forexApi_usesCurrentFrankfurterHost() throws Exception {
+        when(distributedRateLimitService.allow(any(), any(), anyInt(), anyLong())).thenReturn(true);
+        when(request.getRequestURI()).thenReturn("/forex-api/latest");
+        when(request.getQueryString()).thenReturn("from=USD&to=INR");
+        var mockHttp = org.mockito.Mockito.mock(java.net.http.HttpClient.class);
+        injectMockHttpClient(controller, mockHttp);
+        var upstream = mockUpstreamResponse(200, "{\"rates\":{\"INR\":92.31}}");
+        var sent = org.mockito.ArgumentCaptor.forClass(java.net.http.HttpRequest.class);
+        when(mockHttp.send(sent.capture(), any(java.net.http.HttpResponse.BodyHandler.class))).thenReturn(upstream);
+
+        var response = controller.forexApi("user1", request);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        assertThat(sent.getValue().uri().toString()).isEqualTo("https://api.frankfurter.dev/v1/latest?from=USD&to=INR");
+    }
+
+    @Test
+    @DisplayName("coinGeckoApi: the USDT/INR rate every page asks for is shared from one cached copy, so CoinGecko's per-IP limit is not spent on repeats")
+    void coinGecko_tetherRate_servedFromSharedCache() throws Exception {
+        when(distributedRateLimitService.allow(any(), any(), anyInt(), anyLong())).thenReturn(true);
+        when(request.getRequestURI()).thenReturn("/coingecko-api/api/v3/simple/price");
+        when(request.getQueryString()).thenReturn("ids=tether&vs_currencies=inr");
+        var mockHttp = org.mockito.Mockito.mock(java.net.http.HttpClient.class);
+        injectMockHttpClient(controller, mockHttp);
+        var upstream = mockUpstreamResponse(200, "{\"tether\":{\"inr\":92.4}}");
+        when(mockHttp.send(any(java.net.http.HttpRequest.class), any(java.net.http.HttpResponse.BodyHandler.class))).thenReturn(upstream);
+
+        controller.coinGeckoApi("user1", request);
+        var second = controller.coinGeckoApi("user2", request);
+
+        assertThat(second.getBody()).contains("92.4");
+        verify(mockHttp, org.mockito.Mockito.times(1)).send(any(java.net.http.HttpRequest.class), any(java.net.http.HttpResponse.BodyHandler.class));
+    }
+
+    @Test
+    @DisplayName("fngApi: \"/fng/1\" (a 404 at alternative.me) is no longer forwarded; the landing page now asks for the same query as the crypto page")
+    void fngApi_brokenPathRefused_sharedQueryAllowed() throws Exception {
+        when(distributedRateLimitService.allow(any(), any(), anyInt(), anyLong())).thenReturn(true);
+        var mockHttp = org.mockito.Mockito.mock(java.net.http.HttpClient.class);
+        injectMockHttpClient(controller, mockHttp);
+        var upstream = mockUpstreamResponse(200, "{\"data\":[{\"value\":\"12\"}]}");
+        when(mockHttp.send(any(java.net.http.HttpRequest.class), any(java.net.http.HttpResponse.BodyHandler.class))).thenReturn(upstream);
+
+        when(request.getRequestURI()).thenReturn("/fng-api/fng/1");
+        assertThat(controller.fngApi(request).getStatusCode().value()).isEqualTo(400);
+
+        when(request.getRequestURI()).thenReturn("/fng-api/fng/");
+        when(request.getQueryString()).thenReturn("limit=30&format=json");
+        assertThat(controller.fngApi(request).getStatusCode().value()).isEqualTo(200);
     }
 }

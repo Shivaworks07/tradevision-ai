@@ -40,6 +40,9 @@ public class CallResultUpdater {
     // actually known.
     /** Gates this scheduled task on shutdown, same as every other @Scheduled method in this codebase. */
     private final com.tradevision.config.ShutdownState shutdownState;
+    // Binance bans this server's IP for every caller at once; checking crypto calls during a ban
+    // would lengthen it for the trading engine, so these wait until it lifts.
+    private final com.tradevision.service.broker.BinanceBrokerAdapter binance;
     private final RestTemplate restTemplate = new RestTemplate();
     private final ObjectMapper mapper = new ObjectMapper();
 
@@ -178,9 +181,18 @@ public class CallResultUpdater {
                 // candle-per-request ceiling: 288 5m candles/day, 168 1h candles/week, 180 4h
                 // candles for the full 30-day expiry window this class already enforces above.
                 String interval = elapsedHours < 24 ? "5m" : elapsedHours < 24 * 7 ? "1h" : "4h";
-                String resp = restTemplate.getForObject(
-                    "https://api.binance.com/api/v3/klines?symbol=" + sym + "&interval=" + interval
-                        + "&startTime=" + calledAtMillis + "&limit=1000", String.class);
+                if (binance.isBlocked()) return null;   // tried again on a later run, once the ban lifts
+                String resp;
+                try {
+                    resp = restTemplate.getForObject(
+                        "https://api.binance.com/api/v3/klines?symbol=" + sym + "&interval=" + interval
+                            + "&startTime=" + calledAtMillis + "&limit=1000", String.class);
+                } catch (org.springframework.web.client.HttpStatusCodeException e) {
+                    binance.noteBlocked(e.getStatusCode().value(),
+                        e.getResponseHeaders() != null ? e.getResponseHeaders().getFirst("Retry-After") : null,
+                        e.getResponseBodyAsString(), "/api/v3/klines");
+                    throw e;
+                }
                 return rangeFromBinanceKlines(mapper.readTree(resp));
             } else if ("STOCK".equals(call.getMarket())) {
                 String sym = call.getSymbol().contains(".") ? call.getSymbol() : call.getSymbol() + ".NS";

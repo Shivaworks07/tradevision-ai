@@ -1,0 +1,131 @@
+package com.tradevision.integration;
+
+import com.tradevision.config.IndexInitializer;
+import com.tradevision.config.StartupState;
+import com.tradevision.model.BrokerCredential;
+import com.tradevision.model.StockBotAccount;
+import com.tradevision.model.StockBotTrade;
+import com.tradevision.model.TradeCallRecord;
+import com.tradevision.repository.StockBotTradeRepository;
+import org.bson.Document;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.index.IndexInfo;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.containers.MongoDBContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.utility.DockerImageName;
+
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * The stock bot's indexes and its OPEN -> CLOSING claim against a real MongoDB (PLAT-01, SB-02):
+ * the indexes the application relies on exist after startup, the one-account-per-user index
+ * really refuses a duplicate, and among many concurrent claims on one trade exactly one wins.
+ */
+@Testcontainers(disabledWithoutDocker = true)
+@ActiveProfiles("local")
+@SpringBootTest
+class StockBotIndexAndClaimIntegrationTest {
+
+    @Container
+    static MongoDBContainer mongo = new MongoDBContainer(DockerImageName.parse("mongo:7"));
+
+    @DynamicPropertySource
+    static void mongoProperties(DynamicPropertyRegistry registry) {
+        registry.add("spring.mongodb.uri", mongo::getReplicaSetUrl);
+    }
+
+    @Autowired private MongoTemplate mongoTemplate;
+    @Autowired private IndexInitializer indexInitializer;
+    @Autowired private StartupState startupState;
+    @Autowired private StockBotTradeRepository trades;
+
+    private List<Document> keys(Class<?> type) {
+        return mongoTemplate.indexOps(type).getIndexInfo().stream()
+            .map(i -> {
+                Document d = new Document();
+                i.getIndexFields().forEach(f -> d.append(f.getKey(),
+                    f.getDirection() == null ? 1 : f.getDirection().isAscending() ? 1 : -1));
+                return d;
+            })
+            .toList();
+    }
+
+    @Test
+    void theIndexesTheAppQueriesByExistAfterStartup() {
+        indexInitializer.ensureCriticalIndexes();   // idempotent; also ran on ApplicationReadyEvent
+
+        assertThat(startupState.isStockBotIndexesOk()).isTrue();
+        IndexInfo unique = mongoTemplate.indexOps(StockBotAccount.class).getIndexInfo().stream()
+            .filter(i -> i.getIndexFields().size() == 1 && "userId".equals(i.getIndexFields().get(0).getKey()))
+            .findFirst().orElseThrow();
+        assertThat(unique.isUnique()).isTrue();
+
+        assertThat(keys(StockBotTrade.class)).contains(
+            new Document("userId", 1).append("status", 1).append("closedAt", 1),
+            new Document("userId", 1).append("openedAt", -1),
+            new Document("status", 1), new Document("buyOrderId", 1), new Document("sellOrderId", 1));
+        assertThat(keys(BrokerCredential.class)).contains(new Document("userId", 1));
+        assertThat(keys(TradeCallRecord.class)).contains(
+            new Document("userId", 1).append("calledAt", -1),
+            new Document("userId", 1).append("symbol", 1).append("calledAt", -1));
+        assertThat(mongoTemplate.indexOps("stock_bot_signin_by_user").getIndexInfo())
+            .anySatisfy(i -> assertThat(i.getExpireAfter()).isPresent());
+    }
+
+    @Test
+    void aSecondStockBotAccountForTheSameUserIsRefused() {
+        indexInitializer.ensureCriticalIndexes();
+        StockBotAccount first = new StockBotAccount();
+        first.setUserId("dup-user");
+        mongoTemplate.insert(first);
+        StockBotAccount second = new StockBotAccount();
+        second.setUserId("dup-user");
+        assertThatThrownBy(() -> mongoTemplate.insert(second)).isInstanceOf(DuplicateKeyException.class);
+    }
+
+    @Test
+    void onlyOneOfManyConcurrentExitClaimsWins() throws InterruptedException {
+        StockBotTrade t = new StockBotTrade();
+        t.setUserId("claim-user");
+        t.setSymbol("SBIN");
+        t.setStatus(StockBotTrade.OPEN);
+        String id = trades.save(t).getId();
+
+        int racers = 16;
+        ExecutorService pool = Executors.newFixedThreadPool(racers);
+        CountDownLatch go = new CountDownLatch(1);
+        AtomicInteger won = new AtomicInteger();
+        for (int i = 0; i < racers; i++) {
+            pool.submit(() -> {
+                go.await();
+                if (trades.transition(id, StockBotTrade.OPEN, StockBotTrade.CLOSING)) won.incrementAndGet();
+                return null;
+            });
+        }
+        go.countDown();
+        pool.shutdown();
+        assertThat(pool.awaitTermination(30, TimeUnit.SECONDS)).isTrue();
+
+        assertThat(won.get()).isEqualTo(1);
+        StockBotTrade after = trades.findById(id).orElseThrow();
+        assertThat(after.getStatus()).isEqualTo(StockBotTrade.CLOSING);
+        assertThat(after.getStatusChangedAt()).isNotNull();
+        assertThat(trades.transition(id, StockBotTrade.OPEN, StockBotTrade.CLOSING)).isFalse();
+    }
+}

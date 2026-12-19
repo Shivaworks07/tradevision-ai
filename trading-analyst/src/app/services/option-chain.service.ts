@@ -45,6 +45,12 @@ export interface OptionChainData {
   bias:           'BULLISH' | 'BEARISH' | 'NEUTRAL';
   summary:        string;
   lastUpdated:    string;
+  /**
+   * false when NSE gave no option data (it refuses many cloud servers, and its old
+   * option-chain endpoints now answer with a redirect). Every other field is then a
+   * placeholder that must not be shown as a reading: "PCR 1 · NEUTRAL" looks real.
+   */
+  available:      boolean;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -168,7 +174,8 @@ export class OptionChainService {
       strongSupports, strongResistances,
       ivPercentile: Math.round(avgIV),
       ivSignal, bias, summary,
-      lastUpdated: new Date().toLocaleTimeString('en-IN', {hour12:false})
+      lastUpdated: new Date().toLocaleTimeString('en-IN', {hour12:false}),
+      available: true
     };
   }
 
@@ -231,6 +238,6 @@ export class OptionChainService {
   }
 
   private emptyChain(symbol: string): OptionChainData {
-    return { symbol, spotPrice:0, expiryDates:[], selectedExpiry:'', strikes:[], totalCEOI:0, totalPEOI:0, pcr:1, pcrSignal:'NEUTRAL', pcrInterpretation:'NSE data unavailable', maxPain:0, maxPainDiff:0, strongSupports:[], strongResistances:[], ivPercentile:20, ivSignal:'N/A', bias:'NEUTRAL', summary:'Option chain data unavailable', lastUpdated:'' };
+    return { symbol, spotPrice:0, expiryDates:[], selectedExpiry:'', strikes:[], totalCEOI:0, totalPEOI:0, pcr:1, pcrSignal:'NEUTRAL', pcrInterpretation:'NSE data unavailable', maxPain:0, maxPainDiff:0, strongSupports:[], strongResistances:[], ivPercentile:20, ivSignal:'N/A', bias:'NEUTRAL', summary:'Option chain data unavailable', lastUpdated:'', available:false };
   }
 }

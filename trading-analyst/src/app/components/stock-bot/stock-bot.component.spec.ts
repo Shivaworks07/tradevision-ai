@@ -16,7 +16,7 @@ describe('StockBotComponent', () => {
   });
 
   function create(view: StockBotView) {
-    api = jasmine.createSpyObj('StockBotService', ['view', 'connect', 'test', 'saveSettings', 'disconnect', 'close']);
+    api = jasmine.createSpyObj('StockBotService', ['view', 'connect', 'test', 'saveSettings', 'disconnect', 'close', 'markChecked', 'requestLiveOtp']);
     api.view.and.returnValue(of(view));
     TestBed.configureTestingModule({
       imports: [StockBotComponent],
@@ -56,9 +56,10 @@ describe('StockBotComponent', () => {
     expect(comp.pin).toBe('');
   });
 
-  it('asks for the PIN before switching to live, and sends it only then', () => {
+  it('asks for the PIN and the emailed code before switching to live, and sends them only then', () => {
     create(baseView({ connected: true }));
     api.saveSettings.and.returnValue(of({ success: true, message: 'Saved.', data: baseView({ connected: true, live: true }) }));
+    api.requestLiveOtp.and.returnValue(of({ success: true, message: 'We sent a code to your email.', data: null }));
     comp.mode = 'LIVE';
     comp.save();
     expect(api.saveSettings).not.toHaveBeenCalled();
@@ -66,11 +67,20 @@ describe('StockBotComponent', () => {
 
     comp.livePin = '1234';
     comp.save();
-    expect(api.saveSettings).toHaveBeenCalledWith(jasmine.objectContaining({ live: true, pin: '1234' }));
+    expect(api.saveSettings).not.toHaveBeenCalled();
+    expect(comp.message()?.text).toContain('Send code');
+
+    comp.sendLiveCode();
+    expect(api.requestLiveOtp).toHaveBeenCalled();
+    expect(comp.codeSent()).toBeTrue();
+    comp.liveOtp = ' 482913 ';
+    comp.save();
+    expect(api.saveSettings).toHaveBeenCalledWith(jasmine.objectContaining({ live: true, pin: '1234', otp: '482913' }));
 
     api.saveSettings.calls.reset();
-    comp.save();   // already live now: no PIN sent again
+    comp.save();   // already live now: no PIN or code sent again
     expect(api.saveSettings.calls.mostRecent().args[0].pin).toBeUndefined();
+    expect(api.saveSettings.calls.mostRecent().args[0].otp).toBeUndefined();
   });
 
   it('sends the Nifty 100 choice and tags trades the scan found', () => {
@@ -103,5 +113,40 @@ describe('StockBotComponent', () => {
     expect(rows[0].textContent).toContain('+₹105');
     expect(rows[1].textContent).toContain('Sell now');
     expect(comp.statusLabel({ ...comp.view()!.trades[0], status: 'OPEN', entryConfirmed: false })).toBe('Buying');
+  });
+
+  it('shows buys and sells still waiting for Angel One, and offers no Sell now for them', () => {
+    const t = { live: true, symbol: 'SBIN', quantity: 0, entryPrice: 800, entryConfirmed: false, stopLoss: 780, target: 830,
+      confidence: 80, signal: 'BUY', openedAt: '2026-12-21T05:30:00Z' };
+    create(baseView({ connected: true, live: true, trades: [
+      { ...t, id: 'p', status: 'PENDING' }, { ...t, id: 'c', status: 'CLOSING', quantity: 3, entryConfirmed: true },
+    ] }));
+    const rows = fixture.nativeElement.querySelectorAll('tbody tr');
+    expect(rows[0].textContent).toContain('Buying');
+    expect(rows[1].textContent).toContain('Selling');
+    expect(fixture.nativeElement.textContent).not.toContain('Sell now');
+  });
+
+  it('flags a trade the bot could not settle and lets you mark it checked', () => {
+    create(baseView({ connected: true, live: true, trades: [{ id: 'r', live: true, symbol: 'SBIN', quantity: 3, entryPrice: 800,
+      entryConfirmed: true, stopLoss: 780, target: 830, confidence: 80, signal: 'BUY', status: 'OPEN', needsReview: true,
+      note: 'Needs your check: no order was found', openedAt: '2026-12-21T05:30:00Z' }] }));
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('.sb-status')?.textContent).toContain('Check needed');
+    expect(el.textContent).not.toContain('Sell now');
+    spyOn(window, 'confirm').and.returnValue(true);
+    api.markChecked.and.returnValue(of({ success: true, message: 'Marked as checked.', data: baseView({ connected: true }) }));
+    (Array.from(el.querySelectorAll('button')).find(b => b.textContent?.includes('Mark checked')) as HTMLButtonElement).click();
+    expect(api.markChecked).toHaveBeenCalledWith('r');
+  });
+
+  it('shows when the kill switch halted the bot and marks an estimated exit price', () => {
+    create(baseView({ connected: true, haltedAt: '2026-12-21T06:00:00Z', haltReason: 'Kill switch', trades: [{ id: 'g', live: true,
+      symbol: 'SBIN', quantity: 0, entryPrice: 800, entryConfirmed: true, stopLoss: 780, target: 830, confidence: 80, signal: 'BUY',
+      status: 'CLOSED', exitReason: 'BROKER_STOP', exitPrice: 780, exitPriceEstimated: true, pnl: -60, openedAt: '2026-12-21T05:30:00Z' }] }));
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('.sb-chip.halt')?.textContent).toContain('Halted');
+    expect(el.textContent).toContain('makes no new buys');
+    expect(el.querySelector('.sb-est')).not.toBeNull();
   });
 });

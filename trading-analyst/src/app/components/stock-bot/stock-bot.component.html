@@ -7,7 +7,7 @@
     @if (view(); as v) {
       <div class="sb-chips">
         <span class="sb-chip" [class.live]="v.live">{{ v.live ? 'Live' : 'Paper' }}</span>
-        <span class="sb-chip" [class.on]="v.botEnabled">{{ v.botEnabled ? 'Bot on' : 'Bot off' }}</span>
+        <span class="sb-chip" [class.on]="v.botEnabled" [class.halt]="!v.botEnabled && v.haltedAt">{{ v.botEnabled ? 'Bot on' : v.haltedAt ? 'Halted' : 'Bot off' }}</span>
         <span class="sb-chip" [class.on]="v.marketOpen">{{ v.marketOpen ? 'NSE open' : 'NSE closed' }}</span>
       </div>
     }
@@ -83,7 +83,7 @@
       <div class="sb-card-head"><h2 id="sb-set">Bot settings</h2></div>
       <form class="sb-form" (ngSubmit)="save()">
         <label class="sb-toggle-row full">
-          <span><b>Bot on</b><small>{{ watchList === 'STARRED' ? 'Checks your starred stocks every 5 minutes while NSE is open.' : 'Checks your starred stocks every 5 minutes and the Nifty 100 every 15 while NSE is open.' }}</small></span>
+          <span><b>Bot on</b><small>{{ watchList === 'STARRED' ? 'Checks your starred stocks every 5 minutes while NSE is open.' : 'Checks your starred stocks every 5 minutes and the Nifty 100 every 15 while NSE is open.' }} Turning it off stops new buys; trades already open are still followed up.</small></span>
           <input type="checkbox" name="botEnabled" [(ngModel)]="botEnabled" class="sb-toggle">
         </label>
 
@@ -103,8 +103,14 @@
           <div class="sb-warn full" role="note">
             Live mode places real delivery orders with your money. Orders are refused unless they come from an IP registered in your SmartAPI app. Start with a small amount per trade.
           </div>
-          <label class="full">Angel One PIN, to confirm
+          <label>Angel One PIN, to confirm
             <input name="livePin" type="password" inputmode="numeric" [(ngModel)]="livePin" autocomplete="off" maxlength="6">
+          </label>
+          <label>Code from your email
+            <span class="sb-otp">
+              <input name="liveOtp" type="text" inputmode="numeric" [(ngModel)]="liveOtp" autocomplete="one-time-code" maxlength="8">
+              <button type="button" class="sb-btn small ghost" [disabled]="busy()" (click)="sendLiveCode()">{{ codeSent() ? 'Send again' : 'Send code' }}</button>
+            </span>
           </label>
         }
 
@@ -134,6 +140,9 @@
         <p class="sb-desc"><b>{{ when(v.lastRunAt) }}</b> · {{ v.lastRunNote || 'Nothing to do.' }}</p>
       } @else {
         <p class="sb-desc">The bot hasn't run yet. It runs while NSE is open (09:15–15:30 IST, weekdays) and buys from 09:30 to 15:10.</p>
+      }
+      @if (!v.botEnabled && v.haltedAt) {
+        <p class="sb-bad" role="alert">{{ v.haltReason || 'Kill switch' }}: the bot was turned off {{ when(v.haltedAt) }} and makes no new buys. It still follows up trades already open, so their stop-losses stay in place. Turn the bot on again in the settings when you are ready.</p>
       }
       @if (v.lastError) {
         <p class="sb-bad" role="alert">{{ v.lastError }} <span class="sb-muted">({{ when(v.lastErrorAt) }})</span></p>
@@ -171,14 +180,16 @@
                   <td>{{ inr(t.entryPrice) }}</td>
                   <td>{{ inr(t.stopLoss) }}</td>
                   <td>{{ inr(t.target) }}</td>
-                  <td>{{ t.status === 'CLOSED' ? inr(t.exitPrice) : '—' }}</td>
+                  <td>{{ t.status === 'CLOSED' ? inr(t.exitPrice) : '—' }}@if (t.status === 'CLOSED' && t.exitPriceEstimated) {<span class="sb-est" title="Angel One's fill price was not found; this is the stop price">≈</span>}</td>
                   <td [class.pos]="(t.pnl || 0) > 0" [class.neg]="(t.pnl || 0) < 0">{{ t.status === 'CLOSED' ? signedInr(t.pnl) : '—' }}</td>
                   <td>
-                    <span class="sb-status" [attr.data-s]="t.status">{{ statusLabel(t) }}</span>
+                    <span class="sb-status" [attr.data-s]="t.needsReview && t.status !== 'CLOSED' && t.status !== 'FAILED' ? 'REVIEW' : t.status">{{ statusLabel(t) }}</span>
                     @if (t.note) { <small class="sb-sub">{{ t.note }}</small> }
                   </td>
                   <td>
-                    @if (t.status === 'OPEN') {
+                    @if (t.needsReview && t.status !== 'CLOSED' && t.status !== 'FAILED') {
+                      <button type="button" class="sb-btn small ghost" [disabled]="busy()" (click)="markChecked(t)">Mark checked</button>
+                    } @else if (t.status === 'OPEN') {
                       <button type="button" class="sb-btn small ghost" [disabled]="busy()" (click)="sellNow(t)">Sell now</button>
                     }
                   </td>

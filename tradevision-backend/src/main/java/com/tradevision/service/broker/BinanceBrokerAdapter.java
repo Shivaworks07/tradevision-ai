@@ -75,6 +75,54 @@ public class BinanceBrokerAdapter implements BrokerAdapter {
         return now.isBefore(bannedUntil.get()) || now.isBefore(rateLimitedUntil.get());
     }
 
+    /** Seconds until REST calls to api.binance.com may resume, or 0 when they may go now. */
+    public long blockedSecondsLeft() {
+        Instant now = Instant.now();
+        Instant until = bannedUntil.get().isAfter(rateLimitedUntil.get()) ? bannedUntil.get() : rateLimitedUntil.get();
+        return now.isBefore(until) ? Math.max(1, java.time.Duration.between(now, until).getSeconds()) : 0;
+    }
+
+    /**
+     * Records a 418 or 429 that some other caller on this server got from api.binance.com (the
+     * market-data proxy, the call-result checker). The ban is on this server's IP, so every
+     * caller has to stop together: a request sent during a ban makes Binance lengthen it.
+     */
+    public void noteBlocked(int status, String retryAfterHeader, String body, String path) {
+        if (status != 418 && status != 429) return;
+        Long retryAfter = null;
+        if (retryAfterHeader != null) {
+            try { retryAfter = Long.parseLong(retryAfterHeader.trim()); } catch (NumberFormatException ignored) { /* use the body or the default */ }
+        }
+        long seconds = blockSeconds(status, retryAfter, body, Instant.now());
+        Instant until = Instant.now().plusSeconds(seconds);
+        AtomicReference<Instant> circuit = status == 418 ? bannedUntil : rateLimitedUntil;
+        circuit.accumulateAndGet(until, (a, b) -> a.isAfter(b) ? a : b);
+        if (status == 418) {
+            log.error("ALERT: Binance returned 418 (IP auto-banned) for {} -- halting ALL REST calls to Binance from this instance "
+                + "for {} second(s), until {}.", path, seconds, until);
+        } else {
+            log.warn("Binance returned 429 (rate limited) for {} -- holding every REST call for {} second(s).", path, seconds);
+        }
+    }
+
+    private static final java.util.regex.Pattern BANNED_UNTIL = java.util.regex.Pattern.compile("banned until (\\d{12,})");
+
+    /**
+     * How long to stay away after a 418 or 429: Binance's Retry-After header when present, else
+     * the end time its 418 message states ("IP banned until 1797659097616"), else the default.
+     */
+    static long blockSeconds(int status, Long retryAfterSeconds, String body, Instant now) {
+        if (retryAfterSeconds != null && retryAfterSeconds > 0) return retryAfterSeconds;
+        if (body != null) {
+            java.util.regex.Matcher m = BANNED_UNTIL.matcher(body);
+            if (m.find()) {
+                long left = (Long.parseLong(m.group(1)) - now.toEpochMilli() + 999) / 1000;
+                if (left > 0) return Math.min(left, 3 * 24 * 3600L);   // Binance's longest ban is three days
+            }
+        }
+        return status == 418 ? DEFAULT_BAN_FALLBACK_SECONDS : DEFAULT_RATE_LIMIT_FALLBACK_SECONDS;
+    }
+
     private static final String TESTNET_BASE = "https://testnet.binance.vision";
     private static final String LIVE_BASE = "https://api.binance.com";
 
@@ -1304,9 +1352,9 @@ public class BinanceBrokerAdapter implements BrokerAdapter {
                     // active ban would only extend it. The circuit opened below is what protects
                     // every OTHER call (including any retry a caller might attempt) for the rest
                     // of the ban.
-                    long banSeconds = e.retryAfterSeconds != null ? e.retryAfterSeconds : DEFAULT_BAN_FALLBACK_SECONDS;
+                    long banSeconds = blockSeconds(418, e.retryAfterSeconds, e.rawBody, Instant.now());
                     Instant newBanUntil = Instant.now().plusSeconds(banSeconds);
-                    bannedUntil.set(newBanUntil);
+                    bannedUntil.accumulateAndGet(newBanUntil, (a, b) -> a.isAfter(b) ? a : b);
                     log.error("ALERT: Binance returned 418 (IP auto-banned) for {} -- halting ALL REST calls to Binance from this "
                         + "instance for {} second(s), until {}. This is a critical exchange-connectivity failure requiring operator "
                         + "attention (a banned IP means no order placement, no cancellation, no reconciliation for every credential, "

@@ -103,6 +103,21 @@ public class StartupState {
         return criticalIndexesOk;
     }
 
+    private volatile boolean stockBotIndexesOk = false;
+
+    /** Whether the stock bot's one-account-per-user unique index was confirmed. Gates only live stock buys. */
+    public boolean isStockBotIndexesOk() {
+        return stockBotIndexesOk;
+    }
+
+    public void markStockBotIndexesResult(boolean ok) {
+        stockBotIndexesOk = ok;
+        if (!ok) {
+            log.error("The stock bot's unique index on stock_bot_accounts.userId could not be confirmed -- live stock buys stay "
+                + "paused until duplicate accounts are resolved and the application is restarted.");
+        }
+    }
+
     public void markCriticalIndexesResult(boolean allSucceeded) {
         criticalIndexesOk = allSucceeded;
         if (!allSucceeded) {

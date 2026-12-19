@@ -45,6 +45,12 @@ public class StockBotController {
         return handle("Signed in to Angel One.", () -> bot.test(userId));
     }
 
+    @PostMapping("/live/request-otp")
+    public ResponseEntity<?> requestLiveOtp(@AuthenticationPrincipal String userId) {
+        return handle("We sent a code to your email. Enter it with your PIN to turn on live trading.",
+            () -> { bot.requestLiveOtp(userId); return null; });
+    }
+
     @PutMapping("/settings")
     public ResponseEntity<?> settings(@AuthenticationPrincipal String userId,
                                       @RequestBody StockBotService.SettingsRequest req) {
@@ -58,12 +64,30 @@ public class StockBotController {
 
     @PostMapping("/trades/{id}/close")
     public ResponseEntity<?> close(@AuthenticationPrincipal String userId, @PathVariable String id) {
-        return handle("Trade closed.", () -> { bot.closeManually(userId, id); return bot.view(userId); });
+        // A live sell is only "closed" once Angel One confirms it; until then the trade shows as selling.
+        java.util.concurrent.atomic.AtomicReference<String> msg = new java.util.concurrent.atomic.AtomicReference<>("Trade closed.");
+        return handle(msg, () -> {
+            com.tradevision.model.StockBotTrade t = bot.closeManually(userId, id);
+            if (!com.tradevision.model.StockBotTrade.CLOSED.equals(t.getStatus())) {
+                msg.set(t.getNote() != null ? t.getNote() : "Sell sent to Angel One; waiting for it to fill.");
+            }
+            return bot.view(userId);
+        });
+    }
+
+    @PostMapping("/trades/{id}/checked")
+    public ResponseEntity<?> checked(@AuthenticationPrincipal String userId, @PathVariable String id) {
+        return handle("Marked as checked. The bot follows this trade up again.", () -> { bot.markChecked(userId, id); return bot.view(userId); });
     }
 
     private ResponseEntity<?> handle(String okMessage, Supplier<Object> action) {
+        return handle(new java.util.concurrent.atomic.AtomicReference<>(okMessage), action);
+    }
+
+    private ResponseEntity<?> handle(java.util.concurrent.atomic.AtomicReference<String> okMessage, Supplier<Object> action) {
         try {
-            return ResponseEntity.ok(ApiResponse.ok(okMessage, action.get()));
+            Object data = action.get();
+            return ResponseEntity.ok(ApiResponse.ok(okMessage.get(), data));
         } catch (IllegalArgumentException | IllegalStateException | AngelOneException e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.error(e.getMessage()));
         }

@@ -97,21 +97,24 @@ class AngelOneClientTest {
     }
 
     @Test
-    void placesADeliveryMarketOrder() {
+    void placesADeliveryLimitOrderValidForTheDay() {
         server.expect(requestTo(BASE + AngelOneClient.PLACE_ORDER))
             .andExpect(method(HttpMethod.POST))
             .andExpect(jsonPath("$.variety").value("NORMAL"))
             .andExpect(jsonPath("$.tradingsymbol").value("SBIN-EQ"))
             .andExpect(jsonPath("$.symboltoken").value("3045"))
             .andExpect(jsonPath("$.transactiontype").value("BUY"))
-            .andExpect(jsonPath("$.ordertype").value("MARKET"))
+            .andExpect(jsonPath("$.ordertype").value("LIMIT"))
+            .andExpect(jsonPath("$.price").value("804.55"))
+            .andExpect(jsonPath("$.duration").value("DAY"))
+            .andExpect(jsonPath("$.ordertag").value("TVBabc123"))
             .andExpect(jsonPath("$.producttype").value("DELIVERY"))
             .andExpect(jsonPath("$.quantity").value("3"))
             .andRespond(withSuccess(ok("{\"orderid\":\"240101000123\"}"), MediaType.APPLICATION_JSON));
 
-        String id = client.placeDeliveryMarketOrder(session, new AngelOneClient.Scrip("SBIN-EQ", "3045"), "BUY", 3);
+        String id = client.placeDeliveryLimitOrder(session, new AngelOneClient.Scrip("SBIN-EQ", "3045"), "BUY", 3, new BigDecimal("804.55"), "TVBabc123");
         assertThat(id).isEqualTo("240101000123");
-        assertThatThrownBy(() -> client.placeDeliveryMarketOrder(session, new AngelOneClient.Scrip("SBIN-EQ", "3045"), "BUY", 0))
+        assertThatThrownBy(() -> client.placeDeliveryLimitOrder(session, new AngelOneClient.Scrip("SBIN-EQ", "3045"), "BUY", 0, BigDecimal.TEN, null))
             .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -150,6 +153,91 @@ class AngelOneClientTest {
     void anUnreachableOrUnreadableReplyIsAnAngelOneError() {
         server.expect(requestTo(BASE + AngelOneClient.ORDER_BOOK))
             .andRespond(withSuccess("<html>gateway</html>", MediaType.TEXT_HTML));
-        assertThatThrownBy(() -> client.orderBook(session)).isInstanceOf(AngelOneException.class);
+        assertThatThrownBy(() -> client.orderBook(session))
+            .isInstanceOfSatisfying(AngelOneException.class, e -> assertThat(e.isOutcomeUnknown()).isTrue());
+    }
+
+    @Test
+    void aServerErrorOrTimeoutLeavesTheOrderOutcomeUnknown() {
+        server.expect(requestTo(BASE + AngelOneClient.PLACE_ORDER)).andRespond(withStatus(HttpStatus.BAD_GATEWAY));
+        assertThatThrownBy(() -> client.placeDeliveryLimitOrder(session, new AngelOneClient.Scrip("SBIN-EQ", "3045"), "BUY", 3, BigDecimal.TEN, null))
+            .isInstanceOfSatisfying(AngelOneException.class, e -> assertThat(e.isOutcomeUnknown()).isTrue());
+
+        server.reset();
+        server.expect(requestTo(BASE + AngelOneClient.PLACE_ORDER))
+            .andRespond(r -> { throw new java.net.SocketTimeoutException("Read timed out"); });
+        assertThatThrownBy(() -> client.placeDeliveryLimitOrder(session, new AngelOneClient.Scrip("SBIN-EQ", "3045"), "BUY", 3, BigDecimal.TEN, null))
+            .isInstanceOfSatisfying(AngelOneException.class, e -> assertThat(e.isOutcomeUnknown()).isTrue());
+    }
+
+    @Test
+    void aPlainRefusalIsAKnownOutcome() {
+        server.expect(requestTo(BASE + AngelOneClient.PLACE_ORDER))
+            .andRespond(withSuccess("{\"status\":false,\"message\":\"Insufficient funds\",\"errorcode\":\"AB4036\"}",
+                MediaType.APPLICATION_JSON));
+        assertThatThrownBy(() -> client.placeDeliveryLimitOrder(session, new AngelOneClient.Scrip("SBIN-EQ", "3045"), "BUY", 3, BigDecimal.TEN, null))
+            .isInstanceOfSatisfying(AngelOneException.class, e -> {
+                assertThat(e.isOutcomeUnknown()).isFalse();
+                assertThat(e.getMessage()).isEqualTo("Insufficient funds");
+            });
+    }
+
+    @Test
+    void readsOrderStatusFillsAndAveragePriceFromTheOrderBook() {
+        String book = "[{\"orderid\":\"O1\",\"status\":\"complete\",\"orderstatus\":\"complete\",\"tradingsymbol\":\"SBIN-EQ\","
+            + "\"transactiontype\":\"BUY\",\"producttype\":\"DELIVERY\",\"ordertype\":\"MARKET\",\"quantity\":\"3\","
+            + "\"filledshares\":\"3\",\"unfilledshares\":\"0\",\"averageprice\":801.5,\"text\":\"\",\"variety\":\"NORMAL\"},"
+            + "{\"orderid\":\"O2\",\"status\":\"cancelled\",\"tradingsymbol\":\"SBIN-EQ\",\"transactiontype\":\"SELL\","
+            + "\"producttype\":\"DELIVERY\",\"ordertype\":\"MARKET\",\"quantity\":\"5\",\"filledshares\":\"2\","
+            + "\"unfilledshares\":\"3\",\"averageprice\":\"799.25\",\"text\":\"IOC cancelled\",\"variety\":\"NORMAL\"},"
+            + "{\"orderid\":\"O3\",\"status\":\"open\",\"tradingsymbol\":\"SBIN-EQ\",\"transactiontype\":\"SELL\","
+            + "\"producttype\":\"DELIVERY\",\"ordertype\":\"MARKET\",\"quantity\":\"1\",\"filledshares\":\"0\",\"averageprice\":0}]";
+        server.expect(requestTo(BASE + AngelOneClient.ORDER_BOOK)).andRespond(withSuccess(ok(book), MediaType.APPLICATION_JSON));
+        java.util.List<AngelOneClient.OrderInfo> orders = client.orders(session);
+        assertThat(orders).hasSize(3);
+        AngelOneClient.OrderInfo o1 = orders.get(0), o2 = orders.get(1), o3 = orders.get(2);
+        assertThat(o1.isFinal()).isTrue();
+        assertThat(o1.filled()).isEqualTo(3);
+        assertThat(o1.averagePrice()).isEqualTo(801.5);
+        assertThat(o2.isFinal()).isTrue();
+        assertThat(o2.filled()).isEqualTo(2);
+        assertThat(o2.averagePrice()).isEqualTo(799.25);
+        assertThat(o2.reason()).isEqualTo("IOC cancelled");
+        assertThat(o3.isFinal()).isFalse();
+        assertThat(o3.filled()).isZero();
+
+        server.reset();
+        server.expect(requestTo(BASE + AngelOneClient.ORDER_BOOK)).andRespond(withSuccess(ok(book), MediaType.APPLICATION_JSON));
+        assertThat(client.orderStatus(session, "O2").status()).isEqualTo("cancelled");
+        server.reset();
+        server.expect(requestTo(BASE + AngelOneClient.ORDER_BOOK)).andRespond(withSuccess(ok("null"), MediaType.APPLICATION_JSON));
+        assertThat(client.orderStatus(session, "O9")).isNull();
+    }
+
+    @Test
+    void readsAngelOnesLastTradedPrice() {
+        server.expect(requestTo(BASE + AngelOneClient.LTP))
+            .andExpect(method(HttpMethod.POST))
+            .andExpect(jsonPath("$.exchange").value("NSE"))
+            .andExpect(jsonPath("$.tradingsymbol").value("SBIN-EQ"))
+            .andExpect(jsonPath("$.symboltoken").value("3045"))
+            .andRespond(withSuccess(ok("{\"exchange\":\"NSE\",\"tradingsymbol\":\"SBIN-EQ\",\"symboltoken\":\"3045\","
+                + "\"open\":801,\"high\":812,\"low\":798,\"close\":800,\"ltp\":806.35}"), MediaType.APPLICATION_JSON));
+        assertThat(client.ltp(session, "SBIN-EQ", "3045")).isEqualTo(806.35);
+
+        server.reset();
+        server.expect(requestTo(BASE + AngelOneClient.LTP)).andRespond(withSuccess(ok("null"), MediaType.APPLICATION_JSON));
+        assertThat(client.ltp(session, "SBIN-EQ", "3045")).isZero();
+    }
+
+    @Test
+    void cancelsAnOrderByVarietyAndId() {
+        server.expect(requestTo(BASE + AngelOneClient.CANCEL_ORDER))
+            .andExpect(method(HttpMethod.POST))
+            .andExpect(jsonPath("$.variety").value("NORMAL"))
+            .andExpect(jsonPath("$.orderid").value("O3"))
+            .andRespond(withSuccess(ok("{\"orderid\":\"O3\"}"), MediaType.APPLICATION_JSON));
+        client.cancelOrder(session, "NORMAL", "O3");
+        server.verify();
     }
 }

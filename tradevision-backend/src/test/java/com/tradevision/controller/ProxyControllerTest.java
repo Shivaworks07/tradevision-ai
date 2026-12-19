@@ -272,4 +272,21 @@ class ProxyControllerTest {
         assertThat(second.getBody()).contains("92.4");
         verify(mockHttp, org.mockito.Mockito.times(1)).send(any(java.net.http.HttpRequest.class), any(java.net.http.HttpResponse.BodyHandler.class));
     }
+
+    @Test
+    @DisplayName("fngApi: \"/fng/1\" (a 404 at alternative.me) is no longer forwarded; the landing page now asks for the same query as the crypto page")
+    void fngApi_brokenPathRefused_sharedQueryAllowed() throws Exception {
+        when(distributedRateLimitService.allow(any(), any(), anyInt(), anyLong())).thenReturn(true);
+        var mockHttp = org.mockito.Mockito.mock(java.net.http.HttpClient.class);
+        injectMockHttpClient(controller, mockHttp);
+        var upstream = mockUpstreamResponse(200, "{\"data\":[{\"value\":\"12\"}]}");
+        when(mockHttp.send(any(java.net.http.HttpRequest.class), any(java.net.http.HttpResponse.BodyHandler.class))).thenReturn(upstream);
+
+        when(request.getRequestURI()).thenReturn("/fng-api/fng/1");
+        assertThat(controller.fngApi(request).getStatusCode().value()).isEqualTo(400);
+
+        when(request.getRequestURI()).thenReturn("/fng-api/fng/");
+        when(request.getQueryString()).thenReturn("limit=30&format=json");
+        assertThat(controller.fngApi(request).getStatusCode().value()).isEqualTo(200);
+    }
 }

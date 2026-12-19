@@ -181,7 +181,7 @@ public class ProxyController {
     // keeps the widget feeling live while collapsing bursts of anonymous traffic.
     private static final long FNG_CACHE_TTL_MS = 60_000;
     private static final java.util.Set<String> FNG_ALLOWED =
-        java.util.Set.of("/fng/", "/fng/1", "/fng/?limit=30&format=json");
+        java.util.Set.of("/fng/", "/fng/?limit=30&format=json");   // "/fng/1" is a 404 at alternative.me
     private final java.util.concurrent.ConcurrentHashMap<String, FngCacheEntry> fngCache = new java.util.concurrent.ConcurrentHashMap<>();
 
     private record FngCacheEntry(ResponseEntity<String> response, long cachedAtMs) {

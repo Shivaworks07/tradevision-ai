@@ -222,7 +222,7 @@ export class LandingComponent implements OnInit, OnDestroy {
     this.subs.push(
       interval(300000).pipe(
         startWith(0),
-        switchMap(() => this.http.get<any>('/fng-api/fng/1').pipe(catchError(() => of(null))))
+        switchMap(() => this.http.get<any>('/fng-api/fng/?limit=30&format=json').pipe(catchError(() => of(null))))
       ).subscribe(d => {
         const val = parseInt(d?.data?.[0]?.value, 10);
         if (!isFinite(val)) return;   // keep the last real reading, or none

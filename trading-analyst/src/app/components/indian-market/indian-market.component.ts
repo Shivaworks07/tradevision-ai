@@ -207,7 +207,11 @@ export class IndianMarketComponent implements OnInit, OnDestroy {
   }
   intradayUnavailable = '';
 
+  /** The candles the open call was made from, for its odds. A scanner hit brings only its last 50. */
+  callCandles: any[] | null = null;
+
   private runAnalysisPipeline(stock: LiveQuote, data: any[], higherTf: any[] | undefined, tf: string) {
+    this.callCandles = data;
     this.tradeCall = this.stockAnalysis.analyze(stock.symbol, data, higherTf, tf);
     // A swing call is watched afterwards, so a change raises an alert from any screen.
     if (tf === '1D') this.signalAlerts.followStock(stock.symbol);
@@ -230,6 +234,7 @@ export class IndianMarketComponent implements OnInit, OnDestroy {
       change: 0, changePct: 0, high: h.price, low: h.price, open: h.price, volume: 0 };
     this.callMode = h.call.timeframe === '15m' ? 'INTRADAY' : 'SWING';
     this.tradeCall = h.call;
+    this.callCandles = null;
     this.selectedForHistory = h.symbol;
     this.modalVisible = true;
   }

@@ -106,6 +106,30 @@
                   <div class="tpm-item"><div class="tpm-l">Risk Level</div><div class="tpm-v" [class]="'risk-'+(result.risk || '').toLowerCase()">{{result.risk}}</div></div>
                 </div>
               </div>
+              @if (odds) {
+                <div class="tp-odds" [class]="'odds-'+odds.verdict.toLowerCase()">
+                  <div class="odds-title">Odds for Target 1 <span class="odds-verdict">{{oddsVerdictText(odds)}}</span></div>
+                  <div class="odds-bar" role="img"
+                       [attr.aria-label]="'Target first ' + odds.targetFirstPct + '%, stop first ' + odds.stopFirstPct + '%, neither ' + odds.neitherPct + '%'">
+                    <span class="ob-win" [style.width.%]="odds.targetFirstPct"></span>
+                    <span class="ob-loss" [style.width.%]="odds.stopFirstPct"></span>
+                    <span class="ob-none" [style.width.%]="odds.neitherPct"></span>
+                  </div>
+                  <div class="odds-line">
+                    In {{odds.replays | number}} replays of the next {{odds.horizonBars}} candles:
+                    <b class="green">target first {{odds.targetFirstPct}}%</b> ·
+                    <b class="red">stop first {{odds.stopFirstPct}}%</b> ·
+                    neither {{odds.neitherPct}}%
+                  </div>
+                  @if (odds.history.winRatePct !== null) {
+                    <div class="odds-line">
+                      The same stop and target from each past candle: target first
+                      {{odds.history.wins}} of {{odds.history.wins + odds.history.losses}} times ({{odds.history.winRatePct}}%).
+                    </div>
+                  }
+                  <div class="odds-note">Built from this chart's last {{odds.poolSize}} candles. A candle that touches both counts as the stop. Past moves don't promise future ones.</div>
+                </div>
+              }
             </div>
           }
           <!-- ROW 3: Why BUY / Why NOT -->

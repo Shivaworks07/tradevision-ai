@@ -215,6 +215,7 @@
   [symbol]="selectedStock?.symbol||''" [name]="selectedStock?.name||''"
   [currentPrice]="selectedStock?.price||0"
   [priceFormatter]="priceFormatter"
+  [candles]="callCandles"
   [note]="modalNote()"
   (close)="modalVisible=false">
 </app-analysis-modal>

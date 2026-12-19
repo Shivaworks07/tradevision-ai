@@ -126,6 +126,30 @@
         <label>Daily loss limit (₹)
           <input name="dailyLossLimitInr" type="number" min="100" max="100000" step="100" [(ngModel)]="dailyLossLimitInr">
         </label>
+        <fieldset class="sb-filters full">
+          <legend>Market filters <small>Each is off until you turn it on. A filter that can't read its prices buys nothing that run.</small></legend>
+          <label class="sb-toggle-row">
+            <span><b>NIFTY trend</b><small>No new buys while NIFTY is below its 50-day average.</small></span>
+            <input type="checkbox" name="niftyTrendFilter" [(ngModel)]="niftyTrendFilter" class="sb-toggle">
+          </label>
+          <label class="sb-toggle-row">
+            <span><b>Stronger than NIFTY</b><small>Buys only stocks that rose more than NIFTY over 3 months.</small></span>
+            <input type="checkbox" name="strengthFilter" [(ngModel)]="strengthFilter" class="sb-toggle">
+          </label>
+          <label class="sb-toggle-row">
+            <span><b>Liquid stocks only</b><small>Skips stocks trading under ₹10 crore a day, where the price can jump past the stop.</small></span>
+            <input type="checkbox" name="liquidityFilter" [(ngModel)]="liquidityFilter" class="sb-toggle">
+          </label>
+          <label class="sb-toggle-row">
+            <span><b>Pause on RBI policy days</b><small>No new buys on the day of an RBI rate decision.</small></span>
+            <input type="checkbox" name="eventDayPause" [(ngModel)]="eventDayPause" class="sb-toggle">
+          </label>
+          <label class="sb-toggle-row">
+            <span><b>Skip setups losing lately</b><small>Skips buy calls of a kind (by confidence) that lost on average over its last 90 days on past prices. See Track Record.</small></span>
+            <input type="checkbox" name="skipLosingSetups" [(ngModel)]="skipLosingSetups" class="sb-toggle">
+          </label>
+        </fieldset>
+
         <div class="sb-actions full">
           <button type="submit" class="sb-btn" [disabled]="busy()">Save</button>
           <a routerLink="/app/watchlist" class="sb-link">Starred stocks →</a>

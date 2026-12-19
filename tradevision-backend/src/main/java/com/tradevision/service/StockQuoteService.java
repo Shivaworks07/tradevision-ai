@@ -43,22 +43,30 @@ public class StockQuoteService {
 
     public Optional<Quote> quote(String symbol) {
         String base = symbol.trim().toUpperCase(Locale.ROOT).replaceAll("\\.NS$", "");
+        return daily(base + ".NS", "1y", base);
+    }
+
+    /**
+     * Daily candles for any Yahoo symbol, such as an index ("^NSEI") or "RELIANCE.NS", over a
+     * Yahoo range ("1y", "5y"). Skipped while Yahoo is limiting this server, like quote().
+     */
+    public Optional<Quote> daily(String yahooSymbol, String range, String label) {
         if (yahoo.isBlocked()) {
-            log.debug("[StockBot] {}: skipped, Yahoo is limiting this server for {}s more", base, yahoo.blockedSecondsLeft());
+            log.debug("[StockBot] {}: skipped, Yahoo is limiting this server for {}s more", label, yahoo.blockedSecondsLeft());
             return Optional.empty();
         }
         try {
-            String raw = http.getForObject(baseUrl + URLEncoder.encode(base + ".NS", StandardCharsets.UTF_8)
-                + "?range=1y&interval=1d", String.class);
+            String raw = http.getForObject(baseUrl + URLEncoder.encode(yahooSymbol, StandardCharsets.UTF_8)
+                + "?range=" + URLEncoder.encode(range, StandardCharsets.UTF_8) + "&interval=1d", String.class);
             yahoo.noteSuccess();
-            return parse(base, mapper.readTree(raw));
+            return parse(label, mapper.readTree(raw));
         } catch (org.springframework.web.client.HttpStatusCodeException e) {
             yahoo.noteFailure(e.getStatusCode().value(),
-                e.getResponseHeaders() != null ? e.getResponseHeaders().getFirst("Retry-After") : null, base);
-            log.warn("[StockBot] {}: no quote ({})", base, e.getMessage());
+                e.getResponseHeaders() != null ? e.getResponseHeaders().getFirst("Retry-After") : null, label);
+            log.warn("[StockBot] {}: no quote ({})", label, e.getMessage());
             return Optional.empty();
         } catch (Exception e) {
-            log.warn("[StockBot] {}: no quote ({})", base, e.getMessage());
+            log.warn("[StockBot] {}: no quote ({})", label, e.getMessage());
             return Optional.empty();
         }
     }

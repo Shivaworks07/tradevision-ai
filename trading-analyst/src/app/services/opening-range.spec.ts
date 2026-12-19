@@ -27,6 +27,16 @@ describe('findOpeningRangeBreakout', () => {
     expect(o.status).toBe('HOLDING');
   });
 
+  it('compares the breakout volume with the same 5 minutes on earlier days', () => {
+    const day = 86_400;
+    const earlier = [1, 2, 3].map(d => ({ ...bar(9, 35, 100, 100, 100, 100, 1500), time: ist(9, 35) - d * day }));
+    const o = findOpeningRangeBreakout([
+      ...earlier, ...range, bar(9, 30, 100, 100.9, 99.8, 100.7), bar(9, 35, 100.7, 101.6, 100.6, 101.5, 3000),
+    ], at(9, 45))!;
+    expect(o.slotVolumeRatio).toBe(2);
+    expect(findOpeningRangeBreakout([...range, bar(9, 30, 100, 101.6, 99.8, 101.5)], at(9, 40))!.slotVolumeRatio).toBeNull();
+  });
+
   it('finds a breakout below the range', () => {
     const o = findOpeningRangeBreakout([...range, bar(9, 30, 99.5, 99.6, 98.5, 98.7)], at(9, 40))!;
     expect(o.side).toBe('DOWN');

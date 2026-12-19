@@ -84,6 +84,16 @@
     .odds-line { font-size:12px;color:var(--tv-text-2);line-height:1.5; }
     .odds-note { font-size:11px;color:var(--tv-text-3);margin-top:4px; }
   }
+  .tp-market { margin-top:10px;background:var(--tv-bg-1);border:1px solid var(--tv-bg-3);border-radius:8px;padding:10px 12px;
+    .odds-title { font-size:11px;color:var(--tv-text-3);text-transform:uppercase;margin-bottom:6px; }
+    .mk-line { display:flex;gap:8px;font-size:12px;color:var(--tv-text-2);line-height:1.5;padding:2px 0; }
+    .mk-dot { flex-shrink:0;width:12px;font-weight:700;text-align:center; }
+    .mk-ok .mk-dot { color:var(--tv-green); }
+    .mk-warn .mk-dot { color:var(--tv-gold); }
+    .mk-info .mk-dot { color:var(--tv-text-3); }
+    .mk-losing { margin-left:8px;padding:1px 7px;border-radius:999px;background:rgba(255,77,106,.14);color:var(--tv-red);
+      font-size:10.5px;font-weight:700;text-transform:none;letter-spacing:0; }
+  }
   .rr-badge { background:rgba(123,97,255,0.15);color:var(--tv-purple-text);border-radius:4px;padding:1px 5px;font-size:11px;font-weight:700; }
   .tp-meta { display:grid;grid-template-columns:repeat(4,1fr);gap:8px;
     .tpm-item { background:var(--tv-bg-1);border-radius:8px;padding:9px;text-align:center;

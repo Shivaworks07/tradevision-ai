@@ -94,6 +94,7 @@ public class BotDecisionService {
             case "REJECTED_NON_FINITE_SIGNAL", "REJECTED_NON_POSITIVE_LEVELS" -> "The call's levels weren't valid.";
             case "REJECTED_NO_TRADE_FILTER" -> "No-trade filter: " + r;
             case "REJECTED_RISK_ENGINE" -> "Risk check: " + r;
+            case "REJECTED_BTC_TREND", "REJECTED_EVENT_DAY" -> r;
             case "REJECTED_SLOT_CAP_ACCOUNT" -> "At your limit of open trades.";
             case "REJECTED_SLOT_CAP_PLAN" -> "At this strategy plan's limit of open trades.";
             case "REJECTED_EXPOSURE_CAP" -> "Too much already invested: " + r;

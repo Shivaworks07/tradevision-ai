@@ -228,6 +228,14 @@
           <input type="checkbox" [(ngModel)]="trailingStopEnabled" />
           Trailing stop: the stop follows the price up, keeping the trade's starting stop distance
         </label>
+        <label style="display:flex;gap:8px;align-items:center;margin:8px 0">
+          <input type="checkbox" name="btcTrendFilter" [(ngModel)]="btcTrendFilter" />
+          BTC trend filter: no buys of other coins while BTC is below its 50-day average
+        </label>
+        <label style="display:flex;gap:8px;align-items:center;margin:8px 0">
+          <input type="checkbox" name="eventDayPause" [(ngModel)]="eventDayPause" />
+          Event-day pause: no new buys on a US Fed rate decision or inflation (CPI) report day
+        </label>
         <button class="btn-primary" (click)="saveRiskProfile()">Save risk profile</button>
         @if (riskProfile(); as rp) {
           <div class="bs-halt-row">

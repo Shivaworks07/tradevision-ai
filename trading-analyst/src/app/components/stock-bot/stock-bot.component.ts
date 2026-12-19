@@ -41,6 +41,10 @@ export class StockBotComponent implements OnInit, OnDestroy {
   minConfidence = 70;
   dailyLossLimitInr = 2000;
   watchList: 'STARRED' | 'STARRED_NIFTY100' = 'STARRED';
+  niftyTrendFilter = false;
+  strengthFilter = false;
+  liquidityFilter = false;
+  eventDayPause = false;
   livePin = '';
   liveOtp = '';
   codeSent = signal(false);
@@ -70,6 +74,10 @@ export class StockBotComponent implements OnInit, OnDestroy {
     this.minConfidence = v.minConfidence;
     this.dailyLossLimitInr = v.dailyLossLimitInr;
     this.watchList = v.watchList ?? 'STARRED';
+    this.niftyTrendFilter = !!v.niftyTrendFilter;
+    this.strengthFilter = !!v.strengthFilter;
+    this.liquidityFilter = !!v.liquidityFilter;
+    this.eventDayPause = !!v.eventDayPause;
     this.livePin = '';
     this.liveOtp = '';
     this.codeSent.set(false);
@@ -118,6 +126,10 @@ export class StockBotComponent implements OnInit, OnDestroy {
       minConfidence: Number(this.minConfidence),
       dailyLossLimitInr: Number(this.dailyLossLimitInr),
       watchList: this.watchList,
+      niftyTrendFilter: this.niftyTrendFilter,
+      strengthFilter: this.strengthFilter,
+      liquidityFilter: this.liquidityFilter,
+      eventDayPause: this.eventDayPause,
       pin: this.switchingToLive ? this.livePin : undefined,
       otp: this.switchingToLive ? this.liveOtp.trim() : undefined,
     }).subscribe({

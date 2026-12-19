@@ -57,6 +57,11 @@
   &:focus-visible { outline:2px solid var(--tv-cyan);outline-offset:2px; }
 }
 
+.sb-filters { border:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px;
+  legend { padding:0;margin-bottom:8px;font-size:13px;font-weight:700;color:var(--tv-text-1);
+    small { display:block;font-weight:500;font-size:11.5px;color:var(--tv-text-2);margin-top:2px; } }
+  @media (max-width: 640px) { grid-template-columns:1fr; }
+}
 .sb-mode { border:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px;
   legend { font-size:12px;font-weight:700;color:var(--tv-text-2);margin-bottom:6px;padding:0; }
 }

@@ -116,6 +116,22 @@ describe('StockBotComponent', () => {
     expect(api.saveSettings).toHaveBeenCalledWith(jasmine.objectContaining({ watchList: 'STARRED_NIFTY100' }));
   });
 
+  it('shows the market filters as saved and sends them back on save, all off by default', () => {
+    create(baseView({ connected: true, niftyTrendFilter: true, eventDayPause: true }));
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('input[name=liquidityFilter]')).toBeTruthy();
+    expect(el.textContent).toContain('Pause on RBI policy days');
+    expect(comp.niftyTrendFilter).toBeTrue();
+    expect(comp.strengthFilter).toBeFalse();
+    api.saveSettings.and.returnValue(of({ success: true, message: 'Saved.', data: baseView({ connected: true }) }));
+    comp.liquidityFilter = true;
+    comp.save();
+    expect(api.saveSettings).toHaveBeenCalledWith(jasmine.objectContaining({
+      niftyTrendFilter: true, strengthFilter: false, liquidityFilter: true, eventDayPause: true,
+    }));
+    expect(comp.liquidityFilter).toBeFalse();   // the server's answer is applied
+  });
+
   it('lists trades with their outcome and P&L', () => {
     create(baseView({
       connected: true,

@@ -77,7 +77,7 @@
             <span class="st-num" data-label="Entry">{{inr(h.orb!.entry)}}</span>
             <span class="st-num" data-label="Stop">{{inr(h.orb!.stop)}} <small>({{h.orb!.riskPct}}%)</small></span>
             <span class="st-num" data-label="Target 1">{{inr(h.orb!.target1)}}</span>
-            <span class="st-num" data-label="Volume">{{h.orb!.volumeRatio}}×</span>
+            <span class="st-num" data-label="Volume" [attr.title]="'Against the day\'s average candle' + (h.orb!.slotVolumeRatio != null ? ', and against the same 5 minutes on earlier days' : '')">{{h.orb!.volumeRatio}}×@if (h.orb!.slotVolumeRatio != null) {<small> · {{h.orb!.slotVolumeRatio}}× usual</small>}</span>
             <span class="st-orb-status" [class]="'st-orb-status ' + h.orb!.status.toLowerCase()" data-label="Now">{{orbStatusText[h.orb!.status]}}</span>
           </button>
         }

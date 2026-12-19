@@ -130,6 +130,17 @@
                   <div class="odds-note">Built from this chart's last {{odds.poolSize}} candles. A candle that touches both counts as the stop. Past moves don't promise future ones.</div>
                 </div>
               }
+              @if (marketLines.length) {
+                <div class="tp-market">
+                  <div class="odds-title">Market check</div>
+                  @for (l of marketLines; track l.text) {
+                    <div class="mk-line" [class]="'mk-'+l.level">
+                      <span class="mk-dot" aria-hidden="true">{{ l.level === 'ok' ? '✓' : l.level === 'warn' ? '!' : '•' }}</span>
+                      <span>{{ l.text }}</span>
+                    </div>
+                  }
+                </div>
+              }
             </div>
           }
           <!-- ROW 3: Why BUY / Why NOT -->

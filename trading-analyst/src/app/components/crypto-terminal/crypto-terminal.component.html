@@ -478,7 +478,7 @@
 
 <app-analysis-modal [result]="tradeCall" [visible]="modalVisible"
   market="CRYPTO" [symbol]="selectedSymbol+'/USDT'" [name]="selectedName"
-  [currentPrice]="currentTickerUSD" [priceFormatter]="getPriceFormatter()"
+  [currentPrice]="currentTickerUSD" [priceFormatter]="getPriceFormatter()" [candles]="candles"
   (close)="modalVisible=false" (callSaved)="historyRefresh=historyRefresh+1">
 </app-analysis-modal>
 

@@ -171,6 +171,39 @@ class StockBotServiceTest {
     }
 
     @Test
+    void eachRunSaysWhatBlockedOrSkippedABuy() {
+        favorites.addAll(List.of("TCS", "MRF", "INFY", "WIPRO"));
+        stock("TCS", 3500, 65);                          // a buy call, under the 70% minimum
+        stock("MRF", 130000, 80);                        // one share costs more than ₹5,000
+        stock("INFY", 1500, 80);
+        callsByPrice.put(1500.0, new ServerSignalEngine.Signal("NEUTRAL", "NEUTRAL", 40, 0, 0, 0, 0, 0, 0, 0, 0));
+        bot.runFor(account, at("2026-12-21T05:30:00Z"));
+
+        assertThat(store).isEmpty();
+        assertThat(account.getLastRunChecks()).extracting(StockBotAccount.RunCheck::getLevel, StockBotAccount.RunCheck::getText)
+            .contains(
+                org.assertj.core.groups.Tuple.tuple("SKIP", "1 buy call under your 70% confidence: TCS 65%."),
+                org.assertj.core.groups.Tuple.tuple("SKIP", "One share costs more than your ₹5,000 per trade: MRF ₹130,000."),
+                org.assertj.core.groups.Tuple.tuple("SKIP", "1 stock with no buy call right now."),
+                org.assertj.core.groups.Tuple.tuple("SKIP", "1 stock without a fresh price or enough history."));
+        // The details stay off the one-line note.
+        assertThat(account.getLastRunNote()).doesNotContain("TCS 65%").contains("no new buys");
+        assertThat(bot.view("u1")).containsKey("lastRunChecks");
+    }
+
+    @Test
+    void aLimitThatStopsNewBuysIsMarkedBlock() {
+        account.setBotEnabled(false);
+        bot.runFor(account, at("2026-12-21T05:30:00Z"));
+        assertThat(account.getLastRunChecks()).extracting(StockBotAccount.RunCheck::getLevel).containsExactly("BLOCK");
+
+        account.setBotEnabled(true);
+        bot.runFor(account, at("2026-12-21T09:45:00Z"));   // 15:15 IST, past the buying hours
+        assertThat(account.getLastRunChecks()).extracting(StockBotAccount.RunCheck::getText)
+            .anyMatch(t -> t.startsWith("Outside buying hours"));
+    }
+
+    @Test
     void paperTradesCloseAtTheStopTheTargetOrAConfidentSellCall() {
         StockBotTrade a = paperTrade("AAA", 100, 95, 110);
         StockBotTrade b = paperTrade("BBB", 100, 95, 110);

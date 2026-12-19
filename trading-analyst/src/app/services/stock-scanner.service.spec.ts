@@ -65,3 +65,51 @@ describe('StockScannerService', () => {
     expect(svc.note()).toContain('Stopped');
   }, 10_000);
 });
+
+describe('StockScannerService opening-range scan', () => {
+  /** Seconds at an IST time on 2026-12-21 plus `day` days. */
+  const ist = (h: number, m: number, day = 0) => Date.UTC(2026, 11, 21 + day, h, m) / 1000 - 330 * 60;
+  /** Four days of flat 5-minute candles, then today's: a 99-101 range and, for AAA, a close above it at 9:35. */
+  function fiveMinute(breaks: boolean) {
+    const ts: number[] = [], o: number[] = [], h: number[] = [], l: number[] = [], c: number[] = [], v: number[] = [];
+    const push = (t: number, op: number, hi: number, lo: number, cl: number) => { ts.push(t); o.push(op); h.push(hi); l.push(lo); c.push(cl); v.push(1000); };
+    for (let d = -4; d < 0; d++) for (let k = 0; k < 75; k++) push(ist(9, 15, d) + k * 300, 100, 100.5, 99.5, 100);
+    push(ist(9, 15), 100, 101, 99.5, 100.5); push(ist(9, 20), 100.5, 100.8, 99, 99.6); push(ist(9, 25), 99.6, 100.4, 99.4, 100);
+    push(ist(9, 30), 100, 100.9, 99.8, 100.7);
+    push(ist(9, 35), 100.7, breaks ? 101.6 : 100.9, 100.6, breaks ? 101.5 : 100.8);
+    return { chart: { result: [{ timestamp: ts, indicators: { quote: [{ open: o, high: h, low: l, close: c, volume: v }] } }] } };
+  }
+  const urls: string[] = [];
+  const tfs: string[] = [];
+
+  beforeEach(() => {
+    localStorage.removeItem('tv_scan_v1');
+    urls.length = 0; tfs.length = 0;
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: LiveDataService, useValue: { ALL_NSE_STOCKS: [
+          { sym: 'AAA.NS', name: 'Alpha', sector: 'IT' },
+          { sym: 'BBB.NS', name: 'Beta', sector: 'Banking' },
+        ] } },
+        { provide: HttpClient, useValue: { get: (url: string) => { urls.push(url); return of(fiveMinute(url.includes('AAA'))); } } },
+        { provide: StockAnalysisService, useValue: { analyze: (symbol: string, _c: any[], _h: any, tf: string) => {
+          tfs.push(tf);
+          return { symbol, timeframe: tf, signal: 'NEUTRAL', confidence: 40, entry: 1, stopLoss: 1, target1: 1, rrRatio: '1:2' } as any;
+        } } },
+      ],
+    });
+  });
+  afterEach(() => localStorage.removeItem('tv_scan_v1'));
+
+  it('reads 5-minute candles and keeps only the stocks that broke out, whatever their call', async () => {
+    const svc = TestBed.inject(StockScannerService);
+    svc.now = () => new Date(ist(9, 45) * 1000);
+    await svc.start('ORB');
+    expect(urls.every(u => u.includes('range=5d') && u.includes('interval=5m'))).toBeTrue();
+    expect(tfs).toEqual(['5m', '5m']);
+    expect(svc.hits().map(h => h.symbol)).toEqual(['AAA']);
+    expect(svc.hits()[0].orb!.side).toBe('UP');
+    expect(svc.hits()[0].orb!.entry).toBe(101.5);
+    expect(svc.failed()).toBe(0);
+  }, 10_000);
+});

@@ -137,7 +137,19 @@
     <section class="sb-card" aria-labelledby="sb-act">
       <div class="sb-card-head"><h2 id="sb-act">Last run</h2></div>
       @if (v.lastRunAt) {
-        <p class="sb-desc"><b>{{ when(v.lastRunAt) }}</b> · {{ v.lastRunNote || 'Nothing to do.' }}</p>
+        @if (v.lastRunChecks?.length) {
+          <p class="sb-desc"><b>{{ when(v.lastRunAt) }}</b></p>
+          <ul class="sb-checks" aria-label="What the last run did and didn't do">
+            @for (c of v.lastRunChecks; track $index) {
+              <li [class]="'sb-check lvl-' + c.level.toLowerCase()">
+                @if (c.level !== 'INFO') { <span class="sb-check-level">{{ c.level }}:</span>{{ ' ' }} }
+                <span>{{ c.text }}</span>
+              </li>
+            }
+          </ul>
+        } @else {
+          <p class="sb-desc"><b>{{ when(v.lastRunAt) }}</b> · {{ v.lastRunNote || 'Nothing to do.' }}</p>
+        }
       } @else {
         <p class="sb-desc">The bot hasn't run yet. It runs while NSE is open (09:15–15:30 IST, weekdays) and buys from 09:30 to 15:10.</p>
       }

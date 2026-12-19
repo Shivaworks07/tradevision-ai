@@ -3,7 +3,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
-import { BrokerService, BrokerCredentialResponse, AssetBalance, RiskProfile, ExecutedOrder } from '../../services/broker.service';
+import { BrokerService, BrokerCredentialResponse, AssetBalance, RiskProfile, ExecutedOrder, BotDecision } from '../../services/broker.service';
+import { serverTime } from '../../shared/format';
 
 /**
  * Stage 1+2+3 UI in one place: connect a broker key (testnet-validated), see balances,
@@ -179,6 +180,26 @@ export class BrokerSettingsComponent implements OnInit {
     this.rotateApiKeyValue = ''; this.rotateApiSecret = '';
     this.canary.set(null);
     if (c.mode === 'LIVE') this.loadCanary(c.id);
+    this.loadDecisions(c.id);
+  }
+
+  /** The bot's recent decisions on the selected connection; null until loaded, or when they can't be. */
+  decisions = signal<BotDecision[] | null>(null);
+  decisionsError = signal(false);
+
+  loadDecisions(credentialId: string) {
+    this.decisionsError.set(false);
+    this.decisions.set(null);
+    this.broker.decisions(credentialId).subscribe({
+      next: r => { if (this.selected()?.id === credentialId) this.decisions.set(r.data || []); },
+      error: () => { this.decisions.set(null); this.decisionsError.set(true); }
+    });
+  }
+
+  /** "21 Dec, 10:05 am" in India time; the server sends its times in UTC without a zone. */
+  decisionTime(at: string): string {
+    const t = serverTime(at);
+    return t ? new Date(t).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
   }
 
   removeCredential(c: BrokerCredentialResponse) {

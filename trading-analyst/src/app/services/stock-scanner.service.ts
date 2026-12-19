@@ -6,8 +6,10 @@ import { LiveDataService } from './live-data.service';
 import { TradeCall } from './ta-engine.service';
 import { StockAnalysisService, Candle, toWeekly, toHourlyNse } from './stock-analysis.service';
 import { istParts } from './market-hours.service';
+import { findOpeningRangeBreakout, OpeningRangeBreakout } from './opening-range';
 
-export type ScanMode = 'SWING' | 'INTRADAY';
+/** ORB: today's opening-range breakouts, from 5-minute candles. */
+export type ScanMode = 'SWING' | 'INTRADAY' | 'ORB';
 
 export interface ScanHit {
   symbol: string;
@@ -17,6 +19,8 @@ export interface ScanHit {
   /** Time of the last candle used, in seconds. */
   asOf: number;
   call: TradeCall;
+  /** ORB scans only: today's breakout. */
+  orb?: OpeningRangeBreakout;
 }
 
 interface SavedScan { mode: ScanMode; finishedAt: number; total: number; failed: number; hits: ScanHit[]; }
@@ -31,8 +35,10 @@ const RETRY_WAIT_MS = 20_000;
 /**
  * Runs the stock call over the whole stock list, one market-data request per stock: swing scans
  * read a year of daily candles (weekly candles are built from them); intraday scans read a month
- * of 15-minute candles (hourly candles are built from them). Every call that is not NEUTRAL is
- * kept, so changing the filters never needs a new scan, and the last scan survives a reload.
+ * of 15-minute candles (hourly candles are built from them); opening-range scans read 5 days of
+ * 5-minute candles and keep the stocks that broke out of today's 9:15 to 9:30 range. Every call
+ * that is not NEUTRAL is kept, so changing the filters never needs a new scan, and the last scan
+ * survives a reload.
  */
 @Injectable({ providedIn: 'root' })
 export class StockScannerService {
@@ -50,6 +56,8 @@ export class StockScannerService {
   readonly note       = signal('');
 
   private stopRequested = false;
+  /** The clock opening-range scans read; tests set it. */
+  now = () => new Date();
 
   constructor() { this.restore(); }
 
@@ -76,8 +84,10 @@ export class StockScannerService {
         const s = list[next++];
         try {
           const hit = await this.scanOne(s, mode);
-          if (hit && hit.call.signal !== 'NEUTRAL') {
-            this.hits.update(h => [...h, hit].sort((a, b) => b.call.confidence - a.call.confidence));
+          if (hit && (mode === 'ORB' ? !!hit.orb : hit.call.signal !== 'NEUTRAL')) {
+            this.hits.update(h => [...h, hit].sort(mode === 'ORB'
+              ? (a, b) => b.orb!.volumeRatio - a.orb!.volumeRatio
+              : (a, b) => b.call.confidence - a.call.confidence));
           }
           if (!hit) this.failed.update(n => n + 1);
         } catch {
@@ -97,11 +107,19 @@ export class StockScannerService {
 
   /** Analyses one stock; null when it has too little data for a call. */
   private async scanOne(s: { sym: string; name: string; sector: string }, mode: ScanMode): Promise<ScanHit | null> {
-    const candles = await this.fetch(s.sym, mode === 'SWING' ? '1y' : '1mo', mode === 'SWING' ? '1d' : '15m');
+    const [range, interval] = mode === 'SWING' ? ['1y', '1d'] : mode === 'INTRADAY' ? ['1mo', '15m'] : ['5d', '5m'];
+    const candles = await this.fetch(s.sym, range, interval);
     if (!candles.length) return null;
     const symbol = s.sym.replace('.NS', '');
     let call: TradeCall;
-    if (mode === 'SWING') {
+    let orb: OpeningRangeBreakout | undefined;
+    if (mode === 'ORB') {
+      // The breakout comes from today's candles; the call shown with it, from the 5 days of them.
+      orb = findOpeningRangeBreakout(candles, this.now()) ?? undefined;
+      if (candles.length < 20) return null;
+      const h1 = toHourlyNse(candles);
+      call = this.analysis.analyze(symbol, candles, h1.length >= 20 ? h1 : undefined, '5m');
+    } else if (mode === 'SWING') {
       // The card's swing call reads 3 months of daily candles and a year of weekly ones.
       const from = candles[candles.length - 1].time - 92 * 86_400;
       const daily = candles.filter(c => c.time >= from);
@@ -118,7 +136,7 @@ export class StockScannerService {
       call = this.analysis.analyze(symbol, m15, h1.length >= 20 ? h1 : undefined, '15m');
     }
     const last = candles[candles.length - 1];
-    return { symbol, name: s.name, sector: s.sector, price: last.close, asOf: last.time, call };
+    return { symbol, name: s.name, sector: s.sector, price: last.close, asOf: last.time, call, ...(orb ? { orb } : {}) };
   }
 
   /** One chart request; waits and retries when the server says too many requests. */

@@ -35,6 +35,20 @@ describe('BrokerSettingsComponent', () => {
 
   afterEach(() => http.verify());
 
+  it("shows the bot's recent decisions for the selected connection, marked BLOCK, SKIP or BOUGHT", () => {
+    component.select(credential);
+    http.expectOne(`${environment.apiUrl}/broker/cred1/balance`).flush({ success: true, data: [] });
+    http.expectOne(`${environment.apiUrl}/broker/risk-profile/cred1`).flush({ success: false }, { status: 404, statusText: 'Not Found' });
+    http.match(r => r.url.startsWith(`${environment.apiUrl}/broker/orders/history`)).forEach(r => r.flush({ success: true, data: { items: [], total: 0 } }));
+    http.expectOne(`${environment.apiUrl}/broker/cred1/decisions?limit=15`).flush({ success: true, data: [
+      { at: '2026-12-21T04:35:00', symbol: 'ETHUSDT', level: 'BLOCK', code: 'REJECTED_RISK_ENGINE', text: 'Risk check: Daily loss limit reached.' },
+      { at: '2026-12-21T04:30:00', symbol: 'BTCUSDT', level: 'SKIP', code: 'REJECTED_MIN_CONFIDENCE', text: 'Confidence 52% is under your minimum 60%.' },
+    ] });
+    expect(component.decisions()!.map(d => d.level)).toEqual(['BLOCK', 'SKIP']);
+    // The server's UTC time, shown in India time.
+    expect(component.decisionTime('2026-12-21T04:35:00')).toContain('10:05');
+  });
+
   it('should create', () => {
     fixture.detectChanges();
     http.expectOne(`${environment.apiUrl}/broker/list`).flush({ success: true, data: [] });

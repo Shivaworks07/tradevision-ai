@@ -163,7 +163,7 @@ public class ProxyController {
         if (rateLimited(req)) return rateLimitResponse();
         String path = req.getRequestURI().replace("/forex-api", "/v1");
         String qs   = req.getQueryString() != null ? "?" + req.getQueryString() : "";
-        String url = "https://api.frankfurter.app" + path + qs;
+        String url = "https://api.frankfurter.dev" + path + qs;
         if (userId == null) {
             return PUBLIC_FOREX.contains(path + qs) ? cachedForward(url, req) : unauthorized();
         }
@@ -215,6 +215,7 @@ public class ProxyController {
         "/v8/finance/chart/%5EBSESN?range=1d&interval=1d",
         "/v8/finance/chart/GC%3DF?range=1d&interval=1d");
     static final java.util.Set<String> PUBLIC_FOREX = java.util.Set.of("/v1/latest?from=USD&to=INR");
+    static final java.util.Set<String> COINGECKO_SHARED = java.util.Set.of("/api/v3/simple/price?ids=tether&vs_currencies=inr");
 
     /** Serves a fixed, allow-listed public request from a short server-side cache. */
     private ResponseEntity<String> cachedForward(String url, HttpServletRequest req) {
@@ -253,7 +254,10 @@ public class ProxyController {
         if (rateLimited(req)) return rateLimitResponse();
         String path = req.getRequestURI().replace("/coingecko-api", "");
         String qs   = req.getQueryString() != null ? "?" + req.getQueryString() : "";
-        return forward("https://api.coingecko.com" + path + qs, req, null);
+        String url = "https://api.coingecko.com" + path + qs;
+        // The USDT/INR rate is the same for everyone and every page asks for it, while
+        // CoinGecko's free tier limits this server's IP; one shared copy a minute is plenty.
+        return COINGECKO_SHARED.contains(path + qs) ? cachedForward(url, req) : forward(url, req, null);
     }
 
     // ── Helper ────────────────────────────────────────────────

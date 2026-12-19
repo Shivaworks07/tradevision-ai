@@ -130,4 +130,20 @@ class TaxExportServiceTest {
         when(creds.ownedCredentialForExit("u2", "c1")).thenThrow(new IllegalArgumentException("No broker credential"));
         assertThatThrownBy(() -> svc.export("u2", "c1", 2025)).isInstanceOf(IllegalArgumentException.class);
     }
+
+    @Test
+    void usdInrRates_askFrankfurterAtItsCurrentAddress() throws Exception {
+        var svc = new TaxExportService(mock(PositionRepository.class), mock(BrokerCredentialService.class));
+        var http = mock(org.springframework.web.client.RestTemplate.class);
+        var field = TaxExportService.class.getDeclaredField("http");
+        field.setAccessible(true);
+        field.set(svc, http);
+        var url = org.mockito.ArgumentCaptor.forClass(String.class);
+        when(http.getForObject(url.capture(), eq(String.class))).thenReturn("{\"rates\":{\"2026-04-01\":{\"INR\":85.1}}}");
+
+        var r = svc.usdInrRates(LocalDate.of(2026, 4, 1), LocalDate.of(2026, 4, 2));
+
+        assertThat(url.getValue()).isEqualTo("https://api.frankfurter.dev/v1/2026-03-25..2026-04-02?from=USD&to=INR");
+        assertThat(r.get(LocalDate.of(2026, 4, 1))).isEqualByComparingTo("85.1");
+    }
 }

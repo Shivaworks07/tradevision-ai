@@ -236,4 +236,40 @@ class ProxyControllerTest {
         assertThat(response.getStatusCode().value()).isEqualTo(503);
         assertThat(response.getHeaders().getFirst("Retry-After")).isEqualTo("4000");
     }
+
+    @Test
+    @DisplayName("forexApi: asks Frankfurter at its current address, api.frankfurter.dev (api.frankfurter.app now answers 301, which the proxy does not follow)")
+    void forexApi_usesCurrentFrankfurterHost() throws Exception {
+        when(distributedRateLimitService.allow(any(), any(), anyInt(), anyLong())).thenReturn(true);
+        when(request.getRequestURI()).thenReturn("/forex-api/latest");
+        when(request.getQueryString()).thenReturn("from=USD&to=INR");
+        var mockHttp = org.mockito.Mockito.mock(java.net.http.HttpClient.class);
+        injectMockHttpClient(controller, mockHttp);
+        var upstream = mockUpstreamResponse(200, "{\"rates\":{\"INR\":92.31}}");
+        var sent = org.mockito.ArgumentCaptor.forClass(java.net.http.HttpRequest.class);
+        when(mockHttp.send(sent.capture(), any(java.net.http.HttpResponse.BodyHandler.class))).thenReturn(upstream);
+
+        var response = controller.forexApi("user1", request);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        assertThat(sent.getValue().uri().toString()).isEqualTo("https://api.frankfurter.dev/v1/latest?from=USD&to=INR");
+    }
+
+    @Test
+    @DisplayName("coinGeckoApi: the USDT/INR rate every page asks for is shared from one cached copy, so CoinGecko's per-IP limit is not spent on repeats")
+    void coinGecko_tetherRate_servedFromSharedCache() throws Exception {
+        when(distributedRateLimitService.allow(any(), any(), anyInt(), anyLong())).thenReturn(true);
+        when(request.getRequestURI()).thenReturn("/coingecko-api/api/v3/simple/price");
+        when(request.getQueryString()).thenReturn("ids=tether&vs_currencies=inr");
+        var mockHttp = org.mockito.Mockito.mock(java.net.http.HttpClient.class);
+        injectMockHttpClient(controller, mockHttp);
+        var upstream = mockUpstreamResponse(200, "{\"tether\":{\"inr\":92.4}}");
+        when(mockHttp.send(any(java.net.http.HttpRequest.class), any(java.net.http.HttpResponse.BodyHandler.class))).thenReturn(upstream);
+
+        controller.coinGeckoApi("user1", request);
+        var second = controller.coinGeckoApi("user2", request);
+
+        assertThat(second.getBody()).contains("92.4");
+        verify(mockHttp, org.mockito.Mockito.times(1)).send(any(java.net.http.HttpRequest.class), any(java.net.http.HttpResponse.BodyHandler.class));
+    }
 }

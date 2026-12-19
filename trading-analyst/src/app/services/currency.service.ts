@@ -10,7 +10,8 @@ export type Currency = 'USD' | 'INR';
 @Injectable({ providedIn: 'root' })
 export class CurrencyService {
   currency = signal<Currency>('USD');
-  usdToInr = signal<number>(83.42);
+  // Shown only until the first live rate arrives (ECB reference rate, 18 Dec 2026).
+  usdToInr = signal<number>(92.31);
   rateSource = signal<string>('Default');
 
   constructor(private http: HttpClient) {
@@ -39,7 +40,7 @@ export class CurrencyService {
         this.usdToInr.set(parseFloat(data.tether.inr.toFixed(2)));
         this.rateSource.set('CoinGecko');
       }
-      // else keeps default 83.42
+      // else keeps the last rate it had
     });
   }
 

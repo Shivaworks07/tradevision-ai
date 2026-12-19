@@ -134,7 +134,7 @@ public class TaxExportService {
     /** USD/INR reference rates from Frankfurter (ECB data); empty when the service cannot be reached. */
     NavigableMap<LocalDate, BigDecimal> usdInrRates(LocalDate from, LocalDate to) {
         // A week earlier, so a sale on the first days of April still finds the previous rate.
-        String url = "https://api.frankfurter.app/v1/" + from.minusDays(7) + ".." + to + "?from=USD&to=INR";
+        String url = "https://api.frankfurter.dev/v1/" + from.minusDays(7) + ".." + to + "?from=USD&to=INR";
         try {
             return parseRates(http.getForObject(url, String.class));
         } catch (Exception e) {

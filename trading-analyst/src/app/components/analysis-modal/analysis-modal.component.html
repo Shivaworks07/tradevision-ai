@@ -130,6 +130,12 @@
                   <div class="odds-note">Built from this chart's last {{odds.poolSize}} candles. A candle that touches both counts as the stop. Past moves don't promise future ones.</div>
                 </div>
               }
+              @if (measured) {
+                <div class="tp-market tp-measured">
+                  <div class="odds-title">Measured on past prices</div>
+                  <div class="mk-line"><span>{{ measured.text }} Average result after costs: <b [class.red]="measured.negative" [class.green]="!measured.negative">{{ measured.avg }}</b> a trade.</span></div>
+                </div>
+              }
               @if (marketLines.length) {
                 <div class="tp-market">
                   <div class="odds-title">Market check</div>

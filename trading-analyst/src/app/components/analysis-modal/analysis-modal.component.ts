@@ -5,6 +5,7 @@ import { CurrencyService } from '../../services/currency.service';
 import { TradeHistoryService } from '../../services/trade-history.service';
 import { AuthService } from '../../services/auth.service';
 import { TradeOddsService, TradeOdds } from '../../services/trade-odds.service';
+import { CalibrationService, Calibration, groupFor, measuredText, rText } from '../../services/calibration.service';
 import { MarketContextService, MarketContext, MarketCheckLine, ContextCandle, marketCheck } from '../../services/market-context.service';
 
 @Component({
@@ -32,6 +33,7 @@ export class AnalysisModalComponent implements OnChanges {
   private tradeHistory = inject(TradeHistoryService);
   private oddsService  = inject(TradeOddsService);
   private marketContext = inject(MarketContextService);
+  private calibration = inject(CalibrationService);
   auth                 = inject(AuthService);
   currency             = inject(CurrencyService);
 
@@ -42,6 +44,10 @@ export class AnalysisModalComponent implements OnChanges {
   /** The market around the call: index or BTC trend, strength, turnover, volume and event days. */
   marketLines: MarketCheckLine[] = [];
   private ctx: MarketContext | null = null;
+
+  /** How calls like this did on past prices, from the server's weekly measurement. */
+  measured: { text: string; avg: string; negative: boolean } | null = null;
+  private cal: Calibration | null = null;
 
   saved = false;
   saveError: string | null = null;
@@ -55,7 +61,10 @@ export class AnalysisModalComponent implements OnChanges {
   ngOnChanges(ch: SimpleChanges) {
     const reopened = ch['visible'] && ch['visible'].currentValue && !ch['visible'].previousValue;
     this.refreshOdds();
-    if (reopened) this.marketContext.context().subscribe(c => { this.ctx = c; this.refreshMarket(); });
+    if (reopened) {
+      this.marketContext.context().subscribe(c => { this.ctx = c; this.refreshMarket(); });
+      this.calibration.view().subscribe(v => { this.cal = v?.result ?? null; this.refreshMarket(); });
+    }
     this.refreshMarket();
     if (reopened || (this.saved && this.callKey() !== this.savedKey)) {
       this.saved = false;
@@ -77,7 +86,10 @@ export class AnalysisModalComponent implements OnChanges {
 
   private refreshMarket() {
     const r = this.result;
-    if (!r || r.direction === 'WAIT' || !this.visible) { this.marketLines = []; return; }
+    if (!r || r.direction === 'WAIT' || !this.visible) { this.marketLines = []; this.measured = null; return; }
+    const g = groupFor(this.cal, this.market, r.timeframe, r.direction, r.confidence);
+    const text = g ? measuredText(g) : null;
+    this.measured = g && text ? { text, avg: rText(g.all.avgRAllAtTarget), negative: g.all.avgRAllAtTarget < 0 } : null;
     const candles = this.candles?.length ? this.candles
       : (r.rawCandles || []).map(([time, open, high, low, close, volume]) => ({ time, open, high, low, close, volume }));
     this.marketLines = marketCheck(this.ctx, this.market, this.symbol, r.direction, r.timeframe, candles);

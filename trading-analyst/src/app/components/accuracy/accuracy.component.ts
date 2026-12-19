@@ -17,11 +17,12 @@ interface PeriodStats {
 }
 
 import { PagerComponent } from '../../shared/pager.component';
+import { MeasuredRecordComponent } from '../measured-record/measured-record.component';
 import { serverTime } from '../../shared/format';
 
 @Component({
     selector: 'app-accuracy',
-    imports: [CommonModule, PagerComponent, RouterLink],
+    imports: [CommonModule, PagerComponent, RouterLink, MeasuredRecordComponent],
     templateUrl: './accuracy.component.html',
     changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./accuracy.component.scss']

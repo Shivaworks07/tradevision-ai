@@ -45,6 +45,7 @@ export class StockBotComponent implements OnInit, OnDestroy {
   strengthFilter = false;
   liquidityFilter = false;
   eventDayPause = false;
+  skipLosingSetups = false;
   livePin = '';
   liveOtp = '';
   codeSent = signal(false);
@@ -78,6 +79,7 @@ export class StockBotComponent implements OnInit, OnDestroy {
     this.strengthFilter = !!v.strengthFilter;
     this.liquidityFilter = !!v.liquidityFilter;
     this.eventDayPause = !!v.eventDayPause;
+    this.skipLosingSetups = !!v.skipLosingSetups;
     this.livePin = '';
     this.liveOtp = '';
     this.codeSent.set(false);
@@ -130,6 +132,7 @@ export class StockBotComponent implements OnInit, OnDestroy {
       strengthFilter: this.strengthFilter,
       liquidityFilter: this.liquidityFilter,
       eventDayPause: this.eventDayPause,
+      skipLosingSetups: this.skipLosingSetups,
       pin: this.switchingToLive ? this.livePin : undefined,
       otp: this.switchingToLive ? this.liveOtp.trim() : undefined,
     }).subscribe({

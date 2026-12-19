@@ -1,7 +1,7 @@
 import { Component, OnInit, inject, signal, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { AuthService } from '../../services/auth.service';
-import { CalibrationService, CalibrationView, CalibrationGroup, MIN_MEASURED, rText } from '../../services/calibration.service';
+import { CalibrationService, CalibrationView, CalibrationGroup, MIN_MEASURED, rText, losingLately } from '../../services/calibration.service';
 import { serverTime } from '../../shared/format';
 
 /**
@@ -25,6 +25,7 @@ export class MeasuredRecordComponent implements OnInit {
   runMessage = signal('');
   readonly min = MIN_MEASURED;
   readonly r = rText;
+  readonly losing = losingLately;
 
   ngOnInit() { this.load(); }
 

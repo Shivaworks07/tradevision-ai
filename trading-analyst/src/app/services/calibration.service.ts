@@ -23,6 +23,8 @@ export interface CalibrationGroup {
   all: CalibrationStats;
   older: CalibrationStats;
   recent: CalibrationStats;
+  /** The last 90 days of the data; missing in results saved before it was added. */
+  lately?: CalibrationStats | null;
 }
 
 export interface ExitComparison { market: string; timeframe: string; older: CalibrationStats; recent: CalibrationStats; verdict: string; }
@@ -67,6 +69,18 @@ export function measuredText(g: CalibrationGroup): string | null {
     + `in ${g.all.target1Pct}% of ${n(g.all.trades)} past cases`;
   if (g.recent.trades >= MIN_MEASURED && g.recent.target1Pct != null) s += ` (the last year: ${g.recent.target1Pct}% of ${n(g.recent.trades)})`;
   return s + '.';
+}
+
+/** Losing lately: 30 calls or more in the last 90 days, losing on average after costs (as the bots judge it). */
+export function losingLately(g: CalibrationGroup | null): boolean {
+  return !!g?.lately && g.lately.trades >= MIN_MEASURED && g.lately.avgRAllAtTarget < 0;
+}
+
+/** "Calls like this lost -0.21R a trade over 64 calls in the last 90 days." */
+export function latelyText(g: CalibrationGroup): string | null {
+  const l = g.lately;
+  if (!l || l.trades < MIN_MEASURED) return null;
+  return `Over the last 90 days calls like this ${l.avgRAllAtTarget < 0 ? 'lost' : 'made'} ${rText(l.avgRAllAtTarget)} a trade over ${l.trades.toLocaleString('en-US')} calls.`;
 }
 
 /** "+0.12R" */

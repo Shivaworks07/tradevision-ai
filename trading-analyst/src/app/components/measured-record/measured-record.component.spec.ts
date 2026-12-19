@@ -23,13 +23,15 @@ describe('MeasuredRecordComponent', () => {
   }
 
   it('lists the measured groups with the older years and the last year apart, and the exits verdict', () => {
-    const c = calibration([group(), group({ bucket: '80+', all: { trades: 5, target1First: 1, stopFirst: 1, target1Pct: 20, avgRAllAtTarget: 0, avgRHalfAndTrail: 0 } })]);
+    const c = calibration([group({ lately: { trades: 64, target1First: 20, stopFirst: 40, target1Pct: 31, avgRAllAtTarget: -0.21, avgRHalfAndTrail: -0.1 } }), group({ bucket: '80+', all: { trades: 5, target1First: 1, stopFirst: 1, target1Pct: 20, avgRAllAtTarget: 0, avgRHalfAndTrail: 0 } })]);
     c.exits = [{ market: 'CRYPTO', timeframe: '1h', older: group().older, recent: group().recent,
       verdict: 'Neither way of selling did clearly better in both periods: keep selling all at Target 1.' }];
     const el = create({ running: false, result: c });
     const rows = el.querySelectorAll('.groups .mr-row:not(.mr-th)');
     expect(rows.length).toBe(1);   // the group of 5 calls is too small to show
     expect(rows[0].textContent).toContain('49% / 45%');
+    expect(rows[0].querySelector('.lately')!.textContent).toContain('-0.21R');
+    expect(rows[0].querySelector('.lately')!.textContent).toContain('64 calls · losing lately');
     expect(el.querySelector('.exits')!.textContent).toContain('keep selling all at Target 1');
     expect(el.querySelector('.mr-run')).toBeNull();
   });

@@ -127,8 +127,9 @@ describe('StockBotComponent', () => {
     comp.liquidityFilter = true;
     comp.save();
     expect(api.saveSettings).toHaveBeenCalledWith(jasmine.objectContaining({
-      niftyTrendFilter: true, strengthFilter: false, liquidityFilter: true, eventDayPause: true,
+      niftyTrendFilter: true, strengthFilter: false, liquidityFilter: true, eventDayPause: true, skipLosingSetups: false,
     }));
+    expect(el.textContent).toContain('Skip setups losing lately');
     expect(comp.liquidityFilter).toBeFalse();   // the server's answer is applied
   });
 

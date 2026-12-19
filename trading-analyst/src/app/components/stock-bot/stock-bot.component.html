@@ -144,6 +144,10 @@
             <span><b>Pause on RBI policy days</b><small>No new buys on the day of an RBI rate decision.</small></span>
             <input type="checkbox" name="eventDayPause" [(ngModel)]="eventDayPause" class="sb-toggle">
           </label>
+          <label class="sb-toggle-row">
+            <span><b>Skip setups losing lately</b><small>Skips buy calls of a kind (by confidence) that lost on average over its last 90 days on past prices. See Track Record.</small></span>
+            <input type="checkbox" name="skipLosingSetups" [(ngModel)]="skipLosingSetups" class="sb-toggle">
+          </label>
         </fieldset>
 
         <div class="sb-actions full">

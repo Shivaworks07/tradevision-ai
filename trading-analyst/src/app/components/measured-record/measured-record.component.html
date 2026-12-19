@@ -40,6 +40,7 @@
       <div class="mr-row mr-th" role="row">
         <span role="columnheader">Calls</span><span role="columnheader">Confidence</span><span role="columnheader">Past cases</span>
         <span role="columnheader">Target 1 first: older / last year</span><span role="columnheader">Average result</span>
+        <span role="columnheader">Last 90 days</span>
       </div>
       @for (g of rows(); track g.market + g.timeframe + g.direction + g.bucket) {
         <div class="mr-row" role="row">
@@ -48,9 +49,13 @@
           <span role="cell" class="num">{{ g.all.trades | number }}</span>
           <span role="cell" class="num">{{ g.older.target1Pct ?? '–' }}% / {{ g.recent.trades >= min ? (g.recent.target1Pct + '%') : 'too few' }}</span>
           <span role="cell" class="num" [class.neg]="g.all.avgRAllAtTarget < 0">{{ r(g.all.avgRAllAtTarget) }}</span>
+          <span role="cell" class="num lately" [class.neg]="losing(g)">
+            @if (g.lately && g.lately.trades >= min) { {{ r(g.lately.avgRAllAtTarget) }}<small>{{ g.lately.trades }} calls{{ losing(g) ? ' · losing lately' : '' }}</small> } @else { too few }
+          </span>
         </div>
       }
     </div>
+    <p class="mr-note">"Losing lately" means 30 calls or more in the last 90 days, losing on average after costs. With "Skip setups losing lately" on, a bot skips those calls.</p>
     @for (n of res.notes; track n) { <p class="mr-note">{{ n }}</p> }
     <p class="mr-note">Calls are the engine's own, on the same candles the bots read; screens can add their own checks on top. A candle that touches both the stop and the target counts as the stop. Past results don't promise future ones.</p>
   }

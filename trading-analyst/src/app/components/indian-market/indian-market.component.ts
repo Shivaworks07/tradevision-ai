@@ -22,6 +22,7 @@ import { SignalAlertService } from '../../services/signal-alert.service';
 import { StockScannerComponent } from '../stock-scanner/stock-scanner.component';
 import { ScanHit } from '../../services/stock-scanner.service';
 import { OpeningRangeBreakout } from '../../services/opening-range';
+import { SquareOffReminderService } from '../../services/square-off-reminder.service';
 
 @Component({
     selector: 'app-indian-market',
@@ -37,6 +38,7 @@ export class IndianMarketComponent implements OnInit, OnDestroy {
   private tradeHistory = inject(TradeHistoryService);
   private stockAnalysis = inject(StockAnalysisService);
   hours = inject(MarketHoursService);
+  squareOff = inject(SquareOffReminderService);
   private signalAlerts = inject(SignalAlertService);
   selectedForHistory = '';
   historyRefresh = 0;

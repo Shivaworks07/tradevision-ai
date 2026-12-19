@@ -249,3 +249,7 @@
 
 .closed-chip { color:var(--tv-red) !important; background:color-mix(in srgb, var(--tv-red) 10%, transparent) !important; border-color:color-mix(in srgb, var(--tv-red) 25%, transparent) !important; }
 .call-guide .closed-note { color:var(--tv-gold); }
+.square-off-banner { margin:0 0 14px; padding:10px 14px; border-radius:10px; font-size:13px; line-height:1.5; color:var(--tv-text-1);
+  background:color-mix(in srgb, var(--tv-gold) 12%, transparent); border:1px solid color-mix(in srgb, var(--tv-gold) 45%, transparent);
+  b { color:var(--tv-gold); }
+}

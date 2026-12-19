@@ -17,6 +17,17 @@
     </div>
   </div>
 
+  @if (hours.nse().open && squareOff.inWindow()) {
+    <div class="square-off-banner" role="status">
+      ⏰ <b>{{squareOff.minutesLeft() ? 'Close intraday trades in the next ' + squareOff.minutesLeft() + ' min.' : 'Intraday square-off has started.'}}</b>
+      Angel One closes open intraday (MIS) stock positions itself at 3:15 PM.
+      @if (squareOff.openIntraday().length) {
+        Intraday calls you saved today that are still open: <b>{{squareOff.openIntraday().join(', ')}}</b>.
+      }
+      The stock bot buys for delivery, so its trades are not affected.
+    </div>
+  }
+
   <!-- Index Bar -->
   <div class="index-bar">
     <div class="index-pill">

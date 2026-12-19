@@ -73,6 +73,7 @@ describe('BrokerSettingsComponent', () => {
         correlationGroups: { 'majors': ['BTCUSDT', 'ETHUSDT'] }, // deliberately configured
         correlationGroupCaps: { 'majors': 60 }, // deliberately configured
         btcTrendFilter: true, // a market filter turned on
+        skipLosingSetups: true,
         tradingHalted: false, haltReason: '', liveAutoTradeAuthorized: false
       }
     });
@@ -89,6 +90,7 @@ describe('BrokerSettingsComponent', () => {
     expect(saveReq.request.body.correlationGroupCaps).toEqual({ 'majors': 60 });
     expect(saveReq.request.body.btcTrendFilter).toBeTrue();
     expect(saveReq.request.body.eventDayPause).toBeFalse();
+    expect(saveReq.request.body.skipLosingSetups).toBeTrue();
     saveReq.flush({ success: true, data: {} });
   });
 

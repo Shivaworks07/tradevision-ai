@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { CalibrationService, Calibration, CalibrationGroup, CalibrationStats, groupFor, measuredText, confidenceBucket, rText } from './calibration.service';
+import { CalibrationService, Calibration, CalibrationGroup, CalibrationStats, groupFor, measuredText, confidenceBucket, rText, losingLately, latelyText } from './calibration.service';
 import { environment } from '../../environments/environment';
 
 const stats = (trades: number, pct: number | null, a = 0.1, b = 0.12): CalibrationStats =>
@@ -30,6 +30,15 @@ describe('calibration helpers', () => {
     expect(measuredText(group({ all: stats(12, 50) }))).toBeNull();
     expect(rText(0.123)).toBe('+0.12R');
     expect(rText(-0.2)).toBe('-0.20R');
+  });
+
+  it('flags a kind of call losing over its last 90 days, with 30 calls or more', () => {
+    expect(losingLately(group({ lately: stats(64, 30, -0.21) }))).toBeTrue();
+    expect(latelyText(group({ lately: stats(64, 30, -0.21) }))).toBe('Over the last 90 days calls like this lost -0.21R a trade over 64 calls.');
+    expect(losingLately(group({ lately: stats(20, 30, -0.5) }))).toBeFalse();
+    expect(losingLately(group({ lately: stats(64, 50, 0.1) }))).toBeFalse();
+    expect(losingLately(group())).toBeFalse();   // saved before the last 90 days were counted
+    expect(latelyText(group())).toBeNull();
   });
 });
 

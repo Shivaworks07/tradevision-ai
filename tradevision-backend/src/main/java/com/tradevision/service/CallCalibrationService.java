@@ -45,6 +45,7 @@ public class CallCalibrationService {
     static final List<String> COINS = List.of("BTCUSDT", "ETHUSDT", "SOLUSDT", "BNBUSDT", "XRPUSDT");
     static final Duration CRYPTO_HISTORY = Duration.ofDays(730);
     static final Duration RECENT = Duration.ofDays(365);
+    static final Duration LATELY = Duration.ofDays(90);
     static final Duration EVERY = Duration.ofDays(7);
     /** Binance spot fee per side plus slippage per side, both ways. */
     static final double CRYPTO_COST = 2 * (0.001 + 0.0005);
@@ -87,6 +88,33 @@ public class CallCalibrationService {
 
     public Optional<CallCalibration> latest() {
         return repo.findById(CallCalibration.LATEST);
+    }
+
+    private volatile CallCalibration cached;
+    private volatile Instant cachedAt = Instant.EPOCH;
+
+    /**
+     * The measured group of a call, when that kind of call has been losing lately: for the bots'
+     * "skip setups losing lately" switch. Read from the database at most every 10 minutes. Empty
+     * when nothing has been measured, so with no record the switch skips nothing.
+     */
+    public Optional<CallCalibration.Group> losingLately(String market, String timeframe, String direction, double confidence) {
+        if (cachedAt.isBefore(clock.instant().minus(Duration.ofMinutes(10)))) {
+            try {
+                cached = latest().orElse(null);
+            } catch (RuntimeException e) {
+                log.warn("[Calibration] could not read the measured record: {}", e.getMessage());
+            }
+            cachedAt = clock.instant();
+        }
+        CallCalibration c = cached;
+        if (c == null || c.getGroups() == null) return Optional.empty();
+        String tf = timeframe == null ? "" : timeframe.toLowerCase(Locale.ROOT);
+        String bucket = CallSimulator.bucket(confidence);
+        return c.getGroups().stream()
+            .filter(g -> g.market().equals(market) && g.timeframe().equals(tf) && g.direction().equals(direction)
+                && g.bucket().equals(bucket) && g.losingLately())
+            .findFirst();
     }
 
     public boolean isRunning() { return running.get(); }
@@ -191,7 +219,8 @@ public class CallCalibrationService {
         notes.add("Crypto: " + coins + " coins, hourly candles over about two years to "
             + Instant.ofEpochMilli(lastTime).toString().substring(0, 10)
             + ", also grouped into 4-hour and daily ones. Costs: 0.1% fee and 0.05% slippage each way.");
-        byTf.forEach((tf, trades) -> summarise("CRYPTO", tf, trades, recentFrom, groups, exits));
+        long latelyFrom = lastTime - LATELY.toMillis();
+        byTf.forEach((tf, trades) -> summarise("CRYPTO", tf, trades, recentFrom, latelyFrom, groups, exits));
     }
 
     private void measureStocks(List<CallCalibration.Group> groups, List<CallCalibration.ExitComparison> exits,
@@ -216,7 +245,7 @@ public class CallCalibrationService {
             "NSE stocks: %d of the Nifty 100, daily candles over about five years to %s. Costs: the stock bot's own "
                 + "charges on a ₹5,000 delivery trade, %.2f%% both ways.",
             read, Instant.ofEpochMilli(lastTime).toString().substring(0, 10), STOCK_COST * 100));
-        summarise("STOCK", "1d", trades, lastTime - RECENT.toMillis(), groups, exits);
+        summarise("STOCK", "1d", trades, lastTime - RECENT.toMillis(), lastTime - LATELY.toMillis(), groups, exits);
     }
 
     private List<CallSimulator.Trade> replay(List<Candle> candles, int window, String tf, double cost) {
@@ -247,7 +276,7 @@ public class CallCalibrationService {
         return out;
     }
 
-    static void summarise(String market, String tf, List<CallSimulator.Trade> trades, long recentFrom,
+    static void summarise(String market, String tf, List<CallSimulator.Trade> trades, long recentFrom, long latelyFrom,
                           List<CallCalibration.Group> groups, List<CallCalibration.ExitComparison> exits) {
         if (trades.isEmpty()) return;
         Map<String, List<CallSimulator.Trade>> byKey = trades.stream().collect(Collectors.groupingBy(
@@ -257,7 +286,8 @@ public class CallCalibrationService {
             List<CallSimulator.Trade> ts = e.getValue();
             groups.add(new CallCalibration.Group(market, tf, k[0], k[1], recentFrom, CallSimulator.Stats.of(ts),
                 CallSimulator.Stats.of(ts.stream().filter(t -> t.time() < recentFrom).toList()),
-                CallSimulator.Stats.of(ts.stream().filter(t -> t.time() >= recentFrom).toList())));
+                CallSimulator.Stats.of(ts.stream().filter(t -> t.time() >= recentFrom).toList()),
+                CallSimulator.Stats.of(ts.stream().filter(t -> t.time() >= latelyFrom).toList())));
         });
         CallSimulator.Stats older = CallSimulator.Stats.of(trades.stream().filter(t -> t.time() < recentFrom).toList());
         CallSimulator.Stats recent = CallSimulator.Stats.of(trades.stream().filter(t -> t.time() >= recentFrom).toList());

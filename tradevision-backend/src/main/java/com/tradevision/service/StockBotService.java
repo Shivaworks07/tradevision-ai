@@ -120,6 +120,12 @@ public class StockBotService {
     @org.springframework.beans.factory.annotation.Autowired
     void setMarketContext(MarketContextService market) { this.market = market; }
 
+    /** The measured record of past calls, for the "skip setups losing lately" switch. May be null in tests. */
+    private CallCalibrationService calibration;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setCalibration(CallCalibrationService calibration) { this.calibration = calibration; }
+
     void setClock(Clock clock) { this.clock = clock; orders.setClock(clock); }
 
     ZonedDateTime now() { return ZonedDateTime.now(clock).withZoneSameInstant(IST); }
@@ -130,11 +136,12 @@ public class StockBotService {
 
     public record SettingsRequest(Boolean botEnabled, Boolean live, Double maxPerTradeInr, Integer maxOpenTrades,
                                   Integer minConfidence, Double dailyLossLimitInr, String pin, String watchList, String otp,
-                                  Boolean niftyTrendFilter, Boolean strengthFilter, Boolean liquidityFilter, Boolean eventDayPause) {
+                                  Boolean niftyTrendFilter, Boolean strengthFilter, Boolean liquidityFilter, Boolean eventDayPause,
+                                  Boolean skipLosingSetups) {
         public SettingsRequest(Boolean botEnabled, Boolean live, Double maxPerTradeInr, Integer maxOpenTrades,
                                Integer minConfidence, Double dailyLossLimitInr, String pin, String watchList, String otp) {
             this(botEnabled, live, maxPerTradeInr, maxOpenTrades, minConfidence, dailyLossLimitInr, pin, watchList, otp,
-                null, null, null, null);
+                null, null, null, null, null);
         }
     }
 
@@ -166,6 +173,7 @@ public class StockBotService {
         v.put("strengthFilter", a.isStrengthFilter());
         v.put("liquidityFilter", a.isLiquidityFilter());
         v.put("eventDayPause", a.isEventDayPause());
+        v.put("skipLosingSetups", a.isSkipLosingSetups());
         v.put("watchList", a.scansNifty100() ? StockBotAccount.WATCH_STARRED_NIFTY100 : StockBotAccount.WATCH_STARRED);
         v.put("scanSize", NseUniverse.NIFTY_100.size());
         v.put("lastScanAt", a.getLastScanAt());
@@ -273,6 +281,7 @@ public class StockBotService {
         if (req.strengthFilter() != null) a.setStrengthFilter(req.strengthFilter());
         if (req.liquidityFilter() != null) a.setLiquidityFilter(req.liquidityFilter());
         if (req.eventDayPause() != null) a.setEventDayPause(req.eventDayPause());
+        if (req.skipLosingSetups() != null) a.setSkipLosingSetups(req.skipLosingSetups());
         if (req.watchList() != null) {
             if (!StockBotAccount.WATCH_STARRED.equals(req.watchList())
                     && !StockBotAccount.WATCH_STARRED_NIFTY100.equals(req.watchList())) {
@@ -512,6 +521,8 @@ public class StockBotService {
         final Map<String, Double> tooPricey = new TreeMap<>();
         final Map<String, Double> thin = new TreeMap<>();
         final Map<String, Double> weakerThanNifty = new TreeMap<>();
+        final Map<String, Double> losingLately = new TreeMap<>();
+        String losingGroup;
 
         void report(RunNotes notes, StockBotAccount a) {
             if (!underConfidence.isEmpty()) {
@@ -536,6 +547,10 @@ public class StockBotService {
             if (!thin.isEmpty()) {
                 notes.detail(RunCheck.SKIP, "Buy calls trading under ₹10 crore a day (liquidity filter): "
                     + list(thin, v -> "₹" + String.format(java.util.Locale.ROOT, "%.1f", v / 1e7) + " crore") + ".");
+            }
+            if (!losingLately.isEmpty()) {
+                notes.detail(RunCheck.SKIP, "Buy calls of a kind that has been losing lately (" + losingGroup
+                    + "; past-record filter): " + list(losingLately, v -> Math.round(v) + "%") + ".");
             }
             if (badLevels > 0) notes.detail(RunCheck.SKIP, plural(badLevels, "buy call") + " with the price already past the stop or target.");
             if (noBuyCall > 0) notes.detail(RunCheck.SKIP, plural(noBuyCall, "stock") + " with no buy call right now.");
@@ -685,6 +700,16 @@ public class StockBotService {
             if (a.isStrengthFilter() && nifty.isPresent()) {
                 double rs = MarketContextService.strengthVsNifty(daily, nifty.get());
                 if (rs <= 0) { skips.weakerThanNifty.put(sym, rs); continue; }
+            }
+            if (a.isSkipLosingSetups() && calibration != null) {
+                var losing = calibration.losingLately("STOCK", "1d", "LONG", sig.confidence());
+                if (losing.isPresent()) {
+                    var l = losing.get().lately();
+                    skips.losingLately.put(sym, sig.confidence());
+                    skips.losingGroup = String.format(java.util.Locale.ROOT, "%s%% confidence: %+.2fR a trade over %d calls in the last 90 days",
+                        losing.get().bucket(), l.avgRAllAtTarget(), l.trades());
+                    continue;
+                }
             }
             picks.add(new Pick(sym, w.getValue(), price, sig));
         }

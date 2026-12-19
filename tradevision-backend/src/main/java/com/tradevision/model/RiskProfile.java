@@ -235,6 +235,8 @@ public class RiskProfile {
      *  below its 50-day average, and none on US Fed decision or inflation-report days. */
     private boolean btcTrendFilter = false;
     private boolean eventDayPause = false;
+    /** Off until turned on: skip calls of a kind that has been losing lately on past prices. */
+    private boolean skipLosingSetups = false;
     private boolean autoTradeHalted = false;
     private String autoTradeHaltReason;
 

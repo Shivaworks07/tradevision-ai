@@ -56,6 +56,8 @@ export interface StockBotView {
   strengthFilter?: boolean;
   liquidityFilter?: boolean;
   eventDayPause?: boolean;
+  /** Skips buy calls of a kind that has been losing lately on past prices. Off by default. */
+  skipLosingSetups?: boolean;
   lastScanAt?: string;
   lastLoginAt?: string;
   lastError?: string;
@@ -81,6 +83,7 @@ export interface StockBotSettings {
   strengthFilter?: boolean;
   liquidityFilter?: boolean;
   eventDayPause?: boolean;
+  skipLosingSetups?: boolean;
   pin?: string;
   /** The emailed code, needed with the PIN to switch to live. */
   otp?: string;

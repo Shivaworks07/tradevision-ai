@@ -30,6 +30,8 @@ export interface RiskProfile {
   btcTrendFilter?: boolean;
   /** No new buys on a US Fed rate decision or inflation (CPI) report day. Off by default. */
   eventDayPause?: boolean;
+  /** Skip calls of a kind that has been losing lately on past prices. Off by default. */
+  skipLosingSetups?: boolean;
   id: string; credentialId: string; autoTradeEnabled: boolean;
   enabledSymbols: string[]; minConfidence: number;
   maxPositionQuoteAmount: number; maxConcurrentTrades: number;
@@ -134,7 +136,7 @@ export class BrokerService {
     credentialId: string; autoTradeEnabled: boolean; enabledSymbols: string[];
     minConfidence: number; maxPositionQuoteAmount: number; maxConcurrentTrades: number;
     dailyLossLimitQuote: number; riskPerTradePercent: number;
-    trailingStopEnabled?: boolean; btcTrendFilter?: boolean; eventDayPause?: boolean; stepUpOtp?: string;
+    trailingStopEnabled?: boolean; btcTrendFilter?: boolean; eventDayPause?: boolean; skipLosingSetups?: boolean; stepUpOtp?: string;
     // Optional so a caller that doesn't pass them keeps the backend DTO's existing
     // "disabled" default; the settings form passes them so a user can configure
     // the LIVE-required limits.

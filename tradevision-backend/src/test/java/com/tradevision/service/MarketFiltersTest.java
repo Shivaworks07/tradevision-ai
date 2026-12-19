@@ -80,4 +80,34 @@ class MarketFiltersTest {
             .isEqualTo("US Federal Reserve rate decision today: no new buys (event-day pause).");
         assertThat(BotDecisionService.level("REJECTED_BTC_TREND")).isEqualTo("BLOCK");
     }
+
+    @Test
+    void theCryptoBotSkipsCallsOfAKindThatHasBeenLosingLatelyOnlyWithTheSwitchOn() {
+        AutoTradeService svc = mock(AutoTradeService.class, withSettings().defaultAnswer(CALLS_REAL_METHODS));
+        CallCalibrationService cal = mock(CallCalibrationService.class);
+        var lately = new CallSimulator.Stats(40, 12, 25, 30.0, -0.12, -0.1);
+        when(cal.losingLately("CRYPTO", "1h", "LONG", 72)).thenReturn(Optional.of(new com.tradevision.model.CallCalibration.Group(
+            "CRYPTO", "1h", "LONG", "70-80", 0, lately, lately, lately, lately)));
+        RiskProfile p = new RiskProfile();
+        assertThat(svc.losingSetupSkip(p, "1h", "LONG", 72)).isNull();     // no record wired yet
+        svc.setCalibration(cal);
+        assertThat(svc.losingSetupSkip(p, "1h", "LONG", 72)).isNull();     // switch off
+        p.setSkipLosingSetups(true);
+        assertThat(svc.losingSetupSkip(p, "1h", "LONG", 72)).isEqualTo(
+            "Buy calls on 1h with 70-80% confidence have been losing lately (-0.12R a trade over 40 calls in the last 90 days): skipped.");
+        assertThat(svc.losingSetupSkip(p, "1h", "LONG", 85)).isNull();     // another kind
+        assertThat(BotDecisionService.level("REJECTED_LOSING_SETUP")).isEqualTo("SKIP");
+    }
+
+    @Test
+    void losingLatelyNeedsThirtyRecentCallsLosingOnAverage() {
+        var g = (java.util.function.BiFunction<Integer, Double, com.tradevision.model.CallCalibration.Group>) (n, r) ->
+            new com.tradevision.model.CallCalibration.Group("CRYPTO", "1h", "LONG", "70-80", 0, null, null, null,
+                new CallSimulator.Stats(n, 0, 0, 0.0, r, r));
+        assertThat(g.apply(30, -0.01).losingLately()).isTrue();
+        assertThat(g.apply(29, -0.5).losingLately()).isFalse();
+        assertThat(g.apply(60, 0.0).losingLately()).isFalse();
+        assertThat(new com.tradevision.model.CallCalibration.Group("CRYPTO", "1h", "LONG", "70-80", 0, null, null, null, null)
+            .losingLately()).isFalse();   // saved before "lately" existed
+    }
 }

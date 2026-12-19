@@ -132,8 +132,16 @@
               }
               @if (measured) {
                 <div class="tp-market tp-measured">
-                  <div class="odds-title">Measured on past prices</div>
+                  <div class="odds-title">Measured on past prices
+                    @if (measured.losing) { <span class="mk-losing">Past record: losing lately</span> }
+                  </div>
                   <div class="mk-line"><span>{{ measured.text }} Average result after costs: <b [class.red]="measured.negative" [class.green]="!measured.negative">{{ measured.avg }}</b> a trade.</span></div>
+                  @if (measured.lately) {
+                    <div class="mk-line" [class.mk-warn]="measured.losing">
+                      @if (measured.losing) { <span class="mk-dot" aria-hidden="true">!</span> }
+                      <span>{{ measured.lately }}@if (measured.losing) { The bots skip these when "Skip setups losing lately" is on.}</span>
+                    </div>
+                  }
                 </div>
               }
               @if (marketLines.length) {

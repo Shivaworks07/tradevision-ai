@@ -203,6 +203,96 @@ class StockBotServiceTest {
             .anyMatch(t -> t.startsWith("Outside buying hours"));
     }
 
+    private MarketContextService market(double close, double ema50, double change3m) {
+        MarketContextService m = mock(MarketContextService.class);
+        when(m.nifty()).thenReturn(Optional.of(new MarketContextService.Trend("NIFTY 50", close, close, ema50, 0, change3m, 0)));
+        bot.setMarketContext(m);
+        return m;
+    }
+
+    @Test
+    void theNiftyTrendFilterStopsBuysWhileNiftyIsBelowItsAverage() {
+        favorites.add("RELIANCE");
+        quote("RELIANCE", 1200);
+        signal("LONG", 80, 1150, 1260);
+        market(24_000, 25_000, 0);
+
+        // Off: the bot still buys, and says where NIFTY is.
+        bot.runFor(account, at("2026-12-21T05:30:00Z"));
+        assertThat(store).hasSize(1);
+        assertThat(account.getLastRunChecks()).extracting(StockBotAccount.RunCheck::getText)
+            .anyMatch(t -> t.startsWith("NIFTY is below its 50-day average (24,000 against 25,000)") && t.contains("filter is off"));
+
+        store.clear();
+        account.setNiftyTrendFilter(true);
+        bot.runFor(account, at("2026-12-21T05:30:00Z"));
+        assertThat(store).isEmpty();
+        assertThat(account.getLastRunChecks()).extracting(StockBotAccount.RunCheck::getLevel, StockBotAccount.RunCheck::getText)
+            .contains(org.assertj.core.groups.Tuple.tuple("BLOCK",
+                "NIFTY is below its 50-day average (24,000 against 25,000): no new buys while the market filter is on."));
+    }
+
+    @Test
+    void aMarketFilterThatCantReadNiftyBuysNothing() {
+        favorites.add("RELIANCE");
+        quote("RELIANCE", 1200);
+        signal("LONG", 80, 1150, 1260);
+        MarketContextService m = mock(MarketContextService.class);
+        when(m.nifty()).thenReturn(Optional.empty());
+        bot.setMarketContext(m);
+        account.setStrengthFilter(true);
+
+        bot.runFor(account, at("2026-12-21T05:30:00Z"));
+
+        assertThat(store).isEmpty();
+        assertThat(account.getLastRunChecks()).extracting(StockBotAccount.RunCheck::getLevel).contains("BLOCK");
+    }
+
+    @Test
+    void theStrengthAndLiquidityFiltersSkipWeakAndThinStocks() {
+        favorites.add("RELIANCE");
+        quote("RELIANCE", 1200);                         // flat for months, 1,000 shares a day
+        signal("LONG", 80, 1150, 1260);
+        market(26_000, 25_000, 0.05);                    // NIFTY up 5% in 3 months
+
+        account.setStrengthFilter(true);
+        bot.runFor(account, at("2026-12-21T05:30:00Z"));
+        assertThat(store).isEmpty();
+        assertThat(account.getLastRunChecks()).extracting(StockBotAccount.RunCheck::getText)
+            .contains("Buy calls weaker than NIFTY over 3 months (strength filter): RELIANCE -5.0%.");
+
+        account.setStrengthFilter(false);
+        account.setLiquidityFilter(true);
+        bot.runFor(account, at("2026-12-21T05:30:00Z"));
+        assertThat(store).isEmpty();
+        assertThat(account.getLastRunChecks()).extracting(StockBotAccount.RunCheck::getText)
+            .contains("Buy calls trading under ₹10 crore a day (liquidity filter): RELIANCE ₹0.1 crore.");
+
+        account.setLiquidityFilter(false);
+        bot.runFor(account, at("2026-12-21T05:30:00Z"));
+        assertThat(store).hasSize(1);
+    }
+
+    @Test
+    void theEventDayPauseStopsBuysOnAnRbiPolicyDay() {
+        favorites.add("RELIANCE");
+        quote("RELIANCE", 1200);
+        signal("LONG", 80, 1150, 1260);
+        account.setEventDayPause(true);
+        kit.clock = java.time.Clock.fixed(Instant.parse("2027-02-05T05:30:00Z"), ZoneOffset.UTC);
+        quote("RELIANCE", 1200);
+        bot = kit.newBot();
+
+        bot.runFor(account, at("2027-02-05T05:30:00Z"));        // Friday 11:00 IST
+
+        assertThat(store).isEmpty();
+        assertThat(account.getLastRunChecks()).extracting(StockBotAccount.RunCheck::getText)
+            .contains("RBI policy decision today: no new buys (event-day pause).");
+        assertThat(bot.updateSettings("u1", new StockBotService.SettingsRequest(null, null, null, null, null, null, null, null, null,
+            true, true, true, false)).isEventDayPause()).isFalse();
+        assertThat(account.isNiftyTrendFilter() && account.isStrengthFilter() && account.isLiquidityFilter()).isTrue();
+    }
+
     @Test
     void paperTradesCloseAtTheStopTheTargetOrAConfidentSellCall() {
         StockBotTrade a = paperTrade("AAA", 100, 95, 110);

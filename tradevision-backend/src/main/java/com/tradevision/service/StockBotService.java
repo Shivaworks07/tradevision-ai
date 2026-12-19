@@ -114,6 +114,12 @@ public class StockBotService {
         this.safety = safety;
     }
 
+    /** The market filters' data; without it (some tests) a filter that is on stops new buys. */
+    private MarketContextService market;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setMarketContext(MarketContextService market) { this.market = market; }
+
     void setClock(Clock clock) { this.clock = clock; orders.setClock(clock); }
 
     ZonedDateTime now() { return ZonedDateTime.now(clock).withZoneSameInstant(IST); }
@@ -123,7 +129,14 @@ public class StockBotService {
     public record ConnectRequest(String clientCode, String apiKey, String pin, String totpSecret) {}
 
     public record SettingsRequest(Boolean botEnabled, Boolean live, Double maxPerTradeInr, Integer maxOpenTrades,
-                                  Integer minConfidence, Double dailyLossLimitInr, String pin, String watchList, String otp) {}
+                                  Integer minConfidence, Double dailyLossLimitInr, String pin, String watchList, String otp,
+                                  Boolean niftyTrendFilter, Boolean strengthFilter, Boolean liquidityFilter, Boolean eventDayPause) {
+        public SettingsRequest(Boolean botEnabled, Boolean live, Double maxPerTradeInr, Integer maxOpenTrades,
+                               Integer minConfidence, Double dailyLossLimitInr, String pin, String watchList, String otp) {
+            this(botEnabled, live, maxPerTradeInr, maxOpenTrades, minConfidence, dailyLossLimitInr, pin, watchList, otp,
+                null, null, null, null);
+        }
+    }
 
     public StockBotAccount account(String userId) {
         return accounts.findByUserId(userId).orElseGet(() -> {
@@ -149,6 +162,10 @@ public class StockBotService {
         v.put("maxOpenTrades", a.getMaxOpenTrades());
         v.put("minConfidence", a.getMinConfidence());
         v.put("dailyLossLimitInr", a.getDailyLossLimitInr());
+        v.put("niftyTrendFilter", a.isNiftyTrendFilter());
+        v.put("strengthFilter", a.isStrengthFilter());
+        v.put("liquidityFilter", a.isLiquidityFilter());
+        v.put("eventDayPause", a.isEventDayPause());
         v.put("watchList", a.scansNifty100() ? StockBotAccount.WATCH_STARRED_NIFTY100 : StockBotAccount.WATCH_STARRED);
         v.put("scanSize", NseUniverse.NIFTY_100.size());
         v.put("lastScanAt", a.getLastScanAt());
@@ -252,6 +269,10 @@ public class StockBotService {
         if (req.maxOpenTrades() != null) a.setMaxOpenTrades((int) range(req.maxOpenTrades(), 1, 10, "Open trades"));
         if (req.minConfidence() != null) a.setMinConfidence((int) range(req.minConfidence(), 55, 95, "Minimum confidence"));
         if (req.dailyLossLimitInr() != null) a.setDailyLossLimitInr(range(req.dailyLossLimitInr(), 100, 100_000, "Daily loss limit"));
+        if (req.niftyTrendFilter() != null) a.setNiftyTrendFilter(req.niftyTrendFilter());
+        if (req.strengthFilter() != null) a.setStrengthFilter(req.strengthFilter());
+        if (req.liquidityFilter() != null) a.setLiquidityFilter(req.liquidityFilter());
+        if (req.eventDayPause() != null) a.setEventDayPause(req.eventDayPause());
         if (req.watchList() != null) {
             if (!StockBotAccount.WATCH_STARRED.equals(req.watchList())
                     && !StockBotAccount.WATCH_STARRED_NIFTY100.equals(req.watchList())) {
@@ -489,6 +510,8 @@ public class StockBotService {
         int noPrice, noBuyCall, badLevels;
         final Map<String, Double> underConfidence = new HashMap<>();
         final Map<String, Double> tooPricey = new TreeMap<>();
+        final Map<String, Double> thin = new TreeMap<>();
+        final Map<String, Double> weakerThanNifty = new TreeMap<>();
 
         void report(RunNotes notes, StockBotAccount a) {
             if (!underConfidence.isEmpty()) {
@@ -506,9 +529,23 @@ public class StockBotService {
                 notes.detail(RunCheck.SKIP, "One share costs more than your " + inr(a.getMaxPerTradeInr()) + " per trade: "
                     + names + (tooPricey.size() > 5 ? " and " + (tooPricey.size() - 5) + " more" : "") + ".");
             }
+            if (!weakerThanNifty.isEmpty()) {
+                notes.detail(RunCheck.SKIP, "Buy calls weaker than NIFTY over 3 months (strength filter): "
+                    + list(weakerThanNifty, v -> String.format(java.util.Locale.ROOT, "%+.1f%%", v * 100)) + ".");
+            }
+            if (!thin.isEmpty()) {
+                notes.detail(RunCheck.SKIP, "Buy calls trading under ₹10 crore a day (liquidity filter): "
+                    + list(thin, v -> "₹" + String.format(java.util.Locale.ROOT, "%.1f", v / 1e7) + " crore") + ".");
+            }
             if (badLevels > 0) notes.detail(RunCheck.SKIP, plural(badLevels, "buy call") + " with the price already past the stop or target.");
             if (noBuyCall > 0) notes.detail(RunCheck.SKIP, plural(noBuyCall, "stock") + " with no buy call right now.");
             if (noPrice > 0) notes.detail(RunCheck.SKIP, plural(noPrice, "stock") + " without a fresh price or enough history.");
+        }
+
+        private static String list(Map<String, Double> m, java.util.function.DoubleFunction<String> fmt) {
+            String names = m.entrySet().stream().limit(5).map(e -> e.getKey() + " " + fmt.apply(e.getValue()))
+                .collect(java.util.stream.Collectors.joining(", "));
+            return names + (m.size() > 5 ? " and " + (m.size() - 5) + " more" : "");
         }
 
         private static String plural(int n, String what) { return n + " " + what + (n == 1 ? "" : "s"); }
@@ -591,6 +628,22 @@ public class StockBotService {
             return;
         }
 
+        if (a.isEventDayPause()) {
+            Optional<MarketEvents.Event> event = MarketEvents.on(now.toLocalDate(), MarketEvents.STOCK);
+            if (event.isPresent()) { notes.block(event.get().name() + " today: no new buys (event-day pause)."); return; }
+        }
+        Optional<MarketContextService.Trend> nifty = market != null ? market.nifty() : Optional.empty();
+        if ((a.isNiftyTrendFilter() || a.isStrengthFilter()) && nifty.isEmpty()) {
+            notes.block("NIFTY's prices couldn't be read, so the market filter allows no new buys this run.");
+            return;
+        }
+        if (nifty.isPresent() && nifty.get().belowEma50()) {
+            String where = "NIFTY is below its 50-day average (" + inr(nifty.get().close()).substring(1) + " against "
+                + inr(nifty.get().ema50()).substring(1) + ")";
+            if (a.isNiftyTrendFilter()) { notes.block(where + ": no new buys while the market filter is on."); return; }
+            notes.detail(RunCheck.INFO, where + ". The NIFTY trend filter is off, so the bot still buys.");
+        }
+
         TreeSet<String> starred = new TreeSet<>();
         users.findById(a.getUserId()).map(User::getFavoriteStocks).ifPresent(f ->
             f.forEach(sym -> starred.add(sym.trim().toUpperCase().replaceAll("\\.NS$", ""))));
@@ -624,6 +677,15 @@ public class StockBotService {
             if (sig.confidence() < a.getMinConfidence()) { skips.underConfidence.put(sym, sig.confidence()); continue; }
             if (!(sig.stopLoss() > 0 && sig.stopLoss() < price && sig.target1() > price)) { skips.badLevels++; continue; }
             if (Math.floor(a.getMaxPerTradeInr() / price) < 1) { skips.tooPricey.put(sym, price); continue; }
+            List<com.tradevision.service.broker.dto.Candle> daily = q.get().daily();
+            if (a.isLiquidityFilter()) {
+                double turnover = MarketContextService.averageTurnover(daily);
+                if (turnover < MarketContextService.MIN_TURNOVER_INR) { skips.thin.put(sym, turnover); continue; }
+            }
+            if (a.isStrengthFilter() && nifty.isPresent()) {
+                double rs = MarketContextService.strengthVsNifty(daily, nifty.get());
+                if (rs <= 0) { skips.weakerThanNifty.put(sym, rs); continue; }
+            }
             picks.add(new Pick(sym, w.getValue(), price, sig));
         }
         skips.report(notes, a);

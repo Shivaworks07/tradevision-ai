@@ -49,6 +49,13 @@ export interface StockBotView {
   dailyLossLimitInr: number;
   watchList: 'STARRED' | 'STARRED_NIFTY100';
   scanSize: number;
+  /** Market filters, each off until turned on: no buys while NIFTY is below its 50-day average;
+   *  none of stocks weaker than NIFTY over 3 months; none trading under ₹10 crore a day; and none
+   *  on a scheduled RBI policy day. */
+  niftyTrendFilter?: boolean;
+  strengthFilter?: boolean;
+  liquidityFilter?: boolean;
+  eventDayPause?: boolean;
   lastScanAt?: string;
   lastLoginAt?: string;
   lastError?: string;
@@ -70,6 +77,10 @@ export interface StockBotSettings {
   minConfidence?: number;
   dailyLossLimitInr?: number;
   watchList?: 'STARRED' | 'STARRED_NIFTY100';
+  niftyTrendFilter?: boolean;
+  strengthFilter?: boolean;
+  liquidityFilter?: boolean;
+  eventDayPause?: boolean;
   pin?: string;
   /** The emailed code, needed with the PIN to switch to live. */
   otp?: string;

@@ -1,0 +1,57 @@
+<section class="mr" aria-labelledby="mr-title">
+  <div class="mr-head">
+    <div>
+      <h3 id="mr-title">Measured on past prices</h3>
+      <p>Every call the engine would have made over the past years, replayed one trade at a time after costs. The most recent year is kept apart, so a result that only held in the past shows.</p>
+    </div>
+    @if (auth.isAdmin) {
+      <button type="button" class="mr-run" [disabled]="view()?.running" (click)="runNow()">{{ view()?.running ? 'Measuring…' : 'Measure again' }}</button>
+    }
+  </div>
+  @if (runMessage()) { <p class="mr-msg" role="status">{{ runMessage() }}</p> }
+
+  @if (!loaded()) {
+    <p class="mr-msg">Loading…</p>
+  } @else if (!view()?.result || !view()!.result!.groups.length) {
+    <p class="mr-msg">{{ view()?.running || view()?.result?.status === 'RUNNING' ? 'The first measurement is running; it takes a few minutes.' : (view()?.result?.message || 'Not measured yet. The server measures once a week.') }}</p>
+  } @else {
+    @let res = view()!.result!;
+    <p class="mr-msg">Last run {{ when(res.finishedAt) }}. {{ res.message }}@if (view()!.running) { A new measurement is running.}</p>
+
+    <h4>Selling all at Target 1, or half at 1R and trailing the rest</h4>
+    <div class="mr-table exits" role="table" aria-label="Ways of selling compared">
+      <div class="mr-row mr-th" role="row">
+        <span role="columnheader">Calls</span><span role="columnheader">Older years: all at T1 / half + trail</span>
+        <span role="columnheader">Last year: all at T1 / half + trail</span><span role="columnheader">Verdict</span>
+      </div>
+      @for (e of res.exits; track e.market + e.timeframe) {
+        <div class="mr-row" role="row">
+          <span role="cell"><b>{{ label(e.market, e.timeframe) }}</b><small>{{ e.older.trades + e.recent.trades | number }} calls</small></span>
+          <span role="cell" class="num">{{ r(e.older.avgRAllAtTarget) }} / {{ r(e.older.avgRHalfAndTrail) }}</span>
+          <span role="cell" class="num">{{ r(e.recent.avgRAllAtTarget) }} / {{ r(e.recent.avgRHalfAndTrail) }}</span>
+          <span role="cell" class="verdict">{{ e.verdict }}</span>
+        </div>
+      }
+    </div>
+    <p class="mr-note">Average result per trade, in multiples of the risk. Both bots sell all at Target 1 today, and keep doing so unless you choose otherwise.</p>
+
+    <h4>How often each kind of call reached Target 1 before its stop</h4>
+    <div class="mr-table groups" role="table" aria-label="Measured win rates">
+      <div class="mr-row mr-th" role="row">
+        <span role="columnheader">Calls</span><span role="columnheader">Confidence</span><span role="columnheader">Past cases</span>
+        <span role="columnheader">Target 1 first: older / last year</span><span role="columnheader">Average result</span>
+      </div>
+      @for (g of rows(); track g.market + g.timeframe + g.direction + g.bucket) {
+        <div class="mr-row" role="row">
+          <span role="cell"><b>{{ label(g.market, g.timeframe) }}</b> <span class="dir" [class.buy]="g.direction === 'LONG'">{{ g.direction === 'LONG' ? 'Buy' : 'Sell' }}</span></span>
+          <span role="cell" class="num">{{ g.bucket }}%</span>
+          <span role="cell" class="num">{{ g.all.trades | number }}</span>
+          <span role="cell" class="num">{{ g.older.target1Pct ?? '–' }}% / {{ g.recent.trades >= min ? (g.recent.target1Pct + '%') : 'too few' }}</span>
+          <span role="cell" class="num" [class.neg]="g.all.avgRAllAtTarget < 0">{{ r(g.all.avgRAllAtTarget) }}</span>
+        </div>
+      }
+    </div>
+    @for (n of res.notes; track n) { <p class="mr-note">{{ n }}</p> }
+    <p class="mr-note">Calls are the engine's own, on the same candles the bots read; screens can add their own checks on top. A candle that touches both the stop and the target counts as the stop. Past results don't promise future ones.</p>
+  }
+</section>

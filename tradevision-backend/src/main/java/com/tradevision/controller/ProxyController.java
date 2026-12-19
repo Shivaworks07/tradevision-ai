@@ -152,7 +152,8 @@ public class ProxyController {
         String qs   = req.getQueryString() != null ? "?" + req.getQueryString() : "";
         String url = "https://query1.finance.yahoo.com" + path + qs;
         if (userId == null) {
-            return PUBLIC_YAHOO.contains(path + qs) ? cachedForward(url, req) : unauthorized();
+            String allowed = publicYahooPath(path, qs);
+            return allowed != null ? cachedForward("https://query1.finance.yahoo.com" + allowed, req) : unauthorized();
         }
         return forward(url, req, null);
     }
@@ -214,6 +215,27 @@ public class ProxyController {
         "/v8/finance/chart/%5ENSEI?range=1d&interval=1d",
         "/v8/finance/chart/%5EBSESN?range=1d&interval=1d",
         "/v8/finance/chart/GC%3DF?range=1d&interval=1d");
+    /** PUBLIC_YAHOO keyed by its decoded form ("GC=F"), so any encoding of the same symbol matches. */
+    private static final java.util.Map<String, String> PUBLIC_YAHOO_BY_DECODED = PUBLIC_YAHOO.stream()
+        .collect(java.util.stream.Collectors.toUnmodifiableMap(ProxyController::decodeOrNull, e -> e));
+
+    /**
+     * The allow-listed Yahoo path for a signed-out request, or null. A browser, proxy or CDN may
+     * send "GC=F", "GC%3DF" or "GC%3dF" for the same symbol, so paths are compared decoded and
+     * the fixed, correctly encoded allow-list entry is what gets forwarded and cached.
+     */
+    static String publicYahooPath(String path, String qs) {
+        String decoded = decodeOrNull(path + qs);
+        return decoded == null ? null : PUBLIC_YAHOO_BY_DECODED.get(decoded);
+    }
+
+    private static String decodeOrNull(String s) {
+        try {
+            return org.springframework.web.util.UriUtils.decode(s, java.nio.charset.StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
     static final java.util.Set<String> PUBLIC_FOREX = java.util.Set.of("/v1/latest?from=USD&to=INR");
     static final java.util.Set<String> COINGECKO_SHARED = java.util.Set.of("/api/v3/simple/price?ids=tether&vs_currencies=inr");
 

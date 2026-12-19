@@ -289,4 +289,44 @@ class ProxyControllerTest {
         when(request.getQueryString()).thenReturn("limit=30&format=json");
         assertThat(controller.fngApi(request).getStatusCode().value()).isEqualTo(200);
     }
+
+    @Test
+    @DisplayName("publicYahooPath: the landing page's gold symbol matches however it is encoded, and forwards the fixed entry")
+    void publicYahooPath_matchesAnyEncodingOfAnAllowedSymbol() {
+        String gold = "/v8/finance/chart/GC%3DF?range=1d&interval=1d";
+        assertThat(ProxyController.publicYahooPath("/v8/finance/chart/GC%3DF", "?range=1d&interval=1d")).isEqualTo(gold);
+        assertThat(ProxyController.publicYahooPath("/v8/finance/chart/GC%3dF", "?range=1d&interval=1d")).isEqualTo(gold);
+        assertThat(ProxyController.publicYahooPath("/v8/finance/chart/GC=F", "?range=1d&interval=1d")).isEqualTo(gold);
+        assertThat(ProxyController.publicYahooPath("/v8/finance/chart/^NSEI", "?range=1d&interval=1d"))
+            .isEqualTo("/v8/finance/chart/%5ENSEI?range=1d&interval=1d");
+    }
+
+    @Test
+    @DisplayName("publicYahooPath: anything off the allow-list, or badly encoded, still needs sign-in")
+    void publicYahooPath_rejectsOtherRequests() {
+        assertThat(ProxyController.publicYahooPath("/v8/finance/chart/GC=F", "?range=5d&interval=1d")).isNull();
+        assertThat(ProxyController.publicYahooPath("/v8/finance/chart/RELIANCE.NS", "?range=1d&interval=1d")).isNull();
+        assertThat(ProxyController.publicYahooPath("/v8/finance/chart/GC%3", "?range=1d&interval=1d")).isNull();
+    }
+
+    @Test
+    @DisplayName("yahooFinance: a signed-out request for gold sent as GC=F is served, not refused")
+    void yahooFinance_signedOutGoldUnencoded_isServed() throws Exception {
+        when(request.getRequestURI()).thenReturn("/yf-api/v8/finance/chart/GC=F");
+        when(request.getQueryString()).thenReturn("range=1d&interval=1d");
+        when(request.getRemoteAddr()).thenReturn("203.0.113.9");
+        when(distributedRateLimitService.allow(any(), any(), anyInt(), anyLong())).thenReturn(true);
+        var mockHttp = org.mockito.Mockito.mock(java.net.http.HttpClient.class);
+        injectMockHttpClient(controller, mockHttp);
+        var upstreamResponse = mockUpstreamResponse(200, "{\"chart\":{}}");
+        when(mockHttp.send(any(java.net.http.HttpRequest.class), any(java.net.http.HttpResponse.BodyHandler.class)))
+            .thenReturn(upstreamResponse);
+
+        var response = controller.yahooFinance(null, request);
+
+        assertThat(response.getStatusCode().value()).isEqualTo(200);
+        verify(mockHttp).send(org.mockito.ArgumentMatchers.argThat((java.net.http.HttpRequest r) ->
+            r.uri().toString().equals("https://query1.finance.yahoo.com/v8/finance/chart/GC%3DF?range=1d&interval=1d")),
+            any(java.net.http.HttpResponse.BodyHandler.class));
+    }
 }

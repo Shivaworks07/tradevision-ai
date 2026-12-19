@@ -1090,6 +1090,28 @@ public class BinanceBrokerAdapter implements BrokerAdapter {
         }
     }
 
+    /**
+     * Public klines from {@code startTimeMs} on, at most {@code limit} (Binance allows 1000), for
+     * reading past candles page by page. Not part of {@code BrokerAdapter}: only the call
+     * measurement uses it.
+     */
+    public List<Candle> getCandlesFrom(String symbol, String interval, long startTimeMs, int limit) {
+        String path = "/api/v3/klines?symbol=" + symbol.toUpperCase() + "&interval=" + interval
+            + "&startTime=" + startTimeMs + "&limit=" + Math.min(1000, Math.max(1, limit));
+        try {
+            JsonNode root = publicGet(BrokerMode.LIVE, path);
+            List<Candle> candles = new ArrayList<>();
+            for (JsonNode k : root) {
+                candles.add(new Candle(k.get(0).asLong(), k.get(1).asDouble(), k.get(2).asDouble(),
+                    k.get(3).asDouble(), k.get(4).asDouble(), k.get(5).asDouble()));
+            }
+            return candles;
+        } catch (Exception e) {
+            log.warn("Failed to fetch past candles for {}: {}", symbol, e.getMessage());
+            throw new IllegalStateException("Failed to fetch candles for " + symbol + ".");
+        }
+    }
+
     // ── internals ─────────────────────────────────────────────────────────
 
     private BigDecimal roundDownToStep(BigDecimal value, BigDecimal step) {

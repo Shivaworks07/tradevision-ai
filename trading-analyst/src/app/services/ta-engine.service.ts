@@ -630,7 +630,10 @@ export class TaEngineService {
     }
 
     confidence = Math.max(30, Math.min(96, Math.round(confidence)));
-    const isBull = direction === 'LONG';
+    // A WAIT is not a trade, but its levels are still stored and can be shown: give it the
+    // buy-side shape (stop below, targets above), since the bots only ever buy. Only a real
+    // SELL call gets sell-side levels.
+    const isBull = direction !== 'SHORT';
 
     // S/R aware SL
     const nearSup = supports.filter(s=>s<price*0.999).sort((a,b)=>b-a)[0];
@@ -901,6 +904,6 @@ export class TaEngineService {
 
   private emptyCall(candles:OHLCV[],tf:string):TradeCall {
     const p=candles[candles.length-1]?.close||0;
-    return{direction:'WAIT',signal:'NEUTRAL',confidence:40,entry:p,stopLoss:p,target1:p,target2:p,target3:p,rsi:50,rsiZone:'⚪ Neutral',macdLine:0,macdSignal:0,macdHist:0,macdBull:false,ema9:p,ema20:p,ema50:p,ema200:p,trendEMA:'↔️ Sideways',bbUpper:p,bbMid:p,bbLower:p,bbSignal:'⚪ Normal',vwap:p,vwapSignal:'⚪ Neutral',stochK:50,stochD:50,stochZone:'⚪ Neutral',adx:20,adxTrend:'😴 Weak',williamsR:-50,williamsZone:'⚪ Neutral',obv:0,obvSignal:'⚪ Neutral',atr:0,atrPct:0,volumeSignal:'⚪ Average',volumeRatio:1,patterns:['⚠️ Need 30+ candles'],supports:[],resistances:[],rrRatio:'1:2.8',riskPct:0,timeframe:tf,risk:'HIGH',bullReasons:[],bearReasons:[],summary:'Need more candles for accurate analysis.',lastUpdated:''};
+    return{direction:'WAIT',signal:'NEUTRAL',confidence:40,entry:p,stopLoss:p,target1:p,target2:p,target3:p,rsi:50,rsiZone:'⚪ Neutral',macdLine:0,macdSignal:0,macdHist:0,macdBull:false,ema9:p,ema20:p,ema50:p,ema200:p,trendEMA:'↔️ Sideways',bbUpper:p,bbMid:p,bbLower:p,bbSignal:'⚪ Normal',vwap:p,vwapSignal:'⚪ Neutral',stochK:50,stochD:50,stochZone:'⚪ Neutral',adx:20,adxTrend:'😴 Weak',williamsR:-50,williamsZone:'⚪ Neutral',obv:0,obvSignal:'⚪ Neutral',atr:0,atrPct:0,volumeSignal:'⚪ Average',volumeRatio:1,patterns:['⚠️ Need 30+ candles'],supports:[],resistances:[],rrRatio:'1 : 3.0',riskPct:0,timeframe:tf,risk:'HIGH',bullReasons:[],bearReasons:[],summary:'Need more candles for accurate analysis.',lastUpdated:''};
   }
 }

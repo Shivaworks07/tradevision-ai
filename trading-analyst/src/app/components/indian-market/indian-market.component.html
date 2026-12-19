@@ -186,11 +186,15 @@
                   [attr.fill]="tradeCall.confidence>=75?'var(--tv-green)':tradeCall.confidence>=55?'var(--tv-gold)':'var(--tv-red)'">{{tradeCall.confidence}}%</text>
                 </svg>
               </div>
-              <div class="ssb-levels">
-                <div class="ssbl-row"><span>Entry</span><strong>{{formatPrice(tradeCall.entry)}}</strong></div>
-                <div class="ssbl-row"><span>SL</span><strong class="red">{{formatPrice(tradeCall.stopLoss)}}</strong></div>
-                <div class="ssbl-row"><span>T1</span><strong class="green">{{formatPrice(tradeCall.target1)}}</strong></div>
-              </div>
+              @if (tradeCall.direction !== 'WAIT') {
+                <div class="ssb-levels">
+                  <div class="ssbl-row"><span>Entry</span><strong>{{formatPrice(tradeCall.entry)}}</strong></div>
+                  <div class="ssbl-row"><span>SL</span><strong class="red">{{formatPrice(tradeCall.stopLoss)}}</strong></div>
+                  <div class="ssbl-row"><span>T1</span><strong class="green">{{formatPrice(tradeCall.target1)}}</strong></div>
+                </div>
+              } @else {
+                <div class="ssb-levels ssb-none">No trade yet, so no levels</div>
+              }
               <div class="ssb-risk" [class]="'risk-'+tradeCall.risk.toLowerCase()">{{tradeCall.risk}}</div>
               <button class="ssb-detail" (click)="modalVisible=true">Full →</button>
             </div>

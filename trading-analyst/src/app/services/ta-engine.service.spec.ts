@@ -128,3 +128,49 @@ describe('TaEngineService - ML weight learning', () => {
     expect(mem.losses).toBe(0);
   });
 });
+
+/**
+ * A WAIT call is not a trade, but its levels are stored and some screens show them. They must
+ * be buy-shaped (stop below entry, targets above) like a BUY, never sell-shaped.
+ */
+describe('TaEngineService - level shape', () => {
+  let service: TaEngineService;
+
+  beforeEach(() => {
+    localStorage.removeItem('tv_ml_memory');
+    TestBed.configureTestingModule({});
+    service = TestBed.inject(TaEngineService);
+  });
+
+  function series(fn: (i: number) => number, n = 260) {
+    return Array.from({ length: n }, (_, i) => {
+      const close = fn(i), open = fn(Math.max(0, i - 1));
+      return { time: 1_700_000_000 + i * 3600, open, high: Math.max(open, close) * 1.004, low: Math.min(open, close) * 0.996, close, volume: 1000 + (i % 7) * 50 };
+    });
+  }
+
+  it('gives sell-side levels only to SELL calls, and buy-side levels to BUY and WAIT calls', () => {
+    const shapes = [
+      series(i => 100 + i * 0.4),                                   // steady rise
+      series(i => 200 - i * 0.4),                                   // steady fall
+      series(i => 100 + Math.sin(i / 6) * 2),                       // choppy range
+      series(i => 100 + Math.sin(i / 9) * 3 + Math.cos(i / 4)),     // noisy range
+      series(i => 100 + (i % 20 < 10 ? i % 10 : 10 - (i % 10)) * 0.3), // zig-zag
+    ];
+    const directions = new Set<string>();
+    for (const candles of shapes) {
+      const c = service.analyze(candles as any, 'TEST', '1h', 'CRYPTO');
+      directions.add(c.direction);
+      if (c.direction === 'SHORT') {
+        expect(c.stopLoss).toBeGreaterThan(c.entry);
+        expect(c.target1).toBeLessThan(c.entry);
+      } else {
+        expect(c.stopLoss).toBeLessThan(c.entry);
+        expect(c.target1).toBeGreaterThan(c.entry);
+        expect(c.target3).toBeGreaterThan(c.target2);
+      }
+    }
+    // The cases above must actually include a WAIT, or this test proves nothing about it.
+    expect(directions.has('WAIT')).toBeTrue();
+  });
+});

@@ -173,4 +173,36 @@ class ServerSignalEngineTest {
         for (double[] r : rows) out.add(new Candle((long) r[0], r[1], r[2], r[3], r[4], r[5]));
         return out;
     }
+
+    @Test
+    @DisplayName("Level shape: only a SELL gets sell-side levels; BUY and WAIT get buy-side levels (stop below, targets above)")
+    void levelShape_waitIsBuySided_onlySellIsSellSided() {
+        java.util.function.DoubleUnaryOperator[] shapes = {
+            i -> 100 + i * 0.4,
+            i -> 200 - i * 0.4,
+            i -> 100 + Math.sin(i / 6) * 2,
+            i -> 100 + Math.sin(i / 9) * 3 + Math.cos(i / 4),
+            i -> 100 + ((i % 20) < 10 ? (i % 10) : 10 - (i % 10)) * 0.3,
+        };
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (var fn : shapes) {
+            List<Candle> candles = new ArrayList<>();
+            for (int i = 0; i < 260; i++) {
+                double close = fn.applyAsDouble(i), open = fn.applyAsDouble(Math.max(0, i - 1));
+                candles.add(new Candle(1_700_000_000L + i * 3600L, open, Math.max(open, close) * 1.004,
+                    Math.min(open, close) * 0.996, close, 1000 + (i % 7) * 50));
+            }
+            ServerSignalEngine.Signal sig = engine.analyze(candles);
+            seen.add(sig.direction());
+            if (sig.direction().equals("SHORT")) {
+                assertThat(sig.stopLoss()).isGreaterThan(sig.entry());
+                assertThat(sig.target1()).isLessThan(sig.entry());
+            } else {
+                assertThat(sig.stopLoss()).isLessThan(sig.entry());
+                assertThat(sig.target1()).isGreaterThan(sig.entry());
+            }
+        }
+        // The shapes above must include a WAIT, or this test proves nothing about it.
+        assertThat(seen).contains("WAIT");
+    }
 }

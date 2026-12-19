@@ -231,6 +231,12 @@ public class RiskProfile {
     private int consecutiveAutoTradeLosses = 0;
     private int maxConsecutiveAutoTradeLosses = 0; // 0 = disabled, same convention as every other optional limit
     private boolean trailingStopEnabled = false;
+    /** Market filters, each off until the user turns it on: no buys of other coins while BTC is
+     *  below its 50-day average, and none on US Fed decision or inflation-report days. */
+    private boolean btcTrendFilter = false;
+    private boolean eventDayPause = false;
+    /** Off until turned on: skip calls of a kind that has been losing lately on past prices. */
+    private boolean skipLosingSetups = false;
     private boolean autoTradeHalted = false;
     private String autoTradeHaltReason;
 

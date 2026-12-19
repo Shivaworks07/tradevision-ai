@@ -130,6 +130,31 @@
                   <div class="odds-note">Built from this chart's last {{odds.poolSize}} candles. A candle that touches both counts as the stop. Past moves don't promise future ones.</div>
                 </div>
               }
+              @if (measured) {
+                <div class="tp-market tp-measured">
+                  <div class="odds-title">Measured on past prices
+                    @if (measured.losing) { <span class="mk-losing">Past record: losing lately</span> }
+                  </div>
+                  <div class="mk-line"><span>{{ measured.text }} Average result after costs: <b [class.red]="measured.negative" [class.green]="!measured.negative">{{ measured.avg }}</b> a trade.</span></div>
+                  @if (measured.lately) {
+                    <div class="mk-line" [class.mk-warn]="measured.losing">
+                      @if (measured.losing) { <span class="mk-dot" aria-hidden="true">!</span> }
+                      <span>{{ measured.lately }}@if (measured.losing) { The bots skip these when "Skip setups losing lately" is on.}</span>
+                    </div>
+                  }
+                </div>
+              }
+              @if (marketLines.length) {
+                <div class="tp-market">
+                  <div class="odds-title">Market check</div>
+                  @for (l of marketLines; track l.text) {
+                    <div class="mk-line" [class]="'mk-'+l.level">
+                      <span class="mk-dot" aria-hidden="true">{{ l.level === 'ok' ? '✓' : l.level === 'warn' ? '!' : '•' }}</span>
+                      <span>{{ l.text }}</span>
+                    </div>
+                  }
+                </div>
+              }
             </div>
           }
           <!-- ROW 3: Why BUY / Why NOT -->

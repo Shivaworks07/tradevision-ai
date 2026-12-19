@@ -148,6 +148,53 @@ public class AutoTradeService {
     private final java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.locks.ReentrantLock> credentialLocks
         = new java.util.concurrent.ConcurrentHashMap<>();
 
+    /** The market filters' data; set by Spring. Without it, a market filter that is on blocks. */
+    private MarketContextService marketContext;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setMarketContext(MarketContextService marketContext) { this.marketContext = marketContext; }
+
+    /** The measured record of past calls, for the "skip setups losing lately" switch. May be null in tests. */
+    private CallCalibrationService calibration;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setCalibration(CallCalibrationService calibration) { this.calibration = calibration; }
+
+    /**
+     * Why a call is skipped as a kind that has been losing lately, or null. Only with the switch
+     * on, and only when that kind of call was measured: with no record nothing is skipped.
+     */
+    String losingSetupSkip(RiskProfile profile, String timeframe, String direction, double confidence) {
+        if (!profile.isSkipLosingSetups() || calibration == null) return null;
+        return calibration.losingLately("CRYPTO", timeframe, direction, confidence)
+            .map(g -> String.format(java.util.Locale.ROOT,
+                "%s calls on %s with %s%% confidence have been losing lately (%+.2fR a trade over %d calls in the last 90 days): skipped.",
+                "LONG".equals(direction) ? "Buy" : "Sell", g.timeframe(), g.bucket(), g.lately().avgRAllAtTarget(), g.lately().trades()))
+            .orElse(null);
+    }
+
+    /**
+     * The user's optional market filters, checked before any exchange work: the event-day pause
+     * (US Fed decision and inflation-report days, by UTC date) and, for every coin but BTC itself,
+     * the BTC trend filter. Null when they allow the trade; otherwise the reason. Fails closed: a
+     * filter that is on but can't read BTC's prices blocks.
+     */
+    String marketFilterBlock(RiskProfile profile, String symbol, java.time.LocalDate utcToday) {
+        if (profile.isEventDayPause()) {
+            var event = MarketEvents.on(utcToday, MarketEvents.CRYPTO);
+            if (event.isPresent()) return event.get().name() + " today: no new buys (event-day pause).";
+        }
+        if (profile.isBtcTrendFilter() && !"BTCUSDT".equalsIgnoreCase(symbol)) {
+            var btc = marketContext != null ? marketContext.btc() : java.util.Optional.<MarketContextService.Trend>empty();
+            if (btc.isEmpty()) return "BTC's prices couldn't be read, so the BTC trend filter allows no new buys of other coins.";
+            if (btc.get().belowEma50()) {
+                return String.format(java.util.Locale.ROOT, "BTC is below its 50-day average ($%,.0f against $%,.0f): "
+                    + "no buys of other coins while the BTC trend filter is on.", btc.get().close(), btc.get().ema50());
+            }
+        }
+        return null;
+    }
+
     /**
      * @Async moves the actual Binance work (which can take seconds, especially with retry/backoff)
      * off the HTTP thread handling POST /api/calls/save — that endpoint returns as soon as the
@@ -534,6 +581,15 @@ public class AutoTradeService {
             return;
         }
 
+        String marketBlock = marketFilterBlock(profile, signal.getSymbol(), java.time.LocalDate.now(java.time.ZoneOffset.UTC));
+        if (marketBlock != null) {
+            credentialService.audit(profile.getUserId(), credential.getId(), credential.getBroker(),
+                "SIGNAL_BLOCKED_MARKET_FILTER", "Signal on " + signal.getSymbol() + " blocked: " + marketBlock);
+            executionContextService.recordTerminal(executionId,
+                marketBlock.startsWith("BTC") ? "REJECTED_BTC_TREND" : "REJECTED_EVENT_DAY", marketBlock);
+            return;
+        }
+
         NoTradeFilterService.FilterResult gate = noTradeFilter.check(profile.getUserId(), profile.getCredentialId(), signal, adapter, apiKey, credential.getMode());
         if (!gate.tradeable()) {
             credentialService.audit(profile.getUserId(), credential.getId(), credential.getBroker(),
@@ -567,6 +623,13 @@ public class AutoTradeService {
                 "Signal on " + signal.getSymbol() + " refused: server-computed entry/stop-loss/target1 must all be "
                     + "positive — a position that can't be protected should never be opened in the first place.");
             executionContextService.recordTerminal(executionId, "REJECTED_NON_POSITIVE_LEVELS", "Server-computed entry/stop-loss/target1 must all be positive.");
+            return;
+        }
+        String losingSkip = losingSetupSkip(profile, signal.getTimeframe(), serverSignal.direction(), serverSignal.confidence());
+        if (losingSkip != null) {
+            credentialService.audit(profile.getUserId(), credential.getId(), credential.getBroker(),
+                "SIGNAL_NO_TRADE", "Signal on " + signal.getSymbol() + ": " + losingSkip);
+            executionContextService.recordTerminal(executionId, "REJECTED_LOSING_SETUP", losingSkip);
             return;
         }
 

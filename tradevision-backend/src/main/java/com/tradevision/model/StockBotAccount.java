@@ -56,6 +56,12 @@ public class StockBotAccount {
     private String lastError;
     private Instant lastErrorAt;
     private Instant lastRunAt;
+    /** Market filters, each off until the user turns it on. */
+    private boolean niftyTrendFilter;    // no new buys while NIFTY is below its 50-day average
+    private boolean strengthFilter;      // only stocks that beat NIFTY over 3 months
+    private boolean liquidityFilter;     // only stocks trading ₹10 crore a day or more
+    private boolean eventDayPause;       // no new buys on RBI policy days
+    private boolean skipLosingSetups;    // no buys of a kind of call that has been losing lately
     private String lastRunNote;
     /** The last run's notes one by one, each marked BLOCK (stopped new buys), SKIP (passed over a stock) or INFO. */
     private java.util.List<RunCheck> lastRunChecks = new java.util.ArrayList<>();

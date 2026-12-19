@@ -1,0 +1,115 @@
+# Deploys the `release` branch to the production server (AWS Lightsail, Mumbai, fixed IP).
+#
+# Branch flow: feature branch -> PR into dev -> PR dev into main -> PR main into release.
+# When a push to `release` passes the whole CI workflow ("Dependency scan"), this builds the
+# image, copies it to the server over SSH and switches to it. If the new version does not
+# become ready, the server puts the previous version back and this job fails.
+#
+# Run it by hand (Actions -> Deploy -> Run workflow) to redeploy, or to roll back by giving an
+# older commit SHA from the release branch.
+#
+# Needs these repository secrets (Settings -> Secrets and variables -> Actions); until they
+# exist, this job only prints a notice and deploys nothing:
+#   DEPLOY_HOST         the server's static IP
+#   DEPLOY_SSH_KEY      private key of the "deploy" user (the public half went to server-setup.sh)
+#   DEPLOY_KNOWN_HOSTS  the server's SSH host key line, printed at the end of server-setup.sh
+#   DEPLOY_DOMAIN       optional: the site's domain, for a final check over HTTPS
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: ["Dependency scan"]
+    types: [completed]
+    branches: [release]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: "Commit to deploy (blank = latest on release)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy release to the server
+    # Only a push to release whose whole CI run passed; never a PR or a failed run.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+      DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+      DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+      DEPLOY_DOMAIN: ${{ secrets.DEPLOY_DOMAIN }}
+    steps:
+      - name: Server configured?
+        id: ready
+        run: |
+          if [ -z "$DEPLOY_HOST" ] || [ -z "$DEPLOY_SSH_KEY" ] || [ -z "$DEPLOY_KNOWN_HOSTS" ]; then
+            echo "::notice::No production server configured yet (DEPLOY_HOST, DEPLOY_SSH_KEY, DEPLOY_KNOWN_HOSTS). Nothing deployed."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.ready.outputs.go == 'true'
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || inputs.sha || 'release' }}
+          fetch-depth: 0
+
+      - name: Commit must be on release
+        if: steps.ready.outputs.go == 'true'
+        run: |
+          SHA="$(git rev-parse HEAD)"
+          git merge-base --is-ancestor "$SHA" origin/release \
+            || { echo "::error::$SHA is not on the release branch."; exit 1; }
+          echo "SHA=$SHA" >> "$GITHUB_ENV"
+
+      - name: Build image
+        if: steps.ready.outputs.go == 'true'
+        run: |
+          docker build -f tradevision-backend/Dockerfile -t "tradevision:$SHA" .
+          docker save "tradevision:$SHA" | gzip -1 > image.tar.gz
+          ls -lh image.tar.gz
+
+      - name: SSH key
+        if: steps.ready.outputs.go == 'true'
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 644 ~/.ssh/known_hosts
+
+      - name: Copy image and deploy files
+        if: steps.ready.outputs.go == 'true'
+        run: |
+          scp -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes \
+            image.tar.gz deploy/docker-compose.yml deploy/Caddyfile deploy/remote-deploy.sh \
+            "deploy@$DEPLOY_HOST:/opt/tradevision/"
+
+      - name: Switch to the new version
+        if: steps.ready.outputs.go == 'true'
+        run: |
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes "deploy@$DEPLOY_HOST" \
+            "cd /opt/tradevision && gunzip -c image.tar.gz | docker load && rm -f image.tar.gz && bash remote-deploy.sh '$SHA'"
+
+      - name: Check the site over HTTPS
+        if: steps.ready.outputs.go == 'true' && env.DEPLOY_DOMAIN != ''
+        run: |
+          for _ in $(seq 1 12); do
+            code="$(curl -s -o /dev/null -w '%{http_code}' "https://$DEPLOY_DOMAIN/actuator/health/liveness" || true)"
+            [ "$code" = "200" ] && { echo "https://$DEPLOY_DOMAIN is up"; exit 0; }
+            sleep 10
+          done
+          echo "::error::https://$DEPLOY_DOMAIN did not answer 200 (last: $code)"
+          exit 1

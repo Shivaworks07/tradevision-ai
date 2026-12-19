@@ -55,6 +55,8 @@ export interface StockBotView {
   lastErrorAt?: string;
   lastRunAt?: string;
   lastRunNote?: string;
+  /** The last run's notes one by one: BLOCK stopped new buys, SKIP passed over stocks. */
+  lastRunChecks?: { level: 'BLOCK' | 'SKIP' | 'INFO'; text: string }[];
   marketOpen: boolean;
   trades: StockBotTrade[];
   summary: { open: number; closed: number; wins: number; pnl: number; winRate: number | null };

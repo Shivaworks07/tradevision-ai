@@ -51,6 +51,7 @@ public class BrokerController {
     // Drives the live-canary order flow: a small real-money probe order used to validate a
     // LIVE credential end-to-end before autonomous trading is authorized on it.
     private final LiveCanaryService liveCanaryService;
+    private final com.tradevision.service.BotDecisionService botDecisionService;
 
     @PostMapping("/connect")
     public ResponseEntity<?> connect(@AuthenticationPrincipal String userId,
@@ -289,6 +290,14 @@ public class BrokerController {
         } catch (IllegalArgumentException | IllegalStateException e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.error(e.getMessage()));
         }
+    }
+
+    /** Why the bot did or didn't trade each coin it looked at lately, newest first. Only the
+     *  user's own evaluations are read, so another user's credential id returns an empty list. */
+    @GetMapping("/{credentialId}/decisions")
+    public ResponseEntity<?> decisions(@AuthenticationPrincipal String userId, @PathVariable String credentialId,
+                                       @RequestParam(defaultValue = "15") int limit) {
+        return ResponseEntity.ok(ApiResponse.ok("OK", botDecisionService.recent(userId, credentialId, Math.max(1, Math.min(limit, 50)))));
     }
 
     @GetMapping("/{credentialId}/live-canary")

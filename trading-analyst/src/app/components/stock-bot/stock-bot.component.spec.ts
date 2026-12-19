@@ -29,6 +29,26 @@ describe('StockBotComponent', () => {
 
   afterEach(() => fixture?.destroy());
 
+  it("lists the last run's checks, each with its BLOCK or SKIP mark", () => {
+    create(baseView({ lastRunAt: '2026-12-21T05:30:00Z', lastRunNote: 'Daily loss limit reached.', lastRunChecks: [
+      { level: 'BLOCK', text: 'Daily loss limit reached; no new buys today.' },
+      { level: 'SKIP', text: '1 buy call under your 70% confidence: TCS 65%.' },
+      { level: 'INFO', text: 'Checked 4 starred stocks; no new buys.' },
+    ] }));
+    const items = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.sb-check'));
+    expect(items.map(i => i.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+      'BLOCK: Daily loss limit reached; no new buys today.',
+      'SKIP: 1 buy call under your 70% confidence: TCS 65%.',
+      'Checked 4 starred stocks; no new buys.',
+    ]);
+    expect(items[0].classList).toContain('lvl-block');
+  });
+
+  it('falls back to the one-line note for a run saved before checks existed', () => {
+    create(baseView({ lastRunAt: '2026-12-21T05:30:00Z', lastRunNote: 'Checked 2 starred stocks; no new buys.' }));
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain('Checked 2 starred stocks; no new buys.');
+  });
+
   it('shows the connect form until Angel One is connected, and live mode is locked', () => {
     create(baseView());
     const el: HTMLElement = fixture.nativeElement;

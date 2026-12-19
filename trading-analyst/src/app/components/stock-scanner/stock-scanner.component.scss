@@ -38,6 +38,13 @@
 }
 .st-conf { font-weight:800; font-family:'JetBrains Mono',monospace; }
 .st-num { font-family:'JetBrains Mono',monospace; font-size:12px; }
+.sc-orb-help { margin:0; flex:1; min-width:240px; font-size:12px; color:var(--tv-text-3); line-height:1.5; }
+.scan-table.orb .st-row { grid-template-columns:minmax(150px,2fr) 130px minmax(130px,1.4fr) repeat(3, minmax(80px,1fr)) 64px 110px;
+  small { font-size:10px; color:var(--tv-text-3); }
+}
+.st-orb-status { font-size:11px; font-weight:700; color:var(--tv-text-2);
+  &.holding, &.target_hit { color:var(--tv-green); } &.stopped { color:var(--tv-red); } &.back_in_range { color:var(--tv-gold); }
+}
 .scan-empty { padding:18px; text-align:center; font-size:13px; color:var(--tv-text-2); border:1px dashed var(--tv-line-2); border-radius:10px; }
 
 /* Phones: each result is a two-line card: stock, call and confidence; then entry, stop, target and R:R */
@@ -46,6 +53,8 @@
   .st-row { grid-template-columns:repeat(3, minmax(0,1fr)) auto; gap:8px 10px; padding:12px; }
   .st-stock { grid-column:1 / 3; small { white-space:normal; } }
   .st-conf { text-align:right; }
+  .scan-table.orb .st-row { grid-template-columns:repeat(3, minmax(0,1fr)); }
+  .st-orb-status::before { content:attr(data-label); display:block; font-size:10px; font-weight:700; color:var(--tv-text-3); text-transform:uppercase; letter-spacing:0.4px; }
   .st-num { font-size:12px; white-space:nowrap;
     &::before { content:attr(data-label); display:block; font-family:'Space Grotesk',sans-serif; font-size:10px; font-weight:700; color:var(--tv-text-3); text-transform:uppercase; letter-spacing:0.4px; }
   }

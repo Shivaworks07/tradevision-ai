@@ -57,11 +57,21 @@ public class StockBotAccount {
     private Instant lastErrorAt;
     private Instant lastRunAt;
     private String lastRunNote;
+    /** The last run's notes one by one, each marked BLOCK (stopped new buys), SKIP (passed over a stock) or INFO. */
+    private java.util.List<RunCheck> lastRunChecks = new java.util.ArrayList<>();
 
     private Instant createdAt = Instant.now();
     private Instant updatedAt = Instant.now();
 
     public boolean hasCredentials() {
         return encryptedApiKey != null && encryptedPin != null && encryptedTotpSecret != null && clientCode != null;
+    }
+
+    /** One line of a run: what the bot did not do, and why. */
+    @Data @NoArgsConstructor @lombok.AllArgsConstructor
+    public static class RunCheck {
+        public static final String BLOCK = "BLOCK", SKIP = "SKIP", INFO = "INFO";
+        private String level;
+        private String text;
     }
 }

@@ -14,4 +14,8 @@ public interface ExecutionContextRepository extends MongoRepository<ExecutionCon
     List<ExecutionContext> findByPositionId(String positionId);
 
     List<ExecutionContext> findByClientOrderId(String clientOrderId);
+
+    /** The newest evaluations on one credential, for the screen's "why the bot did or didn't
+     *  trade" list; served by the credentialId+createdAt index. */
+    List<ExecutionContext> findTop200ByCredentialIdAndUserIdOrderByCreatedAtDesc(String credentialId, String userId);
 }

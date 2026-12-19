@@ -108,6 +108,8 @@ export class BrokerSettingsComponent implements OnInit {
   maxPriceDeviationPercent = 1.5;
   circuitBreakerThreshold = 3;
   trailingStopEnabled = false;
+  btcTrendFilter = false;
+  eventDayPause = false;
   // No dedicated editor UI for group membership yet, but these are loaded here and sent
   // back unmodified on save, so a save from this form never wipes out correlation
   // groups/caps configured through some other path (a future editor, or the API directly).
@@ -241,6 +243,8 @@ export class BrokerSettingsComponent implements OnInit {
         if (p.maxSymbolExposureQuote) this.maxSymbolExposureQuote = p.maxSymbolExposureQuote;
         if (p.maxPriceDeviationPercent) this.maxPriceDeviationPercent = p.maxPriceDeviationPercent;
         this.trailingStopEnabled = !!p.trailingStopEnabled;
+        this.btcTrendFilter = !!p.btcTrendFilter;
+        this.eventDayPause = !!p.eventDayPause;
         if (p.circuitBreakerThreshold) this.circuitBreakerThreshold = p.circuitBreakerThreshold;
         this.correlationGroups = p.correlationGroups || {};
         this.correlationGroupCaps = p.correlationGroupCaps || {};
@@ -304,6 +308,8 @@ export class BrokerSettingsComponent implements OnInit {
       credentialId,
       stepUpOtp,
       trailingStopEnabled: this.trailingStopEnabled,
+      btcTrendFilter: this.btcTrendFilter,
+      eventDayPause: this.eventDayPause,
       autoTradeEnabled: this.autoTradeEnabled,
       enabledSymbols: symbols,
       minConfidence: this.minConfidence,

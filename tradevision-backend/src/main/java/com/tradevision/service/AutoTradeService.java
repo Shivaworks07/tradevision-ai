@@ -148,6 +148,34 @@ public class AutoTradeService {
     private final java.util.concurrent.ConcurrentHashMap<String, java.util.concurrent.locks.ReentrantLock> credentialLocks
         = new java.util.concurrent.ConcurrentHashMap<>();
 
+    /** The market filters' data; set by Spring. Without it, a market filter that is on blocks. */
+    private MarketContextService marketContext;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setMarketContext(MarketContextService marketContext) { this.marketContext = marketContext; }
+
+    /**
+     * The user's optional market filters, checked before any exchange work: the event-day pause
+     * (US Fed decision and inflation-report days, by UTC date) and, for every coin but BTC itself,
+     * the BTC trend filter. Null when they allow the trade; otherwise the reason. Fails closed: a
+     * filter that is on but can't read BTC's prices blocks.
+     */
+    String marketFilterBlock(RiskProfile profile, String symbol, java.time.LocalDate utcToday) {
+        if (profile.isEventDayPause()) {
+            var event = MarketEvents.on(utcToday, MarketEvents.CRYPTO);
+            if (event.isPresent()) return event.get().name() + " today: no new buys (event-day pause).";
+        }
+        if (profile.isBtcTrendFilter() && !"BTCUSDT".equalsIgnoreCase(symbol)) {
+            var btc = marketContext != null ? marketContext.btc() : java.util.Optional.<MarketContextService.Trend>empty();
+            if (btc.isEmpty()) return "BTC's prices couldn't be read, so the BTC trend filter allows no new buys of other coins.";
+            if (btc.get().belowEma50()) {
+                return String.format(java.util.Locale.ROOT, "BTC is below its 50-day average ($%,.0f against $%,.0f): "
+                    + "no buys of other coins while the BTC trend filter is on.", btc.get().close(), btc.get().ema50());
+            }
+        }
+        return null;
+    }
+
     /**
      * @Async moves the actual Binance work (which can take seconds, especially with retry/backoff)
      * off the HTTP thread handling POST /api/calls/save — that endpoint returns as soon as the
@@ -531,6 +559,15 @@ public class AutoTradeService {
             credentialService.audit(profile.getUserId(), credential.getId(), credential.getBroker(),
                 "SIGNAL_BLOCKED_PLAN_AUTHORIZATION", "Signal on " + signal.getSymbol() + " blocked: " + planAuth.reason());
             executionContextService.recordTerminal(executionId, "REJECTED_PLAN_AUTHORIZATION", planAuth.reason());
+            return;
+        }
+
+        String marketBlock = marketFilterBlock(profile, signal.getSymbol(), java.time.LocalDate.now(java.time.ZoneOffset.UTC));
+        if (marketBlock != null) {
+            credentialService.audit(profile.getUserId(), credential.getId(), credential.getBroker(),
+                "SIGNAL_BLOCKED_MARKET_FILTER", "Signal on " + signal.getSymbol() + " blocked: " + marketBlock);
+            executionContextService.recordTerminal(executionId,
+                marketBlock.startsWith("BTC") ? "REJECTED_BTC_TREND" : "REJECTED_EVENT_DAY", marketBlock);
             return;
         }
 

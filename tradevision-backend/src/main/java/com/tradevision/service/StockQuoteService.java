@@ -29,21 +29,34 @@ public class StockQuoteService {
     private final RestTemplate http;
     private final ObjectMapper mapper = new ObjectMapper();
     private final String baseUrl;
+    private final YahooRateGuard yahoo;
 
-    public StockQuoteService(@Value("${app.yahoo.chart-url:https://query1.finance.yahoo.com/v8/finance/chart/}") String baseUrl) {
+    public StockQuoteService(@Value("${app.yahoo.chart-url:https://query1.finance.yahoo.com/v8/finance/chart/}") String baseUrl,
+                             YahooRateGuard yahoo) {
         SimpleClientHttpRequestFactory f = new SimpleClientHttpRequestFactory();
         f.setConnectTimeout(5000);
         f.setReadTimeout(10000);
         this.http = new RestTemplate(f);
         this.baseUrl = baseUrl;
+        this.yahoo = yahoo;
     }
 
     public Optional<Quote> quote(String symbol) {
         String base = symbol.trim().toUpperCase(Locale.ROOT).replaceAll("\\.NS$", "");
+        if (yahoo.isBlocked()) {
+            log.debug("[StockBot] {}: skipped, Yahoo is limiting this server for {}s more", base, yahoo.blockedSecondsLeft());
+            return Optional.empty();
+        }
         try {
             String raw = http.getForObject(baseUrl + URLEncoder.encode(base + ".NS", StandardCharsets.UTF_8)
                 + "?range=1y&interval=1d", String.class);
+            yahoo.noteSuccess();
             return parse(base, mapper.readTree(raw));
+        } catch (org.springframework.web.client.HttpStatusCodeException e) {
+            yahoo.noteFailure(e.getStatusCode().value(),
+                e.getResponseHeaders() != null ? e.getResponseHeaders().getFirst("Retry-After") : null, base);
+            log.warn("[StockBot] {}: no quote ({})", base, e.getMessage());
+            return Optional.empty();
         } catch (Exception e) {
             log.warn("[StockBot] {}: no quote ({})", base, e.getMessage());
             return Optional.empty();

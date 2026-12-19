@@ -66,8 +66,9 @@ public class TradingWorkerHealthIndicator implements HealthIndicator {
         if (phase == StartupState.Phase.RECONCILIATION_FAILED) {
             return Health.down()
                 .withDetail("reason", "Startup reconciliation against the real broker state FAILED for one or more credentials -- "
-                    + "autonomous trading remains disabled until this is resolved and the application is restarted. This is a real "
-                    + "failure an external monitor should alert on, not a normal startup transient.")
+                    + "autonomous trading is paused for those credentials until a later periodic reconciliation for each succeeds "
+                    + "(no restart needed). This is a real failure an external monitor should alert on, not a normal startup transient.")
+                .withDetail("pausedCredentials", startupState.pausedCredentialCount())
                 .withDetail("startupPhase", phase.name())
                 .build();
         }

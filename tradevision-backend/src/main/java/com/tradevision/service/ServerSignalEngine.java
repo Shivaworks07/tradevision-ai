@@ -172,7 +172,9 @@ public class ServerSignalEngine {
         else { signalLabel="NEUTRAL"; direction="WAIT"; confidence=Math.round(38+Math.min(12,Math.abs(net))); }
         confidence = Math.max(30, Math.min(96, Math.round(confidence)));
 
-        boolean isBull = direction.equals("LONG");
+        // Same rule as the browser engine: a WAIT gets buy-side levels (the bots only buy);
+        // only a real SELL call gets sell-side levels.
+        boolean isBull = !direction.equals("SHORT");
         Double nearSup = sr.supports().stream().filter(s -> s < price*0.999).max(Double::compareTo).orElse(null);
         Double nearRes = sr.resistances().stream().filter(r -> r > price*1.001).min(Double::compareTo).orElse(null);
         double atrSl = atr14 * 1.5;

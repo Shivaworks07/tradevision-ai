@@ -620,7 +620,9 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
       next: ({ base, htf1, htf2 }) => {
         // A failed or blocked request comes back as an empty list, not an error.
         if (!base.length) {
-          this.error = `Couldn't load ${this.selectedName} (${this.selectedBinance}) from Binance. It may not trade on Binance spot, or the connection failed.`;
+          this.error = this.liveData.binanceLimitedMessage
+            ? `Couldn't load ${this.selectedName} right now. ${this.liveData.binanceLimitedMessage}`
+            : `Couldn't load ${this.selectedName} (${this.selectedBinance}) from Binance. It may not trade on Binance spot, or the connection failed.`;
           this.loading = false; this.cdr.markForCheck();
           return;
         }

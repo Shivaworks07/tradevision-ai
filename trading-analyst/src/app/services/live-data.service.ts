@@ -33,6 +33,13 @@ export interface IPOResponse {
 
 @Injectable({ providedIn: 'root' })
 export class LiveDataService {
+  /**
+   * Set when our server says Binance is limiting it (a 503 from /binance-spot, which carries a
+   * readable reason and a wait time); cleared on the next successful candle load. Lets a page
+   * explain an empty chart instead of guessing that the coin doesn't trade.
+   */
+  binanceLimitedMessage: string | null = null;
+
   // Retry with exponential backoff: 1s, 2s, 4s then give up
   private retryBackoff<T>(maxRetries = 3) {
     return retryWhen<T>(errors =>
@@ -505,7 +512,12 @@ export class LiveDataService {
     const apiTf = this.TF_MAP[tf] || tf;
     return this.http.get<any[]>(`${environment.binanceUrl}/api/v3/klines?symbol=${symbol}&interval=${apiTf}&limit=${limit}`)
       .pipe(
-        catchError(() => of([])),
+        tap(() => { this.binanceLimitedMessage = null; }),
+        catchError(err => {
+          const reason = err?.status === 503 ? err?.error?.error : null;
+          if (typeof reason === 'string' && reason) this.binanceLimitedMessage = reason;
+          return of([]);
+        }),
         map(raw => raw.map((k:any) => ({
           time: Math.floor(k[0]/1000), open: parseFloat(k[1]),
           high: parseFloat(k[2]), low: parseFloat(k[3]),

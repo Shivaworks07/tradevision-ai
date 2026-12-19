@@ -57,6 +57,8 @@ public class ProxyController {
     // Holds this server's shared Binance ban/rate-limit state, so the proxy stops with the
     // trading engine during a ban instead of extending it.
     private final com.tradevision.service.broker.BinanceBrokerAdapter binance;
+    // Yahoo limits this server's address for every caller at once, the stock bot included.
+    private final com.tradevision.service.YahooRateGuard yahoo;
 
     // Trusting X-Forwarded-For unconditionally would let an attacker hitting this app directly
     // (no reverse proxy in front) set any value and get a fresh rate-limit bucket per request.
@@ -152,9 +154,30 @@ public class ProxyController {
         String qs   = req.getQueryString() != null ? "?" + req.getQueryString() : "";
         String url = "https://query1.finance.yahoo.com" + path + qs;
         if (userId == null) {
-            return PUBLIC_YAHOO.contains(path + qs) ? cachedForward(url, req) : unauthorized();
+            String allowed = publicYahooPath(path, qs);
+            return allowed != null ? noteYahoo(cachedForward("https://query1.finance.yahoo.com" + allowed, req), allowed) : unauthorized();
         }
-        return forward(url, req, null);
+        long wait = yahoo.blockedSecondsLeft();
+        if (wait > 0) return yahooBlocked(wait);
+        return noteYahoo(forward(url, req, null), path);
+    }
+
+    /** Tells the shared Yahoo guard how Yahoo answered; a 429 becomes a readable 503 with Retry-After. */
+    private ResponseEntity<String> noteYahoo(ResponseEntity<String> resp, String path) {
+        int status = resp.getStatusCode().value();
+        if (status == 429) {
+            yahoo.noteFailure(status, resp.getHeaders().getFirst(HttpHeaders.RETRY_AFTER), path);
+            return yahooBlocked(Math.max(1, yahoo.blockedSecondsLeft()));
+        }
+        if (status >= 200 && status < 300) yahoo.noteSuccess();
+        return resp;
+    }
+
+    private ResponseEntity<String> yahooBlocked(long seconds) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+            .header(HttpHeaders.RETRY_AFTER, String.valueOf(seconds))
+            .contentType(MediaType.APPLICATION_JSON)
+            .body("{\"error\":\"Yahoo is limiting this server. Try again in " + Math.max(1, (seconds + 59) / 60) + " minute(s).\"}");
     }
 
     // ── Forex / ECB ───────────────────────────────────────────
@@ -214,6 +237,27 @@ public class ProxyController {
         "/v8/finance/chart/%5ENSEI?range=1d&interval=1d",
         "/v8/finance/chart/%5EBSESN?range=1d&interval=1d",
         "/v8/finance/chart/GC%3DF?range=1d&interval=1d");
+    /** PUBLIC_YAHOO keyed by its decoded form ("GC=F"), so any encoding of the same symbol matches. */
+    private static final java.util.Map<String, String> PUBLIC_YAHOO_BY_DECODED = PUBLIC_YAHOO.stream()
+        .collect(java.util.stream.Collectors.toUnmodifiableMap(ProxyController::decodeOrNull, e -> e));
+
+    /**
+     * The allow-listed Yahoo path for a signed-out request, or null. A browser, proxy or CDN may
+     * send "GC=F", "GC%3DF" or "GC%3dF" for the same symbol, so paths are compared decoded and
+     * the fixed, correctly encoded allow-list entry is what gets forwarded and cached.
+     */
+    static String publicYahooPath(String path, String qs) {
+        String decoded = decodeOrNull(path + qs);
+        return decoded == null ? null : PUBLIC_YAHOO_BY_DECODED.get(decoded);
+    }
+
+    private static String decodeOrNull(String s) {
+        try {
+            return org.springframework.web.util.UriUtils.decode(s, java.nio.charset.StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
     static final java.util.Set<String> PUBLIC_FOREX = java.util.Set.of("/v1/latest?from=USD&to=INR");
     static final java.util.Set<String> COINGECKO_SHARED = java.util.Set.of("/api/v3/simple/price?ids=tether&vs_currencies=inr");
 

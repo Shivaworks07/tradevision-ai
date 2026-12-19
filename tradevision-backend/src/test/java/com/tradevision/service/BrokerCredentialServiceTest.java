@@ -814,4 +814,21 @@ class BrokerCredentialServiceTest {
 
         assertThat(first).isSameAs(second);
     }
+
+    @Test
+    @DisplayName("getBalance: a PAPER credential's balance comes from the simulator, never the real adapter")
+    void getBalance_paper_usesSimulatorNotRealAdapter() {
+        BrokerCredential cred = new BrokerCredential();
+        cred.setId("paper-cred-bal"); cred.setUserId("user1"); cred.setBroker(BrokerType.BINANCE);
+        cred.setMode(BrokerMode.PAPER); cred.setActive(true);
+        when(credentialRepo.findByIdAndUserId("paper-cred-bal", "user1")).thenReturn(java.util.Optional.of(cred));
+
+        var balances = service.getBalance("user1", "paper-cred-bal");
+
+        assertThat(balances).anySatisfy(b -> {
+            assertThat(b.asset()).isEqualTo("USDT");
+            assertThat(b.free()).isEqualByComparingTo("100000");
+        });
+        verify(adapter, never()).getBalance(any(), any(), any());
+    }
 }

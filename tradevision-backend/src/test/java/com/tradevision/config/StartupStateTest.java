@@ -56,6 +56,7 @@ class StartupStateTest {
         var state = new StartupState();
         state.markCriticalIndexesResult(true);
         state.markReconciling();
+        state.markCredentialReconciled("cred-a", false);
         state.markComplete(false);
 
         assertThat(state.getPhase()).isEqualTo(StartupState.Phase.RECONCILIATION_FAILED);
@@ -176,5 +177,50 @@ class StartupStateTest {
         state.markCredentialReconciled("cred1", false); // a later periodic cycle fails for cred1
 
         assertThat(state.isCredentialTradingEnabled("cred1")).isFalse();
+    }
+
+    @Test
+    @DisplayName("A startup reconciliation failure clears itself once every failed credential reconciles again -- no restart needed")
+    void reconciliationFailure_clearsWhenEveryFailedCredentialReconciles() {
+        var state = new StartupState();
+        state.markCriticalIndexesResult(true);
+        state.markReconciling();
+        state.markCredentialReconciled("cred-a", false);
+        state.markCredentialReconciled("cred-b", false);
+        state.markComplete(false);
+        assertThat(state.pausedCredentialCount()).isEqualTo(2);
+
+        state.markCredentialReconciled("cred-a", true);
+        assertThat(state.getPhase()).isEqualTo(StartupState.Phase.RECONCILIATION_FAILED);
+        assertThat(state.isCredentialTradingEnabled("cred-a")).isTrue();
+        assertThat(state.isCredentialTradingEnabled("cred-b")).isFalse();
+
+        state.markCredentialReconciled("cred-b", true);
+        assertThat(state.getPhase()).isEqualTo(StartupState.Phase.TRADING_ENABLED);
+        assertThat(state.getTradingEnabledAt()).isNotNull();
+        assertThat(state.pausedCredentialCount()).isZero();
+        assertThat(state.isCredentialTradingEnabled("cred-b")).isTrue();
+    }
+
+    @Test
+    @DisplayName("A credential reconciling during the startup pass does not end the pass early")
+    void credentialReconciledDuringStartup_doesNotSkipThePass() {
+        var state = new StartupState();
+        state.markReconciling();
+        state.markCredentialReconciled("cred-a", true);
+        assertThat(state.getPhase()).isEqualTo(StartupState.Phase.RECONCILING);
+    }
+
+    @Test
+    @DisplayName("If every failed credential already reconciled before the startup pass ends, trading is simply enabled")
+    void failedCredentialRecoveredBeforePassEnds_tradingEnabled() {
+        var state = new StartupState();
+        state.markCriticalIndexesResult(true);
+        state.markReconciling();
+        state.markCredentialReconciled("cred-a", false);
+        state.markCredentialReconciled("cred-a", true);
+        state.markComplete(false);
+        assertThat(state.getPhase()).isEqualTo(StartupState.Phase.TRADING_ENABLED);
+        assertThat(state.isCredentialTradingEnabled("cred-a")).isTrue();
     }
 }

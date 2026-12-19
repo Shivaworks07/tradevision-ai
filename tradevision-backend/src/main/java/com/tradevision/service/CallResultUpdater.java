@@ -43,6 +43,8 @@ public class CallResultUpdater {
     // Binance bans this server's IP for every caller at once; checking crypto calls during a ban
     // would lengthen it for the trading engine, so these wait until it lifts.
     private final com.tradevision.service.broker.BinanceBrokerAdapter binance;
+    // Same for Yahoo: a 429 there pauses the stock bot's quotes too, so stock calls wait it out.
+    private final YahooRateGuard yahoo;
     private final RestTemplate restTemplate = new RestTemplate();
     private final ObjectMapper mapper = new ObjectMapper();
 
@@ -202,9 +204,18 @@ public class CallResultUpdater {
                 long fromSec = calledAtMillis / 1000;
                 long toSec = System.currentTimeMillis() / 1000;
                 String interval = elapsedHours < 24 * 5 ? "5m" : "1h";
-                String resp = restTemplate.getForObject(
-                    "https://query1.finance.yahoo.com/v8/finance/chart/" + sym + "?period1=" + fromSec
-                        + "&period2=" + toSec + "&interval=" + interval, String.class);
+                if (yahoo.isBlocked()) return null;   // tried again on a later run, once the pause ends
+                String resp;
+                try {
+                    resp = restTemplate.getForObject(
+                        "https://query1.finance.yahoo.com/v8/finance/chart/" + sym + "?period1=" + fromSec
+                            + "&period2=" + toSec + "&interval=" + interval, String.class);
+                } catch (org.springframework.web.client.HttpStatusCodeException e) {
+                    yahoo.noteFailure(e.getStatusCode().value(),
+                        e.getResponseHeaders() != null ? e.getResponseHeaders().getFirst("Retry-After") : null, sym);
+                    throw e;
+                }
+                yahoo.noteSuccess();
                 return rangeFromYahooChart(mapper.readTree(resp), fromSec);
             }
         } catch (Exception e) {

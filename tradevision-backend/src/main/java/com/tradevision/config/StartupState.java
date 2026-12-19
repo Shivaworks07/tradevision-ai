@@ -74,9 +74,24 @@ public class StartupState {
         if (credentialId == null) return;
         if (succeeded) {
             failedReconciliationCredentialIds.remove(credentialId);
+            // The last credential that failed at startup has now reconciled: nothing is paused
+            // any more, so stop reporting the startup failure (health DOWN, ops status) as if it
+            // still stood.
+            synchronized (this) {
+                if (phase == Phase.RECONCILIATION_FAILED && failedReconciliationCredentialIds.isEmpty()) {
+                    phase = Phase.TRADING_ENABLED;
+                    tradingEnabledAt = java.time.Instant.now();
+                    log.info("Every credential that failed startup reconciliation has now reconciled -- nothing is paused any more.");
+                }
+            }
         } else {
             failedReconciliationCredentialIds.add(credentialId);
         }
+    }
+
+    /** How many credentials are paused because their latest reconciliation failed. */
+    public int pausedCredentialCount() {
+        return failedReconciliationCredentialIds.size();
     }
 
     /**
@@ -149,15 +164,23 @@ public class StartupState {
         phase = Phase.RECONCILING;
     }
 
-    public void markComplete(boolean allCredentialsSucceeded) {
+    public synchronized void markComplete(boolean allCredentialsSucceeded) {
         if (allCredentialsSucceeded) {
             phase = Phase.TRADING_ENABLED;
             tradingEnabledAt = java.time.Instant.now();
             log.info("Startup reconciliation completed successfully for every active credential — autonomous trading enabled.");
+        } else if (failedReconciliationCredentialIds.isEmpty()) {
+            // Every credential that failed during the startup pass has already reconciled since
+            // (a periodic cycle can overlap a slow startup pass), so nothing is paused.
+            phase = Phase.TRADING_ENABLED;
+            tradingEnabledAt = java.time.Instant.now();
+            log.warn("Startup reconciliation failed for a credential, but it has already reconciled since — autonomous trading enabled.");
         } else {
             phase = Phase.RECONCILIATION_FAILED;
-            log.error("Startup reconciliation FAILED for one or more credentials — autonomous trading remains DISABLED "
-                + "until this is resolved and the application is restarted. Check the logs above for which credential(s) failed.");
+            log.error("Startup reconciliation FAILED for {} credential(s) — autonomous trading is paused for those credentials only. "
+                + "Each one resumes on its own once a later periodic reconciliation for it succeeds; no restart is needed. "
+                + "Every other credential trades normally. Check the logs above for which credential(s) failed.",
+                failedReconciliationCredentialIds.size());
         }
     }
 }

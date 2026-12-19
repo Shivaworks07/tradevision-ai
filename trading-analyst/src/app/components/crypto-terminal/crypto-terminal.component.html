@@ -137,14 +137,17 @@
       <button class="full-btn" (click)="modalVisible=true">📋 Full Analysis</button>
     </div>
 
-    <div class="ql-grid">
+    <div class="ql-grid" *ngIf="tradeCall.direction !== 'WAIT'; else noTradeLevels">
       <div class="ql entry"><span>Entry</span><strong>{{formatPrice(tradeCall.entry)}}</strong></div>
       <div class="ql sl"><span>Stop Loss</span><strong>{{formatPrice(tradeCall.stopLoss)}}</strong></div>
       <div class="ql t1"><span>Target 1 <em>1.5R</em></span><strong>{{formatPrice(tradeCall.target1)}}</strong></div>
-      <div class="ql t2"><span>Target 2 <em>2.8R</em></span><strong>{{formatPrice(tradeCall.target2)}}</strong></div>
-      <div class="ql t3"><span>Target 3 <em>4.5R</em></span><strong>{{formatPrice(tradeCall.target3)}}</strong></div>
+      <div class="ql t2"><span>Target 2 <em>3R</em></span><strong>{{formatPrice(tradeCall.target2)}}</strong></div>
+      <div class="ql t3"><span>Target 3 <em>5R</em></span><strong>{{formatPrice(tradeCall.target3)}}</strong></div>
       <div class="ql atr"><span>ATR</span><strong>{{formatPrice(tradeCall.atr)}}</strong></div>
     </div>
+    <ng-template #noTradeLevels>
+      <div class="ql-none">No trade on this call, so there's no entry, stop loss or target. They appear when the call turns to BUY or SELL.</div>
+    </ng-template>
 
     <!-- Inline AI Explanation - no need to click "Full Analysis" -->
     <div class="ai-explanation" *ngIf="tradeCall.direction !== 'WAIT'">

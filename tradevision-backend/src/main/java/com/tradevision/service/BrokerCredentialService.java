@@ -401,7 +401,7 @@ public class BrokerCredentialService {
 
     public List<com.tradevision.service.broker.dto.AssetBalance> getBalance(String userId, String credentialId) {
         BrokerCredential credential = ownedCredential(userId, credentialId);
-        BrokerAdapter adapter = adapterFor(credential.getBroker());
+        BrokerAdapter adapter = adapterForCredential(credential);
         return adapter.getBalance(decrypt(credential, true), decrypt(credential, false), credential.getMode());
     }
 

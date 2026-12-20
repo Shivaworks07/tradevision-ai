@@ -120,17 +120,19 @@ public class NewsService {
         headers.set("Accept", "application/rss+xml, application/xml, text/xml, */*");
         HttpEntity<String> entity = new HttpEntity<>(headers);
 
-        ResponseEntity<String> resp = http.exchange(feed.url(), HttpMethod.GET, entity, String.class);
-        String xml = resp.getBody();
-        if (xml == null || xml.isBlank()) return List.of();
+        // Bytes, not String: a feed served as text/xml with no charset would be decoded as
+        // ISO-8859-1 by RestTemplate, turning UTF-8 punctuation into "â€™". The XML parser reads
+        // the encoding the feed itself declares (UTF-8 when it declares none).
+        ResponseEntity<byte[]> resp = http.exchange(feed.url(), HttpMethod.GET, entity, byte[].class);
+        return parseFeed(resp.getBody(), feed);
+    }
 
-        // Clean XML
-        xml = xml.trim();
-        if (!xml.startsWith("<")) {
-            int start = xml.indexOf('<');
-            if (start < 0) return List.of();
-            xml = xml.substring(start);
-        }
+    List<NewsItem> parseFeed(byte[] body, FeedSource feed) throws Exception {
+        if (body == null) return List.of();
+        // Skip anything before the first '<' (whitespace, a byte-order mark, stray text).
+        int start = 0;
+        while (start < body.length && body[start] != '<') start++;
+        if (start >= body.length) return List.of();
 
         DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
         dbf.setFeature("http://apache.org/xml/features/disallow-doctype-decl", false);
@@ -138,7 +140,7 @@ public class NewsService {
         dbf.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
         dbf.setNamespaceAware(false);
         var doc = dbf.newDocumentBuilder()
-            .parse(new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)));
+            .parse(new ByteArrayInputStream(body, start, body.length - start));
 
         NodeList items = doc.getElementsByTagName("item");
         List<NewsItem> result = new ArrayList<>();

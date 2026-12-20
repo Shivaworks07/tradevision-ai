@@ -143,7 +143,7 @@ public class LiveCanaryService {
         orderService.markSubmitting(order);
 
         OrderResult result = adapter.placeOrder(apiKey, apiSecret, BrokerMode.LIVE, orderReq);
-        order = orderService.recordBrokerResult(order, result);
+        order = orderService.recordPlacementResult(order, result);
         order = orderService.recordEntryMetadata(order, credential.getBroker(), BrokerMode.LIVE, "LIVE_CANARY",
             result.rawResponse(), stopLossTriggerPrice, takeProfitPrice);
 

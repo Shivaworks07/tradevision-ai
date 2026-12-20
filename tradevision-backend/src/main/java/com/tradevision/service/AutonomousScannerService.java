@@ -113,6 +113,11 @@ public class AutonomousScannerService {
      * rather than throwing — a misconfigured profile shouldn't be able to break the scan for
      * every symbol it's eligible for.
      */
+    /** The plan's own timeframe, or DEFAULT_SCAN_INTERVAL when it is blank. */
+    static String scanIntervalOf(StrategyPlan plan) {
+        return (plan.getTimeframe() != null && !plan.getTimeframe().isBlank()) ? plan.getTimeframe() : DEFAULT_SCAN_INTERVAL;
+    }
+
     static long timeframeToSeconds(String timeframe) {
         if (timeframe == null) return 3600;
         return switch (timeframe) {
@@ -185,6 +190,8 @@ public class AutonomousScannerService {
     // own extra Binance Futures calls (see the gating call below).
     private final ExchangeHealthService exchangeHealth;
     private final com.tradevision.service.strategy.SignalCombinerService signalCombinerService;
+    // What the scanner last looked at, for the Bot connection screen. Read-only for the bot.
+    private final ScanActivityService scanActivity;
 
     private Map<BrokerType, BrokerAdapter> adapterMap;
     // Dedup: don't re-signal the same user+credential+symbol within the cooldown window, even if
@@ -262,6 +269,12 @@ public class AutonomousScannerService {
         // replaces the earlier single-default-plan-id-stamped-onto-one-global-scan version.
         java.util.List<StrategyPlan> plans;
         try {
+            // Settings changed on Bot connection reach the Default plan before it is scanned.
+            strategyPlanService.syncDefaultPlanWithProfile(profile.getCredentialId());
+        } catch (Exception e) {
+            log.debug("Autonomous scan: could not sync the Default plan for credential {} ({}).", profile.getCredentialId(), e.getMessage());
+        }
+        try {
             plans = strategyPlanService.getEnabledPlans(profile.getCredentialId());
         } catch (Exception e) {
             log.warn("Autonomous scan: could not fetch strategy plans for credential {} ({}) -- skipping this credential this pass.",
@@ -310,6 +323,8 @@ public class AutonomousScannerService {
         // five are hardcoded as always-on candidates.
         symbolsToScan.retainAll(profile.getEnabledSymbols());
 
+        scanActivity.recordRun(profile.getCredentialId(), scanIntervalOf(plan),
+            Math.max(profile.getMinConfidence(), plan.getMinConfidence()), symbolsToScan);
         for (String symbol : symbolsToScan) {
             scanOneSymbol(profile, credential, adapter, symbol, plan);
         }
@@ -452,20 +467,24 @@ public class AutonomousScannerService {
         // User's own explicit design: "A plan explicitly owns its timeframe." Falls back to
         // DEFAULT_SCAN_INTERVAL only if the plan's own timeframe is somehow blank -- matches
         // this codebase's own pre-existing fallback convention for a missing/invalid interval.
-        String scanInterval = (plan.getTimeframe() != null && !plan.getTimeframe().isBlank())
-            ? plan.getTimeframe() : DEFAULT_SCAN_INTERVAL;
+        String scanInterval = scanIntervalOf(plan);
 
         List<Candle> candles;
         try {
             candles = adapter.getRecentCandles(symbol, scanInterval, CANDLE_LIMIT, credential.getMode());
         } catch (Exception e) {
             log.debug("Autonomous scan: could not fetch candles for {} ({}, {}): {}", symbol, credential.getMode(), profile.getCredentialId(), e.getMessage());
+            scanActivity.recordProblem(profile.getCredentialId(), symbol, scanInterval, "Couldn't get prices from the exchange.");
             return; // a market-data hiccup for one symbol shouldn't spam logs or stop other symbols
         }
         // +1: the last element gets dropped as the forming candle before analysis below — this
         // must guarantee MIN_CANDLES_FOR_SIGNAL CLOSED candles remain, not count the soon-to-be-
         // dropped one toward the minimum.
-        if (candles == null || candles.size() < MIN_CANDLES_FOR_SIGNAL + 1) return;
+        if (candles == null || candles.size() < MIN_CANDLES_FOR_SIGNAL + 1) {
+            scanActivity.recordProblem(profile.getCredentialId(), symbol, scanInterval,
+                "Not enough price history" + (candles == null || candles.isEmpty() ? " (the exchange may not list this coin)." : "."));
+            return;
+        }
 
         // TIER1_SYMBOLS is a fixed, known-liquid list this codebase already trusts, but
         // profile.getEnabledSymbols() lets a user add any symbol, with no check that it's
@@ -487,6 +506,9 @@ public class AutonomousScannerService {
                 log.info("Autonomous scan: skipping user-added symbol {} -- average quote-asset volume ${} over the last "
                     + "{} candles is below the minimum ${} this codebase considers safely liquid enough to trade.",
                     symbol, String.format("%.2f", avgQuoteVolume), candles.size(), MIN_AVG_QUOTE_VOLUME_FOR_USER_SYMBOL);
+                scanActivity.recordProblem(profile.getCredentialId(), symbol, scanInterval,
+                    "Too little trading on this coin to trade safely (about $" + Math.round(avgQuoteVolume) + " a candle, minimum $"
+                        + Math.round(MIN_AVG_QUOTE_VOLUME_FOR_USER_SYMBOL) + ").");
                 return;
             }
         }
@@ -497,6 +519,8 @@ public class AutonomousScannerService {
         if (!quality.safe()) {
             log.info("Autonomous scan: skipping {} ({}) — market data quality check failed: {}",
                 symbol, credential.getMode(), String.join("; ", quality.issues()));
+            scanActivity.recordProblem(profile.getCredentialId(), symbol, scanInterval,
+                "Price data failed a quality check: " + String.join("; ", quality.issues()));
             return;
         }
 
@@ -568,8 +592,10 @@ public class AutonomousScannerService {
             // candle as "already evaluated" when it never actually was, which would silently
             // skip a genuine signal opportunity on every subsequent scan of the same candle.
             lastProcessedCandleTime.put(candleDedupKey, lastClosedCandleTime);
+            scanActivity.recordCall(profile.getCredentialId(), symbol, scanInterval, signal.direction(), signal.confidence(), lastClosedCandleTime);
         } catch (Exception e) {
             log.warn("Autonomous scan: signal analysis failed for {}: {}", symbol, e.getMessage());
+            scanActivity.recordProblem(profile.getCredentialId(), symbol, scanInterval, "The analysis failed this time; it retries on the next scan.");
             return;
         }
 

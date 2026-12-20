@@ -649,4 +649,120 @@ class StrategyPlanServiceTest {
 
         verify(mongoTemplate).updateFirst(any(), any(), eq(StrategyPlan.class));
     }
+
+    // ── Default plan follows the Bot connection settings ─────────
+
+    private RiskProfile profileWith(java.util.Set<String> symbols, double minConfidence) {
+        RiskProfile p = new RiskProfile();
+        p.setCredentialId("cred1");
+        p.setEnabledSymbols(new java.util.HashSet<>(symbols));
+        p.setMinConfidence(minConfidence);
+        p.setRiskPerTradePercent(1.0);
+        p.setMaxConcurrentTrades(3);
+        return p;
+    }
+
+    private StrategyPlan defaultPlanWith(java.util.Set<String> symbols, double minConfidence, Boolean userEdited) {
+        StrategyPlan plan = new StrategyPlan();
+        plan.setId("plan1");
+        plan.setCredentialId("cred1");
+        plan.setDefaultPlan(true);
+        plan.setEnabledSymbols(new java.util.HashSet<>(symbols));
+        plan.setMinConfidence(minConfidence);
+        plan.setRiskPerTradePercent(1.0);
+        plan.setMaxConcurrentTrades(3);
+        plan.setUserEdited(userEdited);
+        java.time.LocalDateTime created = java.time.LocalDateTime.now().minusDays(1);
+        plan.setCreatedAt(created);
+        plan.setUpdatedAt(created);
+        return plan;
+    }
+
+    @Test
+    @DisplayName("syncDefaultPlanWithProfile: a coin added and a lower minimum set on Bot connection reach an unedited Default plan")
+    void syncDefaultPlan_unedited_copiesProfile() {
+        when(riskProfileRepo.findByCredentialId("cred1"))
+            .thenReturn(Optional.of(profileWith(java.util.Set.of("BTCUSDT", "ONDOUSDT"), 65)));
+        StrategyPlan plan = defaultPlanWith(java.util.Set.of("BTCUSDT"), 70, false);
+        when(strategyPlanRepo.findByCredentialIdAndDefaultPlanTrue("cred1")).thenReturn(Optional.of(plan));
+
+        assertThat(service.syncDefaultPlanWithProfile("cred1")).isTrue();
+
+        verify(strategyPlanRepo).save(plan);
+        assertThat(plan.getEnabledSymbols()).containsExactlyInAnyOrder("BTCUSDT", "ONDOUSDT");
+        assertThat(plan.getMinConfidence()).isEqualTo(65);
+    }
+
+    @Test
+    @DisplayName("syncDefaultPlanWithProfile: a Default plan the user edited on the Strategy plans page is never overwritten")
+    void syncDefaultPlan_userEdited_leftAlone() {
+        when(riskProfileRepo.findByCredentialId("cred1"))
+            .thenReturn(Optional.of(profileWith(java.util.Set.of("BTCUSDT", "ONDOUSDT"), 65)));
+        StrategyPlan plan = defaultPlanWith(java.util.Set.of("BTCUSDT"), 80, true);
+        when(strategyPlanRepo.findByCredentialIdAndDefaultPlanTrue("cred1")).thenReturn(Optional.of(plan));
+
+        assertThat(service.syncDefaultPlanWithProfile("cred1")).isFalse();
+
+        verify(strategyPlanRepo, never()).save(any());
+        assertThat(plan.getEnabledSymbols()).containsExactly("BTCUSDT");
+        assertThat(plan.getMinConfidence()).isEqualTo(80);
+    }
+
+    @Test
+    @DisplayName("syncDefaultPlanWithProfile: an older plan saved again after it was created counts as edited and is left alone")
+    void syncDefaultPlan_legacyPlanSavedLater_leftAlone() {
+        when(riskProfileRepo.findByCredentialId("cred1"))
+            .thenReturn(Optional.of(profileWith(java.util.Set.of("BTCUSDT", "ONDOUSDT"), 65)));
+        StrategyPlan plan = defaultPlanWith(java.util.Set.of("BTCUSDT"), 70, null);
+        plan.setUpdatedAt(plan.getCreatedAt().plusHours(2));
+        when(strategyPlanRepo.findByCredentialIdAndDefaultPlanTrue("cred1")).thenReturn(Optional.of(plan));
+
+        assertThat(service.syncDefaultPlanWithProfile("cred1")).isFalse();
+        verify(strategyPlanRepo, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("syncDefaultPlanWithProfile: an older plan never saved since it was created follows the profile, and is marked unedited")
+    void syncDefaultPlan_legacyPlanUntouched_synced() {
+        when(riskProfileRepo.findByCredentialId("cred1"))
+            .thenReturn(Optional.of(profileWith(java.util.Set.of("BTCUSDT", "ONDOUSDT"), 70)));
+        StrategyPlan plan = defaultPlanWith(java.util.Set.of("BTCUSDT"), 70, null);
+        when(strategyPlanRepo.findByCredentialIdAndDefaultPlanTrue("cred1")).thenReturn(Optional.of(plan));
+
+        assertThat(service.syncDefaultPlanWithProfile("cred1")).isTrue();
+        assertThat(plan.getEnabledSymbols()).contains("ONDOUSDT");
+        assertThat(plan.getUserEdited()).isFalse();
+    }
+
+    @Test
+    @DisplayName("syncDefaultPlanWithProfile: nothing differs -> nothing saved (no version bump on every scan)")
+    void syncDefaultPlan_inStep_noSave() {
+        when(riskProfileRepo.findByCredentialId("cred1"))
+            .thenReturn(Optional.of(profileWith(java.util.Set.of("BTCUSDT"), 70)));
+        when(strategyPlanRepo.findByCredentialIdAndDefaultPlanTrue("cred1"))
+            .thenReturn(Optional.of(defaultPlanWith(java.util.Set.of("BTCUSDT"), 70, false)));
+
+        assertThat(service.syncDefaultPlanWithProfile("cred1")).isFalse();
+        verify(strategyPlanRepo, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("update: editing a plan on the Strategy plans page marks it as the user's own")
+    void update_marksPlanUserEdited() {
+        StrategyPlan plan = defaultPlanWith(java.util.Set.of("BTCUSDT"), 70, false);
+        plan.setUserId("user1");
+        when(strategyPlanRepo.findById("plan1")).thenReturn(Optional.of(plan));
+        when(credentialRepo.findById("cred1")).thenReturn(Optional.of(credential));
+        when(strategyPlanRepo.save(any())).thenAnswer(i -> i.getArgument(0));
+        var req = new com.tradevision.dto.StrategyPlanRequest();
+        req.setName("Default");
+        req.setTimeframe("1h");
+        req.setDirection(TradeDirection.LONG);
+        req.setSessionMode(com.tradevision.model.SessionMode.ALWAYS_ON);
+        req.setMinConfidence(80);
+
+        StrategyPlan saved = service.update("user1", "plan1", req);
+
+        assertThat(saved.getUserEdited()).isTrue();
+    }
 }

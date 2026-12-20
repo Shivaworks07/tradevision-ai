@@ -76,6 +76,8 @@ class AutonomousScannerServiceTest {
     // Needed because a cache miss on the in-memory cooldown map falls back to this repository.
     @Mock com.tradevision.repository.TradeCallRepository tradeCallRepository;
 
+    // A real one: the scanner writes to it and the tests read what it recorded.
+    @org.mockito.Spy ScanActivityService scanActivity = new ScanActivityService();
     @InjectMocks AutonomousScannerService service;
 
     private RiskProfile profile;
@@ -834,5 +836,51 @@ class AutonomousScannerServiceTest {
         service.scan();
         verify(tradeCallRepository, times(1))
             .findFirstByUserIdAndPlanIdAndSymbolOrderByCalledAtDesc("user1", "plan1", "BTCUSDT");
+    }
+
+    @Test
+    @DisplayName("scan: a call too weak to act on is still recorded for the screen, with when the scanner ran and what it watches")
+    void weakAndSellCalls_recordedForTheScreen() {
+        when(adapter.getRecentCandles(any(), any(), anyInt(), any())).thenReturn(fakeCandles());
+        ServerSignalEngine.Signal weak = new ServerSignalEngine.Signal("LONG", "BUY", 55.0, 100.0, 95.0, 110.0, 120.0, 130.0, 60, 20, 40);
+        when(serverSignalEngine.analyze(any(), any())).thenReturn(weak);
+
+        service.scan();
+
+        verify(tradeCallService, never()).saveCall(any(), any(), anyBoolean());
+        var status = scanActivity.status("cred1");
+        assertThat(status.lastRunAt()).isNotNull();
+        assertThat(status.minConfidence()).isEqualTo(60.0);
+        assertThat(status.watching()).containsExactlyInAnyOrderElementsOf(AutonomousScannerService.TIER1_SYMBOLS);
+        assertThat(status.coins()).extracting(ScanActivityService.CoinCall::symbol)
+            .containsExactlyInAnyOrderElementsOf(AutonomousScannerService.TIER1_SYMBOLS);
+        assertThat(status.coins()).allSatisfy(c -> {
+            assertThat(c.direction()).isEqualTo("LONG");
+            assertThat(c.confidence()).isEqualTo(55.0);
+            assertThat(c.note()).isNull();
+        });
+    }
+
+    @Test
+    @DisplayName("scan: a coin with no price data shows why instead of silently missing")
+    void noCandles_recordedAsProblem() {
+        when(adapter.getRecentCandles(any(), any(), anyInt(), any())).thenReturn(List.of());
+
+        service.scan();
+
+        assertThat(scanActivity.status("cred1").coins()).isNotEmpty()
+            .allSatisfy(c -> assertThat(c.note()).startsWith("Not enough price history"));
+    }
+
+    @Test
+    @DisplayName("scan: the Default plan is brought in step with the Bot connection settings before it is scanned")
+    void scan_syncsDefaultPlanFirst() {
+        when(adapter.getRecentCandles(any(), any(), anyInt(), any())).thenReturn(List.of());
+
+        service.scan();
+
+        var order = org.mockito.Mockito.inOrder(strategyPlanService);
+        order.verify(strategyPlanService).syncDefaultPlanWithProfile("cred1");
+        order.verify(strategyPlanService).getEnabledPlans("cred1");
     }
 }

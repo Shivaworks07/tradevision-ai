@@ -76,8 +76,59 @@ public class StrategyPlanService {
                 // silently introduce one.
                 plan.setMaxHoldMinutes(null);
                 plan.setExitOnSignalReversal(false);
+                plan.setUserEdited(false);
                 return strategyPlanRepo.save(plan);
             });
+    }
+
+    /**
+     * Keeps a credential's Default plan in step with its Bot connection settings. The Default
+     * plan is a copy of those settings taken when auto-trading first ran; without this, a coin
+     * added or a minimum confidence lowered on Bot connection afterwards never reached the
+     * scanner, which reads the plan. Copies the coin list, minimum confidence, risk per trade and
+     * open-trade limit, and only while the user hasn't edited the plan on the Strategy plans
+     * page: their own edits are never overwritten. Saves only when something differs.
+     *
+     * Plans saved before {@code userEdited} existed count as edited when they were saved again
+     * after being created (updatedAt more than a minute past createdAt): that is a user edit
+     * or an on/off toggle, and either way leaving the plan alone is the safe choice.
+     *
+     * @return true when the plan was changed
+     */
+    public boolean syncDefaultPlanWithProfile(String credentialId) {
+        RiskProfile profile = riskProfileRepo.findByCredentialId(credentialId).orElse(null);
+        if (profile == null) return false;
+        StrategyPlan plan = strategyPlanRepo.findByCredentialIdAndDefaultPlanTrue(credentialId).orElse(null);
+        if (plan == null || isUserEdited(plan)) return false;
+
+        java.util.Set<String> symbols = profile.getEnabledSymbols() != null
+            ? new java.util.HashSet<>(profile.getEnabledSymbols()) : new java.util.HashSet<>();
+        boolean same = symbols.equals(plan.getEnabledSymbols() != null ? plan.getEnabledSymbols() : java.util.Set.of())
+            && Double.compare(plan.getMinConfidence(), profile.getMinConfidence()) == 0
+            && Double.compare(plan.getRiskPerTradePercent(), profile.getRiskPerTradePercent()) == 0
+            && plan.getMaxConcurrentTrades() == profile.getMaxConcurrentTrades()
+            && Boolean.FALSE.equals(plan.getUserEdited());
+        if (same) return false;
+
+        plan.setEnabledSymbols(symbols);
+        plan.setMinConfidence(profile.getMinConfidence());
+        plan.setRiskPerTradePercent(profile.getRiskPerTradePercent());
+        plan.setMaxConcurrentTrades(profile.getMaxConcurrentTrades());
+        plan.setUserEdited(false);
+        plan.setUpdatedAt(LocalDateTime.now());
+        try {
+            strategyPlanRepo.save(plan);
+            return true;
+        } catch (org.springframework.dao.OptimisticLockingFailureException e) {
+            // Changed at the same moment (an edit or a toggle): the next scan tries again.
+            return false;
+        }
+    }
+
+    static boolean isUserEdited(StrategyPlan plan) {
+        if (plan.getUserEdited() != null) return plan.getUserEdited();
+        return plan.getCreatedAt() != null && plan.getUpdatedAt() != null
+            && plan.getUpdatedAt().isAfter(plan.getCreatedAt().plusMinutes(1));
     }
 
     /**
@@ -148,6 +199,9 @@ public class StrategyPlanService {
         validateDirectionForMarket(req.getDirection(), credential);
         validateSessionConfig(req);
         applyRequest(plan, req);
+        // From now on the user owns this plan's settings: Bot connection changes no longer
+        // overwrite them (syncDefaultPlanWithProfile).
+        plan.setUserEdited(true);
         // @Version on StrategyPlan.version makes this save genuinely optimistically locked —
         // no manual increment needed here. A concurrent modification since `plan` was read above
         // throws OptimisticLockingFailureException here, converted to a clear, actionable

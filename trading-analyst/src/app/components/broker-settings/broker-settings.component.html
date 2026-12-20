@@ -264,7 +264,37 @@
         <div class="ss-title">Why the bot did or didn't trade
           <button class="btn-link" type="button" (click)="loadDecisions(sel.id)">Refresh</button>
         </div>
-        <div class="ss-desc">The latest decision on each coin the bot looked at. <b>BLOCK</b>: a limit or safety check stopped the buy. <b>SKIP</b>: the call didn't qualify.</div>
+        <!-- What the scanner last looked at: says whether it is running, and how close each coin is -->
+        @if (scan(); as s) {
+          <div class="scan-box">
+            @if (s.lastRunAt) {
+              <div class="scan-head">
+                <span class="scan-dot" aria-hidden="true"></span>
+                <span><b>Last check {{ ago(s.lastRunAt) }}</b> · {{ s.watching.length }} coin{{ s.watching.length === 1 ? '' : 's' }}
+                  on {{ s.timeframe }} candles · buys at {{ s.minConfidence }}% or more</span>
+              </div>
+              <div class="ss-desc scan-help">The bot checks every minute, and works out a new call for a coin each time a {{ s.timeframe }} candle closes.
+                It only acts on a buy call at or above your minimum; everything else is listed here so you can see how close each coin is.</div>
+              @if (s.coins.length) {
+                <ul class="scan-list">
+                  @for (c of s.coins; track c.symbol) {
+                    <li class="scan-row" [class]="'scan-row lvl-' + callLevel(c, s.minConfidence)">
+                      <span class="sc-sym">{{ c.symbol.replace('USDT', '') }}</span>
+                      <span class="sc-text">{{ callText(c, s.minConfidence) }}</span>
+                      <span class="sc-time">{{ c.candleAt ? c.timeframe + ' candle ' + clock(c.candleAt) : clock(c.checkedAt) }}</span>
+                    </li>
+                  }
+                </ul>
+              } @else {
+                <div class="ss-desc">Waiting for the first candle to close on each coin.</div>
+              }
+            } @else {
+              <div class="ss-desc">The bot hasn't checked any coins on this connection since the server last started.
+                It checks every minute while auto-trading is on and not halted.</div>
+            }
+          </div>
+        }
+        <div class="ss-desc">Below: the latest decision on each buy call strong enough to reach the bot's checks. <b>BLOCK</b>: a limit or safety check stopped the buy. <b>SKIP</b>: the call didn't qualify.</div>
         @if (decisionsError()) {
           <div class="ss-desc">Couldn't load the bot's decisions. Try Refresh.</div>
         } @else if (decisions(); as list) {
@@ -280,7 +310,7 @@
               }
             </ul>
           } @else {
-            <div class="ss-desc">No decisions yet. They appear once the bot has looked at a call for this connection.</div>
+            <div class="ss-desc">No decisions yet. One appears when a coin gets a buy call at or above your minimum confidence.</div>
           }
         }
       </div>

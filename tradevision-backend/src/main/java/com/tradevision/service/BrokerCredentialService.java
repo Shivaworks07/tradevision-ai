@@ -412,6 +412,11 @@ public class BrokerCredentialService {
             .orElseThrow(() -> new IllegalArgumentException("No broker credential found for this user with that id."));
     }
 
+    /** Whether this credential (active or revoked) belongs to this user. */
+    public boolean isOwnedBy(String userId, String credentialId) {
+        return userId != null && credentialId != null && credentialRepo.findByIdAndUserId(credentialId, userId).isPresent();
+    }
+
     BrokerCredential ownedCredential(String userId, String credentialId) {
         return credentialRepo.findByIdAndUserId(credentialId, userId)
             .filter(BrokerCredential::isActive)

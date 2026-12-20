@@ -108,6 +108,12 @@
   .bc-mode { font-size: 11px; padding: 2px 8px; border-radius: 6px; background: rgba(0,255,136,0.15); color: var(--tv-green); }
   .bc-mode.live { background: rgba(255,59,92,0.15); color: var(--tv-red); }
   .bc-hint { color: var(--tv-text-3); font-size: 12px; }
+  &.broken { flex-wrap: wrap; border-color: var(--tv-red); }
+  .bc-problem {
+    flex: 1 1 100%; margin-top: 10px; padding: 10px 12px; border-radius: 8px;
+    background: rgba(255,59,92,0.1); color: var(--tv-text-1); font-size: 12px; line-height: 1.5;
+    strong { color: var(--tv-red); display: block; margin-bottom: 2px; }
+  }
 }
 
 .bs-balances { display: flex; flex-direction: column; gap: 6px; }

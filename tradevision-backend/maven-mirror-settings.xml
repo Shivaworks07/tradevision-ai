@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Maven settings that send downloads from Maven Central to Google's public mirror of it.
+
+  Maven Central rate-limits GitHub's shared runners ("429 Too Many Requests"), which failed
+  CI and the image build several times. Used by the Dockerfile (the image build starts with an
+  empty Maven repository on every CI run and every deploy) and by every Maven run in
+  .github/workflows/dependency-scan.yml (as global settings, via MAVEN_ARGS). The files are the
+  same as on Central; both run Maven with -C, so a checksum mismatch fails the build.
+-->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.2.0 https://maven.apache.org/xsd/settings-1.2.0.xsd">
+  <mirrors>
+    <mirror>
+      <!-- Same id as the repository it mirrors, so files already in a ~/.m2 cache from Central
+           (Maven records which repository id each file came from) keep counting as cached. -->
+      <id>central</id>
+      <name>Google's mirror of Maven Central</name>
+      <url>https://maven-central.storage-download.googleapis.com/maven2/</url>
+      <mirrorOf>central</mirrorOf>
+    </mirror>
+  </mirrors>
+</settings>

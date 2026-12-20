@@ -24,8 +24,8 @@ FROM maven:3.9.9-eclipse-temurin-21@sha256:3a4ab3276a087bf276f79cae96b1af04f5373
 WORKDIR /app
 
 # Cache dependencies first. Downloads go through Google's mirror of Maven Central (see
-# docker-maven-settings.xml): Central rate-limits GitHub's runners. -C fails on a bad checksum.
-COPY tradevision-backend/docker-maven-settings.xml /root/.m2/settings.xml
+# maven-mirror-settings.xml): Central rate-limits GitHub's runners. -C fails on a bad checksum.
+COPY tradevision-backend/maven-mirror-settings.xml /root/.m2/settings.xml
 COPY tradevision-backend/pom.xml .
 RUN mvn -C dependency:go-offline -q
 

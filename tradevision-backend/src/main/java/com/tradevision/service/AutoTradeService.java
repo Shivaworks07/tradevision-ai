@@ -1160,7 +1160,7 @@ public class AutoTradeService {
         }
         if (omsOrder != null) {
             try {
-                orderService.recordBrokerResult(omsOrder, result);
+                orderService.recordPlacementResult(omsOrder, result);
             } catch (Exception e) {
                 log.error("OMS recordBrokerResult failed for order {} (non-fatal, additive record only): {}", omsOrder.getId(), e.getMessage());
             }

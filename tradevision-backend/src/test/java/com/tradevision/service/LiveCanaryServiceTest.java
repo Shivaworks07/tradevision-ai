@@ -165,7 +165,7 @@ class LiveCanaryServiceTest {
 
         Order filled = orderInState(OrderStatus.FILLED);
         filled.setBrokerOrderId("broker-order-1");
-        when(orderService.recordBrokerResult(created, result)).thenReturn(filled);
+        when(orderService.recordPlacementResult(created, result)).thenReturn(filled);
         when(orderService.recordEntryMetadata(eq(filled), any(), any(), eq("LIVE_CANARY"), any(), any(), any())).thenReturn(filled);
 
         LiveCanaryRecord record = service.startCanary("user1", "cred1", "BTCUSDT", PHRASE);
@@ -192,7 +192,7 @@ class LiveCanaryServiceTest {
 
         Order rejected = orderInState(OrderStatus.REJECTED);
         rejected.setFailureReason("insufficient balance");
-        when(orderService.recordBrokerResult(created, failure)).thenReturn(rejected);
+        when(orderService.recordPlacementResult(created, failure)).thenReturn(rejected);
         when(orderService.recordEntryMetadata(eq(rejected), any(), any(), eq("LIVE_CANARY"), any(), any(), any())).thenReturn(rejected);
 
         LiveCanaryRecord record = service.startCanary("user1", "cred1", "BTCUSDT", PHRASE);

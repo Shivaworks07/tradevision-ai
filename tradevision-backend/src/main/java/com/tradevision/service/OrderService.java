@@ -166,7 +166,7 @@ public class OrderService {
                 org.springframework.data.mongodb.core.query.Criteria.where("id").is(order.getId()).and("status").is(from)),
             update, Order.class);
         if (result.getModifiedCount() == 0) {
-            throw new IllegalStateException("Lost a race transitioning order " + order.getId() + " from " + from
+            throw new StatusRaceLostException("Lost a race transitioning order " + order.getId() + " from " + from
                 + " to " + to + " -- another process already changed its status first.");
         }
         try {
@@ -299,6 +299,41 @@ public class OrderService {
      * distinction: status="UNKNOWN" means genuinely can't tell, handled as UNKNOWN here
      * regardless of the success flag — never silently folded into REJECTED or FILLED.
      */
+    /**
+     * Thrown when a conditional status write finds the order no longer in the expected prior
+     * state. A subclass of IllegalStateException, so every existing catch keeps working.
+     */
+    public static final class StatusRaceLostException extends IllegalStateException {
+        public StatusRaceLostException(String message) { super(message); }
+    }
+
+    /**
+     * recordBrokerResult for the placing request's own response. On Binance the account
+     * stream (BinanceUserDataStreamService's executionReport fast path) often records a MARKET
+     * order's fill before the REST response is handled, so the REST write then loses the
+     * race. That is not a failure: the order is read back as stored. If the response reports
+     * more filled than the stored record, it is applied on top once.
+     */
+    public Order recordPlacementResult(Order order, OrderResult result) {
+        try {
+            return recordBrokerResult(order, result);
+        } catch (StatusRaceLostException race) {
+            Order current = orderRepo.findById(order.getId()).orElseThrow(() -> race);
+            BigDecimal stored = current.getFilledQuantity() != null ? current.getFilledQuantity() : BigDecimal.ZERO;
+            BigDecimal reported = result.executedQty() != null ? result.executedQty() : BigDecimal.ZERO;
+            if (result.success() && reported.compareTo(stored) > 0) {
+                try {
+                    return recordBrokerResult(current, result);
+                } catch (IllegalStateException e) {
+                    current = orderRepo.findById(order.getId()).orElse(current);
+                }
+            }
+            log.info("Order {} was already recorded as {} before its placement response was handled; keeping the stored record.",
+                current.getId(), current.getStatus());
+            return current;
+        }
+    }
+
     public Order recordBrokerResult(Order order, OrderResult result) {
         // The target state is determined and validated before any field mutation happens below,
         // so an illegal-transition throw never leaves the order partially mutated (brokerOrderId

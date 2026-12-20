@@ -2,7 +2,7 @@
   <div class="scan-head">
     <div>
       <h3 id="cscan-title">🔎 Crypto scanner</h3>
-      <p>Runs the terminal's analysis over the {{coinCount()}} most traded coins on Binance and lists only the setups you ask for. Tap a result to open it on the chart.</p>
+      <p>Runs the terminal's analysis over every Binance coin trading more than ${{minVolumeM}}M a day (the {{maxCoins}} most traded at most@if (scanner.universeSize()) {; {{scanner.universeSize()}} right now}) and lists only the setups you ask for. Thinner coins are left out: their charts are too patchy for a reliable call. Tap a result to open it on the chart.</p>
     </div>
     @if (scanner.running()) {
       <button class="scan-btn stop" (click)="scanner.stop()">■ Stop</button>

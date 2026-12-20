@@ -497,6 +497,49 @@ class BrokerCredentialServiceTest {
         verify(credentialRepo).save(credential);
     }
 
+    @Test
+    @DisplayName("delete: the key-stopped-working alert does not block removal, and removal closes it")
+    void delete_onlyKeyRejectedIncident_deactivatesAndResolvesIt() {
+        var credential = new BrokerCredential();
+        credential.setId("cred1"); credential.setUserId("user1"); credential.setActive(true); credential.setBroker(BrokerType.BINANCE);
+        when(credentialRepo.findByIdAndUserId("cred1", "user1")).thenReturn(java.util.Optional.of(credential));
+        when(positionRepo.findByCredentialIdAndStatusIn(eq("cred1"), any())).thenReturn(List.of());
+        when(orderRepo.findByCredentialIdAndStatusIn(eq("cred1"), any())).thenReturn(List.of());
+        var incident = new com.tradevision.model.TradingIncident();
+        incident.setId("incident1"); incident.setSeverity("CRITICAL"); incident.setType("BROKER_KEY_REJECTED");
+        when(tradingIncidentRepo.findByCredentialIdAndResolvedAtIsNullOrderByCreatedAtDesc("cred1")).thenReturn(List.of(incident));
+
+        service.delete("user1", "cred1");
+
+        assertThat(credential.isActive()).isFalse();
+        verify(credentialRepo).save(credential);
+        assertThat(incident.getResolvedAt()).isNotNull();
+        assertThat(incident.getResolution()).contains("removed");
+        verify(tradingIncidentRepo).save(incident);
+    }
+
+    @Test
+    @DisplayName("delete: another unresolved CRITICAL incident still blocks removal even next to a key alert")
+    void delete_keyRejectedPlusOtherCritical_stillRefuses() {
+        var credential = new BrokerCredential();
+        credential.setId("cred1"); credential.setUserId("user1"); credential.setActive(true);
+        when(credentialRepo.findByIdAndUserId("cred1", "user1")).thenReturn(java.util.Optional.of(credential));
+        when(positionRepo.findByCredentialIdAndStatusIn(eq("cred1"), any())).thenReturn(List.of());
+        when(orderRepo.findByCredentialIdAndStatusIn(eq("cred1"), any())).thenReturn(List.of());
+        var keyAlert = new com.tradevision.model.TradingIncident();
+        keyAlert.setId("i1"); keyAlert.setSeverity("CRITICAL"); keyAlert.setType("BROKER_KEY_REJECTED");
+        var other = new com.tradevision.model.TradingIncident();
+        other.setId("i2"); other.setSeverity("CRITICAL"); other.setType("OCO_PLACEMENT_FAILED");
+        when(tradingIncidentRepo.findByCredentialIdAndResolvedAtIsNullOrderByCreatedAtDesc("cred1")).thenReturn(List.of(keyAlert, other));
+
+        assertThatThrownBy(() -> service.delete("user1", "cred1"))
+            .isInstanceOf(IllegalStateException.class)
+            .hasMessageContaining("1 unresolved CRITICAL");
+
+        assertThat(credential.isActive()).isTrue();
+        assertThat(keyAlert.getResolvedAt()).isNull();
+    }
+
     /**
      * Covers the API-key rotation workflow. rotateApiKey refuses while any open position/order
      * exists (refuseIfCredentialHasOpenWork), so every non-LIVE scenario below stubs

@@ -94,6 +94,7 @@ class BrokerKeyHealthServiceTest {
         verify(mongoTemplate).updateFirst(any(Query.class), any(Update.class), eq(BrokerCredential.class));
         assertThat(credential.getKeyProblem()).isNull();
         assertThat(credential.getKeyProblemSince()).isNull();
+        verify(mongoTemplate).updateMulti(any(Query.class), any(Update.class), eq(com.tradevision.model.TradingIncident.class));
     }
 
     @Test

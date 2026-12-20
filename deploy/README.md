@@ -142,3 +142,19 @@ bash remote-deploy.sh <older-sha>  # roll back by hand to an image still on the 
   Paper mode and crypto are not affected.
 - `/actuator/prometheus` and `/actuator/metrics` are blocked at Caddy. To scrape metrics from
   outside, remove that block in `Caddyfile` and keep `METRICS_TOKEN` set.
+
+## Removing accounts
+
+`deploy/ops/keep-only-users.js` keeps the accounts you list (plus any admin account) and deletes
+every other account with everything it owns: connections, positions, orders, alerts, saved calls,
+settings and feedback. It leaves the broker audit log alone, because that log is hash-chained and
+removing entries would make it look tampered with. It is a dry run unless `APPLY=yes`, and stops
+without changing anything if an email you listed is not found. On the server:
+
+```
+URI=$(sudo -u deploy bash -c 'cd /opt/tradevision && docker compose exec -T app printenv MONGODB_URI' | tr -d '\r')
+KEEP="a@example.com,b@example.com"
+sudo docker run --rm -e KEEP="$KEEP" -v ~/keep-only-users.js:/c.js:ro mongo:7 mongosh "$URI" --quiet /c.js            # dry run
+mkdir -p ~/backup && sudo docker run --rm -v ~/backup:/b mongo:7 mongodump --uri "$URI" --archive=/b/before-cleanup.gz --gzip
+sudo docker run --rm -e KEEP="$KEEP" -e APPLY=yes -v ~/keep-only-users.js:/c.js:ro mongo:7 mongosh "$URI" --quiet /c.js
+```

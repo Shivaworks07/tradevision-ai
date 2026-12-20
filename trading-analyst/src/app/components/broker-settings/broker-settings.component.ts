@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { Observable } from 'rxjs';
-import { BrokerService, BrokerCredentialResponse, AssetBalance, RiskProfile, ExecutedOrder, BotDecision } from '../../services/broker.service';
+import { BrokerService, BrokerCredentialResponse, AssetBalance, RiskProfile, ExecutedOrder, BotDecision, ScanActivity, ScanCoinCall } from '../../services/broker.service';
 import { serverTime } from '../../shared/format';
 
 /**
@@ -197,6 +197,57 @@ export class BrokerSettingsComponent implements OnInit {
       next: r => { if (this.selected()?.id === credentialId) this.decisions.set(r.data || []); },
       error: () => { this.decisions.set(null); this.decisionsError.set(true); }
     });
+    this.loadScanActivity(credentialId);
+  }
+
+  /** What the scanner last did on the selected connection; null until loaded, or when it can't be. */
+  scan = signal<ScanActivity | null>(null);
+
+  loadScanActivity(credentialId: string) {
+    this.scan.set(null);
+    this.broker.scanActivity(credentialId).subscribe({
+      next: r => { if (this.selected()?.id === credentialId) this.scan.set(r.data ?? null); },
+      error: () => this.scan.set(null)
+    });
+  }
+
+  /** "just now", "3 min ago", "2 h ago". */
+  ago(at: string | null): string {
+    const t = serverTime(at);
+    if (!t) return '';
+    const min = Math.max(0, Math.round((Date.now() - t) / 60_000));
+    if (min < 1) return 'just now';
+    if (min < 60) return `${min} min ago`;
+    const h = Math.round(min / 60);
+    return h < 48 ? `${h} h ago` : `${Math.round(h / 24)} days ago`;
+  }
+
+  /** "18:00" in India time: when the candle the call was worked out on opened. */
+  clock(at: string | null): string {
+    const t = serverTime(at);
+    return t ? new Date(t).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+  }
+
+  /** The call on one coin, put the way a user reads it. */
+  callText(c: ScanCoinCall, minConfidence: number | null): string {
+    if (c.note) return c.note;
+    const pct = c.confidence != null ? `${Math.round(c.confidence)}%` : '';
+    const dir = (c.direction || '').toUpperCase();
+    if (dir === 'LONG') {
+      if (minConfidence != null && c.confidence != null && c.confidence < minConfidence) {
+        return `Buy call at ${pct}, under your ${Math.round(minConfidence)}% minimum.`;
+      }
+      return `Buy call at ${pct}: strong enough, so it goes on to the bot's safety checks (see below).`;
+    }
+    if (dir === 'SHORT') return `Sell call at ${pct}: the bot only buys, so it waits.`;
+    return 'No clear direction: the bot waits.';
+  }
+
+  /** Strength of a call for the colour: buy-ready, buy-weak, other. */
+  callLevel(c: ScanCoinCall, minConfidence: number | null): string {
+    if (c.note) return 'note';
+    if ((c.direction || '').toUpperCase() !== 'LONG') return 'other';
+    return minConfidence != null && c.confidence != null && c.confidence < minConfidence ? 'weak' : 'ready';
   }
 
   /** "21 Dec, 10:05 am" in India time; the server sends its times in UTC without a zone. */

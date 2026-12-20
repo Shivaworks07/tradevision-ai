@@ -65,6 +65,17 @@ export interface RiskProfile {
  *  didn't qualify) or TRADE (it went on to buy). */
 export interface BotDecision { at: string; symbol: string; level: 'BLOCK' | 'SKIP' | 'TRADE'; code: string; text: string; }
 
+/** The latest call the scanner worked out for one coin, or why it had none (note). */
+export interface ScanCoinCall {
+  symbol: string; timeframe: string | null; direction: string | null; confidence: number | null;
+  checkedAt: string | null; candleAt: string | null; note: string | null;
+}
+/** What the crypto scanner last did on one connection. lastRunAt is null when it hasn't run since the server started. */
+export interface ScanActivity {
+  lastRunAt: string | null; timeframe: string | null; minConfidence: number | null;
+  watching: string[]; coins: ScanCoinCall[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class BrokerService {
   private readonly API = `${environment.apiUrl}/broker`;
@@ -213,6 +224,11 @@ export class BrokerService {
   /** Why the bot did or didn't trade each coin it looked at lately, newest first. */
   decisions(credentialId: string, limit = 15): Observable<{ data: BotDecision[] }> {
     return this.http.get<{ data: BotDecision[] }>(`${this.API}/${credentialId}/decisions?limit=${limit}`);
+  }
+
+  /** When the scanner last ran on this connection and the latest call on each coin it watches. */
+  scanActivity(credentialId: string): Observable<{ data: ScanActivity }> {
+    return this.http.get<{ data: ScanActivity }>(`${this.API}/${credentialId}/scan-activity`);
   }
 
   liveCanaryStatus(credentialId: string): Observable<any> {

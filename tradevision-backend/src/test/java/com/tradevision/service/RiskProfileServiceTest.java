@@ -608,6 +608,24 @@ class RiskProfileServiceTest {
         RiskProfile result = service.upsert("user1", req);
 
         assertThat(result.getEnabledSymbols()).containsExactlyInAnyOrder("BTCUSDT", "ETHUSDT");
+        // The Default strategy plan copies these settings; a save brings it in step at once.
+        verify(strategyPlanService).syncDefaultPlanWithProfile("cred1");
+    }
+
+    @Test
+    @DisplayName("upsert: a failure updating the Default plan never fails the settings save itself")
+    void upsert_defaultPlanSyncFails_saveStillSucceeds() {
+        var req = new com.tradevision.dto.RiskProfileRequest();
+        req.setCredentialId("cred1");
+        req.setEnabledSymbols(java.util.Set.of("BTCUSDT"));
+        req.setMaxPositionQuoteAmount(java.math.BigDecimal.TEN);
+        req.setDailyLossLimitQuote(java.math.BigDecimal.TEN);
+        when(riskProfileRepo.save(any())).thenAnswer(i -> i.getArguments()[0]);
+        when(strategyPlanService.syncDefaultPlanWithProfile("cred1")).thenThrow(new RuntimeException("db down"));
+
+        RiskProfile result = service.upsert("user1", req);
+
+        assertThat(result.getEnabledSymbols()).containsExactly("BTCUSDT");
     }
 
     // ── step-up OTP required for risk-limit edits ─────────────────

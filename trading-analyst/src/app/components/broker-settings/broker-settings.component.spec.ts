@@ -44,9 +44,29 @@ describe('BrokerSettingsComponent', () => {
       { at: '2026-12-21T04:35:00', symbol: 'ETHUSDT', level: 'BLOCK', code: 'REJECTED_RISK_ENGINE', text: 'Risk check: Daily loss limit reached.' },
       { at: '2026-12-21T04:30:00', symbol: 'BTCUSDT', level: 'SKIP', code: 'REJECTED_MIN_CONFIDENCE', text: 'Confidence 52% is under your minimum 60%.' },
     ] });
+    http.expectOne(`${environment.apiUrl}/broker/cred1/scan-activity`).flush({ success: true, data: {
+      lastRunAt: new Date().toISOString(), timeframe: '1h', minConfidence: 70, watching: ['BTCUSDT', 'ETHUSDT'],
+      coins: [{ symbol: 'ETHUSDT', timeframe: '1h', direction: 'LONG', confidence: 64, checkedAt: null, candleAt: '2026-12-21T04:30:00Z', note: null }]
+    } });
     expect(component.decisions()!.map(d => d.level)).toEqual(['BLOCK', 'SKIP']);
     // The server's UTC time, shown in India time.
     expect(component.decisionTime('2026-12-21T04:35:00')).toContain('10:05');
+    expect(component.scan()!.watching.length).toBe(2);
+    expect(component.ago(component.scan()!.lastRunAt)).toBe('just now');
+    expect(component.clock('2026-12-21T04:30:00Z')).toBe('10:00');
+  });
+
+  it('scan activity: says how close each coin is, in plain words', () => {
+    const call = (direction: string | null, confidence: number | null, note: string | null = null) =>
+      ({ symbol: 'BTCUSDT', timeframe: '1h', direction, confidence, checkedAt: null, candleAt: null, note });
+    expect(component.callText(call('LONG', 64.4), 70)).toBe('Buy call at 64%, under your 70% minimum.');
+    expect(component.callLevel(call('LONG', 64.4), 70)).toBe('weak');
+    expect(component.callText(call('LONG', 75), 70)).toContain('strong enough');
+    expect(component.callLevel(call('LONG', 75), 70)).toBe('ready');
+    expect(component.callText(call('SHORT', 80), 70)).toBe('Sell call at 80%: the bot only buys, so it waits.');
+    expect(component.callText(call('WAIT', 40), 70)).toBe('No clear direction: the bot waits.');
+    expect(component.callText(call(null, null, 'Not enough price history.'), 70)).toBe('Not enough price history.');
+    expect(component.callLevel(call(null, null, 'x'), 70)).toBe('note');
   });
 
   it('should create', () => {

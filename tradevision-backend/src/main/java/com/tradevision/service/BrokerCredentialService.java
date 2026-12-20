@@ -369,8 +369,12 @@ public class BrokerCredentialService {
         // application uses to actually investigate and resolve that incident. Scoped to CRITICAL
         // specifically, not every incident ever raised, since lower-severity/informational
         // incidents don't represent an ongoing, unresolved danger the way a CRITICAL one does.
-        var unresolvedCritical = tradingIncidentRepo.findByCredentialIdAndResolvedAtIsNullOrderByCreatedAtDesc(credentialId).stream()
+        // Except the "key stopped working" alert: it tells the owner to remove this connection, and
+        // a dead key can't be monitored anyway, so it must not block that removal. It is closed below.
+        var unresolved = tradingIncidentRepo.findByCredentialIdAndResolvedAtIsNullOrderByCreatedAtDesc(credentialId);
+        var unresolvedCritical = unresolved.stream()
             .filter(i -> "CRITICAL".equals(i.getSeverity()))
+            .filter(i -> !BrokerKeyHealthService.INCIDENT_TYPE.equals(i.getType()))
             .toList();
         if (!unresolvedCritical.isEmpty()) {
             throw new IllegalStateException("Cannot delete this credential: " + unresolvedCritical.size() + " unresolved CRITICAL "
@@ -379,6 +383,12 @@ public class BrokerCredentialService {
         }
         credential.setActive(false);
         credentialRepo.save(credential);
+        for (var incident : unresolved) {
+            if (!BrokerKeyHealthService.INCIDENT_TYPE.equals(incident.getType())) continue;
+            incident.setResolvedAt(java.time.LocalDateTime.now());
+            incident.setResolution("Connection removed by its owner.");
+            tradingIncidentRepo.save(incident);
+        }
         audit(userId, credentialId, credential.getBroker(), "DELETE", "Broker credential deactivated by user.");
     }
 

@@ -71,6 +71,20 @@ describe('BrokerSettingsComponent', () => {
     expect(component.callLevel({ ...call(null, null, 'Already checked'), candleAt: '2026-12-20T13:00:00Z' }, 70)).toBe('other');
   });
 
+  it('a connection whose key Binance refuses says so, with what to do', () => {
+    fixture.detectChanges();
+    http.expectOne(`${environment.apiUrl}/broker/list`).flush({ success: true, data: [
+      { id: 'dead', broker: 'BINANCE', mode: 'TESTNET', keyHint: 'nU3k', connectedAt: '', lastValidatedAt: '',
+        keyProblem: 'Binance refused this API key.', keyProblemSince: '2026-12-20T14:34:54Z' },
+      { id: 'fine', broker: 'BINANCE', mode: 'TESTNET', keyHint: 'l7O0', connectedAt: '', lastValidatedAt: '' }] });
+    http.match(() => true).forEach(r => r.flush({ success: true, data: {} }));
+    fixture.detectChanges();
+    const alerts = fixture.nativeElement.querySelectorAll('.bc-problem');
+    expect(alerts.length).toBe(1);
+    expect(alerts[0].textContent).toContain('This key has stopped working (since 20 Dec, 8:04 pm)');
+    expect(alerts[0].textContent).toContain('Connect a new key above, or remove this one.');
+  });
+
   it('should create', () => {
     fixture.detectChanges();
     http.expectOne(`${environment.apiUrl}/broker/list`).flush({ success: true, data: [] });

@@ -68,13 +68,19 @@
         <div class="ss-title">Your broker credentials</div>
         <div class="bs-cred-list">
           @for (c of pagedCredentials(); track c) {
-            <div class="bs-cred" [class.active]="selected()?.id === c.id" (click)="select(c)">
+            <div class="bs-cred" [class.active]="selected()?.id === c.id" [class.broken]="!!c.keyProblem" (click)="select(c)">
               <div class="bc-main">
                 <span class="bc-broker">{{ c.broker }}</span>
                 <span class="bc-mode" [class.live]="c.mode === 'LIVE'">{{ c.mode }}</span>
                 <span class="bc-hint">••••{{ c.keyHint }}</span>
               </div>
               <button class="btn-ghost-sm" (click)="removeCredential(c); $event.stopPropagation()">Remove</button>
+              @if (c.keyProblem) {
+                <div class="bc-problem" role="alert">
+                  <strong>This key has stopped working{{ c.keyProblemSince ? ' (since ' + decisionTime(c.keyProblemSince) + ')' : '' }}.</strong>
+                  {{ c.keyProblem }} The bot can't check or trade on this connection. Connect a new key above, or remove this one.
+                </div>
+              }
             </div>
           }
         </div>

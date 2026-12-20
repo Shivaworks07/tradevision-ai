@@ -111,3 +111,7 @@ select, input[type="text"], input[type="number"], input[type="time"] {
 }
 .switch input:checked + .slider { background: var(--tv-cyan); }
 .switch input:checked + .slider::before { transform: translateX(18px); }
+@media (max-width: 600px) {
+  .sp-wrap { padding: 16px 12px 32px; }
+  .sp-section { padding: 16px; }
+}

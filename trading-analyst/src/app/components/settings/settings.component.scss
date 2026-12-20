@@ -122,7 +122,7 @@
 }
 
 @media (max-width: 768px) {
-  .set-wrap { padding: 16px; }
+  .set-wrap { padding: 12px; }
   .pref-row { flex-direction: column; gap: 8px; .pr-label { min-width: unset; padding-top: 0; } }
   .set-actions { flex-direction: column; .btn-save, .btn-reset { width: 100%; text-align: center; } }
 }

@@ -54,7 +54,8 @@ export class AccuracyComponent implements OnInit {
     { label:'All Markets', value:'ALL'    },
     { label:'🇮🇳 Stocks',  value:'STOCK'  },
     { label:'₿ Crypto',   value:'CRYPTO' },
-    { label:'💱 Forex',   value:'FOREX'  },
+    // Forex is hidden for now; uncomment with the Forex tab.
+    // { label:'💱 Forex',   value:'FOREX'  },
   ];
 
   /** Loads one page of the table from the server, with the chosen filters. */

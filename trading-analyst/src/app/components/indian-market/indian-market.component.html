@@ -33,22 +33,29 @@
     <div class="index-pill">
       <span class="idx-name">NIFTY 50</span>
       <span class="idx-val">{{nifty.value}}</span>
-      <span class="idx-chg" [class.up]="nifty.up" [class.dn]="!nifty.up">
-        {{nifty.up?'▲':'▼'}} {{nifty.pct}}%
-      </span>
-      <!-- Flags the placeholder index values shown before a live quote arrives -->
-      @if (nifty.stale) {
-        <span class="idx-stale" title="Live index data unavailable — showing a placeholder, not a current price">⚠️ STALE</span>
+      @if (!nifty.stale) {
+        <span class="idx-chg" [class.up]="nifty.up" [class.dn]="!nifty.up">
+          {{nifty.up?'▲':'▼'}} {{nifty.pct}}%
+        </span>
+      }
+      @if (nifty.loading) {
+        <span class="idx-loading">loading…</span>
+      } @else if (nifty.stale) {
+        <span class="idx-stale" title="The live index quote couldn't be loaded; it retries on the next refresh">⚠️ unavailable</span>
       }
     </div>
     <div class="index-pill">
       <span class="idx-name">SENSEX</span>
       <span class="idx-val">{{sensex.value}}</span>
-      <span class="idx-chg" [class.up]="sensex.up" [class.dn]="!sensex.up">
-        {{sensex.up?'▲':'▼'}} {{sensex.pct}}%
-      </span>
-      @if (sensex.stale) {
-        <span class="idx-stale" title="Live index data unavailable — showing a placeholder, not a current price">⚠️ STALE</span>
+      @if (!sensex.stale) {
+        <span class="idx-chg" [class.up]="sensex.up" [class.dn]="!sensex.up">
+          {{sensex.up?'▲':'▼'}} {{sensex.pct}}%
+        </span>
+      }
+      @if (sensex.loading) {
+        <span class="idx-loading">loading…</span>
+      } @else if (sensex.stale) {
+        <span class="idx-stale" title="The live index quote couldn't be loaded; it retries on the next refresh">⚠️ unavailable</span>
       }
     </div>
     <div class="idx-meta">

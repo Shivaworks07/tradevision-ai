@@ -862,6 +862,21 @@ class AutonomousScannerServiceTest {
     }
 
     @Test
+    @DisplayName("scan: a candle already checked before a restart still lists the coin, with a note, instead of leaving it out")
+    void candleClaimedBeforeRestart_listedWithNote() {
+        when(adapter.getRecentCandles(any(), any(), anyInt(), any())).thenReturn(fakeCandles());
+        when(scannedCandleRepo.save(any())).thenThrow(new org.springframework.dao.DuplicateKeyException("claimed before restart"));
+
+        service.scan();
+
+        verify(serverSignalEngine, never()).analyze(any(), any());
+        assertThat(scanActivity.status("cred1").coins()).extracting(ScanActivityService.CoinCall::symbol)
+            .containsExactlyInAnyOrderElementsOf(AutonomousScannerService.TIER1_SYMBOLS);
+        assertThat(scanActivity.status("cred1").coins())
+            .allSatisfy(c -> assertThat(c.note()).contains("before the server restarted"));
+    }
+
+    @Test
     @DisplayName("scan: a coin with no price data shows why instead of silently missing")
     void noCandles_recordedAsProblem() {
         when(adapter.getRecentCandles(any(), any(), anyInt(), any())).thenReturn(List.of());

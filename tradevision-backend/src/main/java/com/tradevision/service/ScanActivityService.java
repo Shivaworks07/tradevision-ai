@@ -38,6 +38,8 @@ public class ScanActivityService {
         volatile Double minConfidence;
         volatile List<String> watching = List.of();
         final Map<String, CoinCall> coins = new ConcurrentHashMap<>();
+        /** Each coin's latest real call, kept so a passing problem doesn't hide it for the rest of the candle. */
+        final Map<String, CoinCall> lastCalls = new ConcurrentHashMap<>();
     }
 
     private final Map<String, Activity> byCredential = new ConcurrentHashMap<>();
@@ -55,18 +57,67 @@ public class ScanActivityService {
         a.watching = List.copyOf(new TreeSet<>(symbols));
         // Coins taken off the list stop showing their old call.
         a.coins.keySet().retainAll(symbols);
+        a.lastCalls.keySet().retainAll(symbols);
     }
 
     /** The call worked out for one coin on its latest closed candle (identified by its open time, as Binance does). */
     public void recordCall(String credentialId, String symbol, String timeframe, String direction,
                            double confidence, long candleOpenMillis) {
-        activity(credentialId).coins.put(symbol, new CoinCall(symbol, timeframe, direction,
-            Double.isFinite(confidence) ? confidence : null, Instant.now(), Instant.ofEpochMilli(candleOpenMillis), null));
+        CoinCall call = new CoinCall(symbol, timeframe, direction,
+            Double.isFinite(confidence) ? confidence : null, Instant.now(), Instant.ofEpochMilli(candleOpenMillis), null);
+        Activity a = activity(credentialId);
+        a.coins.put(symbol, call);
+        a.lastCalls.put(symbol, call);
+    }
+
+    /**
+     * The coin's latest closed candle was already worked out, so there is no new call: show the
+     * call made for it, or, when that was made before the server restarted, say so instead of
+     * leaving the coin out.
+     */
+    public void recordAlreadyChecked(String credentialId, String symbol, String timeframe, long candleOpenMillis) {
+        Activity a = activity(credentialId);
+        Instant candleAt = Instant.ofEpochMilli(candleOpenMillis);
+        CoinCall last = a.lastCalls.get(symbol);
+        if (last != null && candleAt.equals(last.candleAt()) && timeframe.equals(last.timeframe())) {
+            a.coins.put(symbol, last);
+            return;
+        }
+        CoinCall shown = a.coins.get(symbol);
+        if (shown != null && candleAt.equals(shown.candleAt())) return;
+        a.coins.put(symbol, new CoinCall(symbol, timeframe, null, null, Instant.now(), candleAt,
+            "Already checked this candle before the server restarted. The next call comes when the next candle closes."));
     }
 
     /** No call this time, and why (no price data, too thin to trade, data check failed). */
     public void recordProblem(String credentialId, String symbol, String timeframe, String note) {
         activity(credentialId).coins.put(symbol, new CoinCall(symbol, timeframe, null, null, Instant.now(), null, note));
+    }
+
+    /** A failed data check in plain words, for the screen. The detailed reasons stay in the server log. */
+    public static String plainQualityNote(List<String> issues) {
+        Set<String> plain = new java.util.LinkedHashSet<>();
+        for (String issue : issues == null ? List.<String>of() : issues) plain.add(plainQualityIssue(issue));
+        if (plain.isEmpty()) plain.add("the price data didn't pass a check");
+        return "Skipped this time: " + String.join("; ", plain) + ". It checks again every minute.";
+    }
+
+    static String plainQualityIssue(String issue) {
+        if (issue == null) return "the price data didn't pass a check";
+        if (issue.startsWith("Insufficient candle history")) return "not enough price history";
+        if (issue.startsWith("Duplicate candle") || issue.startsWith("Out-of-order")) return "the exchange sent muddled price history";
+        if (issue.contains("gap(s) detected")) return "there are gaps in the price history";
+        if (issue.startsWith("Most recent candle is")) return "the latest prices are out of date";
+        if (issue.startsWith("Abnormal single-candle price jump")) return "the price jumped abnormally in one candle";
+        if (issue.startsWith("Volume anomaly")) return "trading spiked abnormally on the latest candle";
+        if (issue.startsWith("Spread too wide")) return "the gap between the buy and sell price is too wide";
+        if (issue.startsWith("Could not verify spread")) return "couldn't check the gap between the buy and sell price";
+        if (issue.startsWith("Exchange clock drift")) return "the exchange's clock is out of step";
+        if (issue.startsWith("Could not verify exchange clock")) return "couldn't check the exchange's clock";
+        if (issue.startsWith("Order book has no bids") || issue.startsWith("Order book depth reports zero")) return "nobody is buying or nobody is selling right now";
+        if (issue.startsWith("Order book depth imbalance")) return "buyers and sellers are very lopsided right now (thin trading)";
+        if (issue.startsWith("Could not verify order book")) return "couldn't check the order book";
+        return issue;
     }
 
     public Status status(String credentialId) {

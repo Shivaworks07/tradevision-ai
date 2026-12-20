@@ -25,6 +25,14 @@ on:
     - cron: '0 6 * * 1'
   workflow_dispatch: {}
 
+env:
+  # Maven Central answers "429 Too Many Requests" to GitHub's shared runners, which failed
+  # backend and monitoring jobs. Every Maven run here downloads through Google's mirror of Maven
+  # Central instead (same files; -C fails on a checksum mismatch). Passed as global settings
+  # (-gs), so setup-java's own ~/.m2/settings.xml, which holds the OSS Index <server> entry,
+  # still applies on top. Maven reads MAVEN_ARGS from 3.9 on.
+  MAVEN_ARGS: -C -gs ${{ github.workspace }}/tradevision-backend/maven-mirror-settings.xml
+
 jobs:
   backend-owasp-dependency-check:
     name: Backend — OWASP Dependency-Check (Maven)

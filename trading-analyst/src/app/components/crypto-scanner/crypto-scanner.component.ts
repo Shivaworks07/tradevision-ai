@@ -1,6 +1,6 @@
 import { Component, ChangeDetectionStrategy, inject, output, signal, computed } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { CryptoScannerService, CryptoScanHit, CryptoScanMode, CRYPTO_SCAN_TF, MAX_COINS } from '../../services/crypto-scanner.service';
+import { CryptoScannerService, CryptoScanHit, CryptoScanMode, CRYPTO_SCAN_TF, MAX_COINS, MIN_VOLUME_USDT } from '../../services/crypto-scanner.service';
 import { CurrencyService } from '../../services/currency.service';
 
 type Sig = 'STRONG BUY' | 'BUY' | 'SELL' | 'STRONG SELL';
@@ -24,6 +24,8 @@ export class CryptoScannerComponent {
 
   readonly tfFor = CRYPTO_SCAN_TF;
   readonly maxCoins = MAX_COINS;
+  /** The daily traded value a coin needs to be scanned, in millions of USDT. */
+  readonly minVolumeM = MIN_VOLUME_USDT / 1_000_000;
 
   readonly signalOptions: { value: Sig; label: string }[] = [
     { value: 'STRONG BUY',  label: '🔥 Strong Buy' },
@@ -63,10 +65,10 @@ export class CryptoScannerComponent {
   }
   setMinConf(v: number) { this.minConf.set(+v); this.savePrefs(); }
 
-  /** Coin count for the button: the loaded list, or the cap before the first scan. */
+  /** Coin count for the button: the loaded list, or "all" before the first scan loads it. */
   coinCount(): string {
     const n = this.scanner.universeSize();
-    return n ? String(n) : `top ${this.maxCoins}`;
+    return n ? String(n) : 'all';
   }
 
   scan() { this.scanner.start(this.mode); }

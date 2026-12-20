@@ -40,7 +40,7 @@ const STORE_KEY = 'tv_crypto_scan_v1';
 /** How many of the most traded USDT pairs to scan. */
 export const MAX_COINS = 250;
 /** Pairs trading less than this in 24 h are left out: their candles are too thin for a call. */
-const MIN_VOLUME_USDT = 1_000_000;
+export const MIN_VOLUME_USDT = 1_000_000;
 /** Same candle counts as the terminal, so a result matches the chart's call. */
 const BASE_LIMIT = 500, HTF1_LIMIT = 150, HTF2_LIMIT = 100;
 /** Four coins in flight: about 700 Binance requests in under a minute, a quarter of its per-IP weight limit. */

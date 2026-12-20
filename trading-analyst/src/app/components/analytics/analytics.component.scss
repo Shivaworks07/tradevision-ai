@@ -132,3 +132,4 @@
 .json-btn { background:linear-gradient(135deg,var(--tv-purple),var(--tv-cyan)) !important; margin-top:8px; }
 
 .nd-ctas { display:flex; gap:10px; justify-content:center; flex-wrap:wrap; }
+@media(max-width:600px) { .analytics-wrap { padding:16px 12px; } }

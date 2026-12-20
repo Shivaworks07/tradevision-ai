@@ -67,13 +67,15 @@
 
 @media(max-width:900px){
   .newsroom{padding:16px;}
-  .nr-grid{grid-template-columns:1fr 1fr;}
+  .nr-grid,.nr-loading{grid-template-columns:1fr 1fr;}
   .nr-featured{grid-column:span 2;grid-template-columns:1fr;
     .nrf-img{height:180px;}
   }
 }
 @media(max-width:600px){
-  .nr-grid{grid-template-columns:1fr;}
+  .newsroom{padding:12px;}
+  .nr-grid,.nr-loading{grid-template-columns:1fr;}
+  .nr-skeleton{height:140px;}
   .nr-featured{grid-column:span 1;}
   .nr-tabs button .tab-label{display:none;}
   .nr-tabs button{padding:7px 10px;}

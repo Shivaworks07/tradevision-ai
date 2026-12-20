@@ -245,7 +245,8 @@ export class BrokerSettingsComponent implements OnInit {
 
   /** Strength of a call for the colour: buy-ready, buy-weak, other. */
   callLevel(c: ScanCoinCall, minConfidence: number | null): string {
-    if (c.note) return 'note';
+    // A note with a candle time is "already checked, waiting for the next candle": not a problem.
+    if (c.note) return c.candleAt ? 'other' : 'note';
     if ((c.direction || '').toUpperCase() !== 'LONG') return 'other';
     return minConfidence != null && c.confidence != null && c.confidence < minConfidence ? 'weak' : 'ready';
   }

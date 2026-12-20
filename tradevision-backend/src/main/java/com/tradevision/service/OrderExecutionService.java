@@ -109,7 +109,7 @@ public class OrderExecutionService {
         orderService.markSubmitting(order);
 
         OrderResult result = adapter.placeOrder(apiKey, apiSecret, credential.getMode(), orderReq);
-        order = orderService.recordBrokerResult(order, result);
+        order = orderService.recordPlacementResult(order, result);
         // recordBrokerResult only persists the fields its own state transition owns (status,
         // failureReason, brokerOrderId, quantities), so broker/mode/triggerSource/rawResponse —
         // along with the TP/SL a later reconciliation pass needs to protect this fill with a

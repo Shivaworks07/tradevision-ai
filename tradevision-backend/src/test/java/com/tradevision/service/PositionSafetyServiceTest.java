@@ -1341,7 +1341,7 @@ class PositionSafetyServiceTest {
         verify(orderService).create(any(), any(), any(), any(), any(), eq("SELL"), eq("MARKET"), any(), any(), any());
         verify(orderService).markRiskAccepted(flattenOrder);
         verify(orderService).markSubmitting(flattenOrder);
-        verify(orderService).recordBrokerResult(eq(flattenOrder), any());
+        verify(orderService).recordPlacementResult(eq(flattenOrder), any());
     }
 
     @Test

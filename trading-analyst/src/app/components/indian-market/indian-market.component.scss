@@ -22,6 +22,7 @@
   }
   // Amber matches .intraday-unavailable's warning color for a consistent "needs attention" cue.
   .idx-stale { font-size: 11px; font-weight: 700; color: var(--tv-gold); margin-left: 6px; }
+  .idx-loading { font-size: 11px; color: var(--tv-text-2); margin-left: 6px; }
 }
 
 .idx-meta {

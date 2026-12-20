@@ -114,4 +114,7 @@ select, input[type="text"], input[type="number"], input[type="time"] {
 @media (max-width: 600px) {
   .sp-wrap { padding: 16px 12px 32px; }
   .sp-section { padding: 16px; }
+  // The switch and three buttons don't fit beside the plan name on a phone: put them on their own row.
+  .sp-plan { flex-wrap: wrap; }
+  .sp-plan-actions { flex: 1 1 100%; flex-wrap: wrap; gap: 8px; }
 }

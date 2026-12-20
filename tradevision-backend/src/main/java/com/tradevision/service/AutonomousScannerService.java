@@ -520,7 +520,7 @@ public class AutonomousScannerService {
             log.info("Autonomous scan: skipping {} ({}) — market data quality check failed: {}",
                 symbol, credential.getMode(), String.join("; ", quality.issues()));
             scanActivity.recordProblem(profile.getCredentialId(), symbol, scanInterval,
-                "Price data failed a quality check: " + String.join("; ", quality.issues()));
+                ScanActivityService.plainQualityNote(quality.issues()));
             return;
         }
 
@@ -553,6 +553,7 @@ public class AutonomousScannerService {
             if (previouslyProcessed != null && previouslyProcessed == lastClosedCandleTime) {
                 log.debug("Autonomous scan: skipping {} ({}) -- candle at {} already analyzed, nothing new to evaluate.",
                     symbol, scanInterval, lastClosedCandleTime);
+                scanActivity.recordAlreadyChecked(profile.getCredentialId(), symbol, scanInterval, lastClosedCandleTime);
                 return;
             }
             // The in-memory check just above is a fast, same-JVM-only pre-filter (kept for its
@@ -567,6 +568,7 @@ public class AutonomousScannerService {
                 log.debug("Autonomous scan: skipping {} ({}) -- candle at {} already claimed by another instance/process, "
                     + "nothing new to evaluate.", symbol, scanInterval, lastClosedCandleTime);
                 lastProcessedCandleTime.put(candleDedupKey, lastClosedCandleTime); // sync the fast, in-memory check too
+                scanActivity.recordAlreadyChecked(profile.getCredentialId(), symbol, scanInterval, lastClosedCandleTime);
                 return;
             }
 

@@ -213,6 +213,15 @@
 /* Phones: the panel spans the screen under the top bar */
 @media (max-width: 480px) {
   .notif-panel { position:fixed;top:64px;left:10px;right:10px;width:auto; }
+  /* Phones: the header has to fit 360px. Logout lives in the drawer, so the
+     header copy goes, and the gaps shrink. */
+  .topbar { padding:0 10px; gap:6px; }
+  .tb-left { gap:8px; min-width:0; }
+  .tb-right { gap:6px; }
+  .tb-right .logout-btn { display:none; }
+}
+@media (max-width: 380px) {
+  .tb-left .brand span { font-size:14px; }
 }
 .admin-pill { padding:5px 12px;border-radius:8px;border:1px solid rgba(123,97,255,0.4);background:rgba(123,97,255,0.1);color:var(--tv-purple-text);font-size:11px;font-weight:700;text-decoration:none;font-family:'Space Grotesk',sans-serif;transition:all 0.15s;&:hover{background:rgba(123,97,255,0.2);} }
 .np-footer-link { display:block;flex-shrink:0;text-align:center;padding:10px;font-size:12px;font-weight:600;color:var(--tv-text-2);text-decoration:none;transition:color 0.15s;border-top:1px solid var(--tv-line);&:hover{color:var(--tv-cyan);} }

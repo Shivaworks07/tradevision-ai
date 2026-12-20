@@ -296,3 +296,18 @@
   background: rgba(255,153,0,0.1); color: var(--tv-orange); border: 1px solid rgba(255,153,0,0.25);
   white-space: nowrap; cursor: help; align-self: center;
 }
+/* Phones: the title and its badges wrap as whole pills, never mid-word */
+@media(max-width:480px){
+  .th{flex-wrap:wrap;gap:8px;padding:10px 12px;}
+  .th-brand{flex-wrap:wrap;row-gap:4px;}
+  .th-brand > span,.th-right > span{white-space:nowrap;}
+  .th-right{flex-wrap:wrap;gap:6px;margin-left:auto;}
+}
+/* The scanner sits outside .terminal: give it the terminal's side gutter so
+   the two line up instead of the scanner running edge to edge. */
+app-crypto-scanner{margin:16px var(--page-gutter, 16px) 20px;}
+/* Phones: the indicator legend drops under the symbol label and stays clear
+   of the price scale on the right, instead of running over it. */
+@media(max-width:600px){
+  .legend{top:28px;left:12px;right:auto;max-width:calc(100% - 100px);flex-wrap:wrap;row-gap:2px;font-size:10px;}
+}

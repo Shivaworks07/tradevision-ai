@@ -47,4 +47,43 @@ class ScanActivityServiceTest {
         assertThat(activity.status("cred1").coins()).isEmpty();
         assertThat(activity.status("cred2").lastRunAt()).isNull();
     }
+
+    @Test
+    @DisplayName("recordAlreadyChecked: after a restart the coin still shows, with a note, instead of being left out")
+    void alreadyCheckedBeforeRestart() {
+        activity.recordRun("cred1", "1h", 70, Set.of("ETHUSDT"));
+        activity.recordAlreadyChecked("cred1", "ETHUSDT", "1h", 3_600_000L);
+
+        var c = activity.status("cred1").coins().get(0);
+        assertThat(c.symbol()).isEqualTo("ETHUSDT");
+        assertThat(c.direction()).isNull();
+        assertThat(c.candleAt()).isEqualTo(java.time.Instant.ofEpochMilli(3_600_000L));
+        assertThat(c.note()).contains("before the server restarted");
+    }
+
+    @Test
+    @DisplayName("recordAlreadyChecked: a passing problem doesn't hide the call made for this same candle")
+    void alreadyCheckedRestoresCall() {
+        activity.recordRun("cred1", "1h", 70, Set.of("BTCUSDT"));
+        activity.recordCall("cred1", "BTCUSDT", "1h", "LONG", 66, 3_600_000L);
+        activity.recordProblem("cred1", "BTCUSDT", "1h", "Skipped this time: thin trading.");
+        activity.recordAlreadyChecked("cred1", "BTCUSDT", "1h", 3_600_000L);
+
+        var c = activity.status("cred1").coins().get(0);
+        assertThat(c.direction()).isEqualTo("LONG");
+        assertThat(c.confidence()).isEqualTo(66);
+        assertThat(c.note()).isNull();
+    }
+
+    @Test
+    @DisplayName("plainQualityNote: data-check reasons in plain words, each said once")
+    void plainQualityNote() {
+        String note = ScanActivityService.plainQualityNote(java.util.List.of(
+            "Order book depth imbalance: bid/ask ratio 63.2x within the top 20 levels (bid qty 75.2260, ask qty 1.1901) — possible thin or one-sided liquidity",
+            "Spread too wide: 0.900% (bid 1, ask 2) exceeds the 0.50% threshold",
+            "Spread too wide: 0.950% (bid 1, ask 2) exceeds the 0.50% threshold"));
+        assertThat(note).isEqualTo("Skipped this time: buyers and sellers are very lopsided right now (thin trading); "
+            + "the gap between the buy and sell price is too wide. It checks again every minute.");
+        assertThat(ScanActivityService.plainQualityNote(java.util.List.of("Something new"))).contains("Something new");
+    }
 }

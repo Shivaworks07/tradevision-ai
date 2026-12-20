@@ -67,6 +67,8 @@ describe('BrokerSettingsComponent', () => {
     expect(component.callText(call('WAIT', 40), 70)).toBe('No clear direction: the bot waits.');
     expect(component.callText(call(null, null, 'Not enough price history.'), 70)).toBe('Not enough price history.');
     expect(component.callLevel(call(null, null, 'x'), 70)).toBe('note');
+    // "Already checked before the restart" carries the candle time and is not shown as a problem.
+    expect(component.callLevel({ ...call(null, null, 'Already checked'), candleAt: '2026-12-20T13:00:00Z' }, 70)).toBe('other');
   });
 
   it('should create', () => {

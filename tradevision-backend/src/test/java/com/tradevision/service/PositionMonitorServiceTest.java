@@ -73,6 +73,7 @@ class PositionMonitorServiceTest {
     @Mock com.tradevision.config.TradingHeartbeatService heartbeatService;
     @Mock FillLedgerService fillLedgerService;
     @Mock IncidentService incidentService;
+    @Mock BrokerKeyHealthService brokerKeyHealth;
     @Mock ExecutionContextService executionContextService;
     @Mock PositionSlotReservationService slotReservationService;
     @Mock ExposureReservationService exposureReservationService;
@@ -641,6 +642,34 @@ class PositionMonitorServiceTest {
         verify(omsOrderRepo, org.mockito.Mockito.never()).findByCredentialIdAndStatusInAndCreatedAtAfterOrderByCreatedAtAsc(any(), any(), any());
         // Zero credentials genuinely needed reconciling -- still a clean, healthy startup pass.
         verify(startupState).markComplete(true);
+    }
+
+    @Test
+    @DisplayName("doReconcile: a removed credential (inactive, nothing open) is dropped from the paused list -- one dead key removed by its owner must not keep health DOWN until a restart")
+    void doReconcile_removedCredential_droppedFromPausedList() {
+        credential.setActive(false);
+        when(credentialRepo.findAll()).thenReturn(List.of(credential));
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "adapters", List.of());
+        when(positionRepo.existsByCredentialIdAndStatusIn(eq("cred1"), any())).thenReturn(false);
+
+        service.reconcileOnStartup();
+
+        verify(startupState).retainFailedCredentials(java.util.Set.of());
+    }
+
+    @Test
+    @DisplayName("reconcile: a failure is passed to the key check, so a key Binance refuses is shown to its owner")
+    void reconcile_failure_reportedToKeyHealth() {
+        when(credentialRepo.findAll()).thenReturn(List.of(credential));
+        when(adapter.getType()).thenReturn(BrokerType.BINANCE);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "adapters", List.of(adapter));
+        RuntimeException refused = new RuntimeException("Binance error -2015: Invalid API-key, IP, or permissions for action.");
+        when(omsOrderRepo.findByCredentialIdAndStatusInAndCreatedAtAfterOrderByCreatedAtAsc(any(), any(), any())).thenThrow(refused);
+
+        service.reconcileOnStartup();
+
+        verify(brokerKeyHealth).reconcileFailed(credential, refused);
+        verify(startupState).retainFailedCredentials(java.util.Set.of("cred1"));
     }
 
     // ── Real P&L accounting (division-by-zero safety) ────────────────────────────

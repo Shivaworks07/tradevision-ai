@@ -13,6 +13,9 @@ export interface BrokerCredentialResponse {
   keyHint: string;
   connectedAt: string;
   lastValidatedAt: string;
+  /** Set while the exchange refuses this key (deleted or reset, IP allow-list, permission): why, and since when. */
+  keyProblem?: string | null;
+  keyProblemSince?: string | null;
 }
 
 export interface AssetBalance { asset: string; free: string; locked: string; }

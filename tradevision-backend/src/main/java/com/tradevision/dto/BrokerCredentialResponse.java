@@ -12,10 +12,12 @@ public record BrokerCredentialResponse(
     BrokerMode mode,
     String keyHint,
     LocalDateTime connectedAt,
-    LocalDateTime lastValidatedAt
+    LocalDateTime lastValidatedAt,
+    String keyProblem,
+    java.time.Instant keyProblemSince
 ) {
     public static BrokerCredentialResponse from(BrokerCredential c) {
         return new BrokerCredentialResponse(c.getId(), c.getBroker(), c.getMode(), c.getKeyHint(),
-            c.getCreatedAt(), c.getLastValidatedAt());
+            c.getCreatedAt(), c.getLastValidatedAt(), c.getKeyProblem(), c.getKeyProblemSince());
     }
 }

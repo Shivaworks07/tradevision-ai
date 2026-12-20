@@ -223,4 +223,34 @@ class StartupStateTest {
         assertThat(state.getPhase()).isEqualTo(StartupState.Phase.TRADING_ENABLED);
         assertThat(state.isCredentialTradingEnabled("cred-a")).isTrue();
     }
+
+    @Test
+    void failedCredentialRemoved_startupFailureClears() {
+        StartupState state = new StartupState();
+        state.markCriticalIndexesResult(true);
+        state.markReconciling();
+        state.markCredentialReconciled("dead", false);
+        state.markCredentialReconciled("ok", true);
+        state.markComplete(false);
+        assertThat(state.getPhase()).isEqualTo(StartupState.Phase.RECONCILIATION_FAILED);
+
+        state.retainFailedCredentials(java.util.Set.of("ok")); // "dead" was removed by its owner
+
+        assertThat(state.getPhase()).isEqualTo(StartupState.Phase.TRADING_ENABLED);
+        assertThat(state.pausedCredentialCount()).isEqualTo(0);
+        assertThat(state.isCredentialTradingEnabled("ok")).isTrue();
+    }
+
+    @Test
+    void failedCredentialStillReconciled_staysPaused() {
+        StartupState state = new StartupState();
+        state.markCriticalIndexesResult(true);
+        state.markCredentialReconciled("dead", false);
+        state.markComplete(false);
+
+        state.retainFailedCredentials(java.util.Set.of("dead"));
+
+        assertThat(state.getPhase()).isEqualTo(StartupState.Phase.RECONCILIATION_FAILED);
+        assertThat(state.isCredentialTradingEnabled("dead")).isFalse();
+    }
 }

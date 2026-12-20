@@ -77,15 +77,28 @@ public class StartupState {
             // The last credential that failed at startup has now reconciled: nothing is paused
             // any more, so stop reporting the startup failure (health DOWN, ops status) as if it
             // still stood.
-            synchronized (this) {
-                if (phase == Phase.RECONCILIATION_FAILED && failedReconciliationCredentialIds.isEmpty()) {
-                    phase = Phase.TRADING_ENABLED;
-                    tradingEnabledAt = java.time.Instant.now();
-                    log.info("Every credential that failed startup reconciliation has now reconciled -- nothing is paused any more.");
-                }
-            }
+            clearStartupFailureIfNothingPaused("Every credential that failed startup reconciliation has now reconciled -- nothing is paused any more.");
         } else {
             failedReconciliationCredentialIds.add(credentialId);
+        }
+    }
+
+    /**
+     * Drops failed credentials that reconciliation no longer covers: removed (deactivated with
+     * nothing open) or deleted. They can never reconcile again, so without this one dead key
+     * removed by its owner would keep health DOWN until the next restart.
+     */
+    public void retainFailedCredentials(java.util.Set<String> stillReconciled) {
+        if (failedReconciliationCredentialIds.retainAll(stillReconciled)) {
+            clearStartupFailureIfNothingPaused("The credentials that failed reconciliation have been removed -- nothing is paused any more.");
+        }
+    }
+
+    private synchronized void clearStartupFailureIfNothingPaused(String why) {
+        if (phase == Phase.RECONCILIATION_FAILED && failedReconciliationCredentialIds.isEmpty()) {
+            phase = Phase.TRADING_ENABLED;
+            tradingEnabledAt = java.time.Instant.now();
+            log.info(why);
         }
     }
 

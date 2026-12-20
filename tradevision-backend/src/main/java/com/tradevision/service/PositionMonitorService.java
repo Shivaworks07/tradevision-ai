@@ -105,6 +105,7 @@ public class PositionMonitorService {
     final ExposureReservationService exposureReservationService;
     final com.tradevision.config.ShutdownState shutdownState;
     final IncidentService incidentService;
+    final BrokerKeyHealthService brokerKeyHealth;
 
     /** Positions already alerted as "stuck-stop watchdog blind" (see handleStopTriggeredButUnfilled), so the 10s watchdog doesn't re-raise every tick. */
     final java.util.Set<String> stopWatchdogBlindPositions = java.util.concurrent.ConcurrentHashMap.newKeySet();
@@ -322,6 +323,7 @@ public class PositionMonitorService {
         if (adapterMap == null) {
             adapterMap = adapters.stream().collect(Collectors.toMap(BrokerAdapter::getType, Function.identity()));
         }
+        java.util.Set<String> stillReconciled = new java.util.HashSet<>();
         for (BrokerCredential credential : credentialRepo.findAll()) {
             // Inactive credentials still skip reconciliation unless they have positions in a
             // state this application is still responsible for (OPEN, FLATTENING,
@@ -343,8 +345,12 @@ public class PositionMonitorService {
                 continue;
             }
             if (shutdownState.isShuttingDown()) return; // stop starting new per-credential work mid-loop too
+            stillReconciled.add(credential.getId());
             reconcileCredential(credential);
         }
+        // A credential that failed and has since been removed or deleted is no longer paused:
+        // there is nothing left to reconcile for it.
+        startupState.retainFailedCredentials(stillReconciled);
         // Recorded once the cycle actually completes (or runs out of credentials to process) —
         // a cycle with no work to do still counts as a healthy heartbeat.
         heartbeatService.recordReconciliationCompleted();
@@ -818,9 +824,13 @@ public class PositionMonitorService {
             // key) recovers automatically, with no restart, the moment its reconciliation
             // succeeds again — see StartupState.isCredentialTradingEnabled's own javadoc.
             startupState.markCredentialReconciled(credential.getId(), true);
+            brokerKeyHealth.reconcileSucceeded(credential);
         } catch (Exception e) {
             log.warn("Reconciliation failed for credential {}: {}", credential.getId(), e.getMessage());
             reconciliationFailureCount.incrementAndGet();
+            // A key the exchange refuses outright is shown to its owner and emailed once; other
+            // failures (network, rate limits) are transient and stay in the log.
+            brokerKeyHealth.reconcileFailed(credential, e);
             // Only this credential is blocked from autonomous trading until a later
             // reconciliation attempt for it succeeds — every other credential (this user's
             // other credentials, and every other user's) is unaffected by this one failure.

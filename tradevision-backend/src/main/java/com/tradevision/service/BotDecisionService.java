@@ -29,6 +29,8 @@ public class BotDecisionService {
     public static final String BLOCK = "BLOCK", SKIP = "SKIP", TRADE = "TRADE";
 
     /** The call itself didn't qualify; everything else that stopped a buy is a BLOCK. */
+    // "Claimed entry price deviates 1.42% from live price (max allowed 1.0%)."
+    private static final Pattern DEVIATION = Pattern.compile("deviates ([0-9.]+)% from live price \\(max allowed ([0-9.]+)%\\)");
     private static final Set<String> SKIP_CODES = Set.of(
         "REJECTED_MIN_CONFIDENCE", "REJECTED_CLIENT_MIN_CONFIDENCE", "REJECTED_NO_TRADE_FILTER",
         "REJECTED_SYMBOL_NOT_ENABLED", "REJECTED_NON_USDT_SYMBOL", "REJECTED_DIRECTION_NOT_SUPPORTED",
@@ -91,7 +93,11 @@ public class BotDecisionService {
             case "REJECTED_NON_USDT_SYMBOL" -> "The bot only trades USDT pairs.";
             case "REJECTED_DIRECTION_NOT_SUPPORTED", "REJECTED_NON_LONG_DIRECTION" -> "A sell call: the bot only buys (spot).";
             case "REJECTED_SIGNAL_TOO_OLD" -> "The call was too old to trade on.";
-            case "REJECTED_CLIENT_PRICE_DEVIATION", "REJECTED_SERVER_PRICE_DEVIATION" -> "The price moved too far from the call.";
+            case "REJECTED_CLIENT_PRICE_DEVIATION", "REJECTED_SERVER_PRICE_DEVIATION" -> {
+                Matcher m = DEVIATION.matcher(r);
+                yield m.find() ? "The price had moved " + m.group(1) + "% from the call; your limit is " + trim(m.group(2)) + "%."
+                    : "The price moved too far from the call.";
+            }
             case "REJECTED_NON_FINITE_SIGNAL", "REJECTED_NON_POSITIVE_LEVELS" -> "The call's levels weren't valid.";
             case "REJECTED_NO_TRADE_FILTER" -> "No-trade filter: " + r;
             case "REJECTED_RISK_ENGINE" -> "Risk check: " + r;

@@ -24,6 +24,9 @@ import { ScanHit } from '../../services/stock-scanner.service';
 import { OpeningRangeBreakout } from '../../services/opening-range';
 import { SquareOffReminderService } from '../../services/square-off-reminder.service';
 
+/** One index pill. {@code loading} only before the first answer; {@code stale} whenever the value isn't a live quote. */
+interface IndexQuote { value: string; change: string; pct: string; up: boolean; stale: boolean; loading?: boolean; lastTradeTime?: number }
+
 @Component({
     selector: 'app-indian-market',
     imports: [CommonModule, FeaturedTradesComponent, FormsModule, AnalysisModalComponent, CallHistoryComponent, StockChartComponent, OptionChainComponent, SkeletonCardComponent, StockScannerComponent],
@@ -60,11 +63,9 @@ export class IndianMarketComponent implements OnInit, OnDestroy {
   selectedStock: LiveQuote | null = null;
   lastUpdated    = '';
   dataSource     = 'Loading...';
-  // Placeholder index values shown before the first live fetch resolves; marked
-  // stale so the template can flag them as not-yet-live rather than presenting
-  // them as current data.
-  nifty          = { value: '24,013', change: '-154.90', pct: '-0.64', up: false, stale: true };
-  sensex         = { value: '79,212', change: '-512.30', pct: '-0.64', up: false, stale: true };
+  // No made-up numbers before the first live quote arrives: a dash, marked as loading.
+  nifty: IndexQuote  = { value: '—', change: '', pct: '', up: true, stale: true, loading: true };
+  sensex: IndexQuote = { value: '—', change: '', pct: '', up: true, stale: true, loading: true };
 
   private subs:        Subscription[] = [];
   private searchSubj = new Subject<string>();

@@ -302,3 +302,11 @@ h2{font-size:clamp(26px,3.5vw,40px);font-weight:800;letter-spacing:-1px;margin-b
   .brand .bn { font-size:15px; }
   .tool-card { padding:16px; }
 }
+/* Narrow phones: four stats in one row crowd into each other; use 2 x 2 */
+@media(max-width:420px){
+  .hero-stats{display:grid;grid-template-columns:1fr 1fr;row-gap:14px;padding:16px;
+    .hs-div{display:none;}
+  }
+  /* "Stop Loss" and "Target 1-3" stay on one line in the half-width tiles */
+  .acc-stat{padding:18px 10px;.as-num{font-size:19px;white-space:nowrap;}}
+}

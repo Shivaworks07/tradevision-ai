@@ -131,3 +131,5 @@
   strong { display:block; color:var(--tv-text-1); font-size:15px; margin-bottom:4px; }
   p { font-size:13px; margin:0; }
 }
+/* Phones: the search box takes the full row, like the cards under it */
+@media (max-width: 600px) { .ipo-search { max-width: none !important; flex-basis: 100% !important; } }

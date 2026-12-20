@@ -194,3 +194,7 @@
     background:linear-gradient(135deg,var(--tv-cyan),var(--tv-purple)); color:#fff; font-weight:700; font-size:13px; }
   .btn-link { color:var(--tv-cyan); font-size:13px; font-weight:600; text-decoration:none; &:hover { text-decoration:underline; } }
 }
+@media (max-width: 600px) {
+  .bs-wrap { padding: 16px 12px 32px; }
+  .bs-section, .pos-card { padding: 16px; }
+}

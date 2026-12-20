@@ -176,3 +176,9 @@
 @media (max-width: 600px) {
   .decision { grid-template-columns: 64px 1fr; .d-text, .d-time { grid-column: 1 / -1; } }
 }
+/* Phones: the same 12px page gutter as the other screens, and slimmer card
+   padding so inputs and the account picker get the width. */
+@media (max-width: 600px) {
+  .bs-wrap { padding: 16px 12px 32px; }
+  .bs-section { padding: 16px; }
+}

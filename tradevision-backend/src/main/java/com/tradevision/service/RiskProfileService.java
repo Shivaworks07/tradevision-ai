@@ -469,6 +469,14 @@ public class RiskProfileService {
             // left untouched.
             profile = riskProfileRepo.findById(profile.getId()).orElse(profile);
         }
+        // The Default strategy plan copies these settings; keep it in step now rather than at the
+        // next scan, so the Strategy plans page shows the change straight away.
+        try {
+            strategyPlanService.syncDefaultPlanWithProfile(req.getCredentialId());
+        } catch (Exception e) {
+            log.warn("Could not update the Default strategy plan for credential {} after a settings save ({}); the next scan retries.",
+                req.getCredentialId(), e.getMessage());
+        }
         credentialService.audit(userId, req.getCredentialId(), broker, "RISK_PROFILE_UPDATED",
             "auto-trade=" + profile.isAutoTradeEnabled() + " symbols=" + profile.getEnabledSymbols()
                 + " maxPos=" + profile.getMaxPositionQuoteAmount() + " maxConcurrent=" + profile.getMaxConcurrentTrades()

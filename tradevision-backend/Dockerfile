@@ -23,9 +23,11 @@ FROM maven:3.9.9-eclipse-temurin-21@sha256:3a4ab3276a087bf276f79cae96b1af04f5373
 
 WORKDIR /app
 
-# Cache dependencies first
+# Cache dependencies first. Downloads go through Google's mirror of Maven Central (see
+# docker-maven-settings.xml): Central rate-limits GitHub's runners. -C fails on a bad checksum.
+COPY tradevision-backend/docker-maven-settings.xml /root/.m2/settings.xml
 COPY tradevision-backend/pom.xml .
-RUN mvn dependency:go-offline -q
+RUN mvn -C dependency:go-offline -q
 
 # Copy source and the freshly-built frontend, then build
 COPY tradevision-backend/src ./src
@@ -56,7 +58,7 @@ COPY --from=frontend-build /frontend/dist/trading-analyst/browser/ ./src/main/re
 # requires picking and configuring an actual platform (GitHub Actions, GitLab CI, etc.), but
 # whatever is set up should run `mvn clean verify` (the full suite, unit + integration) with a
 # Docker daemon available, separately from — and before — building/publishing this image.
-RUN mvn clean verify -q -Dtest='!*IntegrationTest' -DfailIfNoTests=false
+RUN mvn -C clean verify -q -Dtest='!*IntegrationTest' -DfailIfNoTests=false
 
 # ── Stage 2: Runtime ──────────────────────────────────────────
 FROM eclipse-temurin:21-jre-alpine@sha256:5d7689f47d670aca766b9503a70bccc2d73b4eb9221ae8f714ae958313c4ce70

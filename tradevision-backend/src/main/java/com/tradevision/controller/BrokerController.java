@@ -52,6 +52,7 @@ public class BrokerController {
     // LIVE credential end-to-end before autonomous trading is authorized on it.
     private final LiveCanaryService liveCanaryService;
     private final com.tradevision.service.BotDecisionService botDecisionService;
+    private final com.tradevision.service.ScanActivityService scanActivityService;
 
     @PostMapping("/connect")
     public ResponseEntity<?> connect(@AuthenticationPrincipal String userId,
@@ -290,6 +291,15 @@ public class BrokerController {
         } catch (IllegalArgumentException | IllegalStateException e) {
             return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(ApiResponse.error(e.getMessage()));
         }
+    }
+
+    /** What the crypto scanner last did on this connection: when it ran, the coins it watches and
+     *  the latest call on each, including calls too weak to act on. Empty for another user's
+     *  credential id. */
+    @GetMapping("/{credentialId}/scan-activity")
+    public ResponseEntity<?> scanActivity(@AuthenticationPrincipal String userId, @PathVariable String credentialId) {
+        return ResponseEntity.ok(ApiResponse.ok("OK", credentialService.isOwnedBy(userId, credentialId)
+            ? scanActivityService.status(credentialId) : scanActivityService.status("")));
     }
 
     /** Why the bot did or didn't trade each coin it looked at lately, newest first. Only the

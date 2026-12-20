@@ -81,6 +81,10 @@ public class BrokerKeyHealthService {
                 new Update().unset("keyProblem").unset("keyProblemSince"), BrokerCredential.class);
             credential.setKeyProblem(null);
             credential.setKeyProblemSince(null);
+            mongoTemplate.updateMulti(Query.query(Criteria.where("credentialId").is(credential.getId())
+                    .and("type").is(INCIDENT_TYPE).and("resolvedAt").is(null)),
+                new Update().set("resolvedAt", java.time.LocalDateTime.now()).set("resolution", "The key works again."),
+                com.tradevision.model.TradingIncident.class);
             log.info("Credential {} works again: cleared its key problem.", credential.getId());
         } catch (Exception ex) {
             log.warn("Could not clear the key problem for credential {}: {}", credential.getId(), ex.getMessage());

@@ -79,6 +79,14 @@ public class StrategyPlan {
      */
     private boolean defaultPlan = false;
 
+    /**
+     * True once the user has edited this plan on the Strategy plans page. While the Default plan
+     * hasn't been edited, it follows the account's Bot connection settings (coins, minimum
+     * confidence, risk per trade, open-trade limit); see StrategyPlanService.syncDefaultPlanWithProfile.
+     * Null on plans saved before this field existed.
+     */
+    private Boolean userEdited;
+
     // ---- Signal matching: which candles, which direction ----
     private String timeframe = "1h"; // Binance kline interval string, same convention as RiskProfile.scanTimeframe before this model existed
     private TradeDirection direction = TradeDirection.LONG; // see TradeDirection's own enum javadoc for why SHORT/BOTH are conditionally valid

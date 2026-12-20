@@ -64,6 +64,12 @@ class BotDecisionServiceTest {
         assertThat(BotDecisionService.level("FAILED")).isEqualTo("BLOCK");
         assertThat(BotDecisionService.level("REJECTED_SYMBOL_NOT_ENABLED")).isEqualTo("SKIP");
         assertThat(BotDecisionService.text("REJECTED_SOMETHING_NEW", "Exact reason.")).isEqualTo("Exact reason.");
+        // Seen live: XRP at 79% was skipped with no numbers shown.
+        assertThat(BotDecisionService.text("REJECTED_CLIENT_PRICE_DEVIATION",
+            "Claimed entry price deviates 1.42% from live price (max allowed 1.0%)."))
+            .isEqualTo("The price had moved 1.42% from the call; your limit is 1%.");
+        assertThat(BotDecisionService.text("REJECTED_SERVER_PRICE_DEVIATION", "something else"))
+            .isEqualTo("The price moved too far from the call.");
         assertThat(BotDecisionService.text("REJECTED_NO_TRADE_FILTER", "x".repeat(400))).hasSize(240);
     }
 }

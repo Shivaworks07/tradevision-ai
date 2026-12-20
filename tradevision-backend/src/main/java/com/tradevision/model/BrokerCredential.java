@@ -38,6 +38,13 @@ public class BrokerCredential {
     private LocalDateTime createdAt = LocalDateTime.now();
     private LocalDateTime updatedAt = LocalDateTime.now();
     private LocalDateTime lastValidatedAt;
+    /**
+     * Set while the exchange refuses this key outright (deleted or reset key, IP allow-list,
+     * missing permission): the plain reason, and since when. Cleared as soon as it works again.
+     * Kept on the credential so its owner is told once, not on every restart.
+     */
+    private String keyProblem;
+    private java.time.Instant keyProblemSince;
 
     /**
      * The real account identity (the broker's own `uid`) this credential was first connected

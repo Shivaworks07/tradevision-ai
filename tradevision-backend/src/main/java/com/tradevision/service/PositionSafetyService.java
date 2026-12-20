@@ -653,7 +653,7 @@ public class PositionSafetyService {
             new OrderRequest(position.getSymbol(), "SELL", "MARKET", quantityToFlatten, flattenClientOrderId));
         if (flattenOmsOrder != null) {
             try {
-                orderService.recordBrokerResult(flattenOmsOrder, flatten);
+                orderService.recordPlacementResult(flattenOmsOrder, flatten);
             } catch (Exception e) {
                 log.warn("OMS recordBrokerResult failed for emergency-flatten order {} (non-fatal, additive record only): {}", flattenOmsOrder.getId(), e.getMessage());
             }

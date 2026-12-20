@@ -144,6 +144,7 @@ class AutoTradeServiceTest {
         when(orderService.recordEntryMetadata(any(), any(), any(), any(), any(), any(), any()))
             .thenAnswer(inv -> inv.getArgument(0));
         when(orderService.recordBrokerResult(any(), any())).thenAnswer(inv -> inv.getArgument(0));
+        when(orderService.recordPlacementResult(any(), any())).thenAnswer(inv -> inv.getArgument(0));
         when(orderService.recordOcoOrderId(any(), any())).thenAnswer(inv -> inv.getArgument(0));
         when(orderService.persistCurrentSlTp(any())).thenAnswer(inv -> inv.getArgument(0));
         profile = new RiskProfile();
@@ -1428,7 +1429,7 @@ class AutoTradeServiceTest {
 
 
     @Test
-    @DisplayName("evaluateSignal: a successful entry order is driven through the OMS's real state machine — create -> RISK_ACCEPTED -> SUBMITTING -> recordBrokerResult, ending FILLED")
+    @DisplayName("evaluateSignal: a successful entry order is driven through the OMS's real state machine — create -> RISK_ACCEPTED -> SUBMITTING -> recordPlacementResult, ending FILLED")
     void successfulEntry_drivesRealOmsStateMachine() {
         com.tradevision.model.Order realOmsOrder = new com.tradevision.model.Order();
         realOmsOrder.setId("oms-order-1");
@@ -1442,7 +1443,7 @@ class AutoTradeServiceTest {
         inOrder.verify(orderService).create(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
         inOrder.verify(orderService).markRiskAccepted(realOmsOrder);
         inOrder.verify(orderService).markSubmitting(realOmsOrder);
-        inOrder.verify(orderService).recordBrokerResult(eq(realOmsOrder), any());
+        inOrder.verify(orderService).recordPlacementResult(eq(realOmsOrder), any());
     }
 
     @Test
@@ -1640,9 +1641,9 @@ class AutoTradeServiceTest {
         ArgumentCaptor<Position> positionCaptor = ArgumentCaptor.forClass(Position.class);
         verify(positionRepo, atLeastOnce()).save(positionCaptor.capture());
         assertThat(positionCaptor.getValue().isAvgEntryPriceUnverified()).isFalse();
-        // OMS setup failed, so recordBrokerResult must never be attempted against a
+        // OMS setup failed, so recordPlacementResult must never be attempted against a
         // possibly-half-initialized (here: entirely absent) order record.
-        verify(orderService, never()).recordBrokerResult(any(), any());
+        verify(orderService, never()).recordPlacementResult(any(), any());
     }
 
     // ── Signal lifecycle ─────────────────────────────────────────

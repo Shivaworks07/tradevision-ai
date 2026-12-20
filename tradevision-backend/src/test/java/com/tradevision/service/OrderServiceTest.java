@@ -1079,4 +1079,83 @@ class OrderServiceTest {
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("Lost a race");
     }
+
+    // ── recordPlacementResult: the account stream recorded the fill first ──
+
+    private Order submittingOrder() {
+        Order o = newOrder();
+        o.setId("order-1");
+        service.markRiskAccepted(o);
+        service.markSubmitting(o);
+        return o;
+    }
+
+    private Order storedCopy(OrderStatus status, String filled) {
+        Order stored = new Order();
+        stored.setId("order-1");
+        stored.setClientOrderId("test-client-order-id-1");
+        stored.setRequestedQuantity(BigDecimal.valueOf(1.0));
+        stored.setFilledQuantity(new BigDecimal(filled));
+        stored.setStatus(status);
+        return stored;
+    }
+
+    @Test
+    @DisplayName("recordPlacementResult: the account stream already recorded the same fill -- returns the stored FILLED order instead of failing the request")
+    void recordPlacementResult_streamRecordedFillFirst_returnsStoredOrder() {
+        Order o = submittingOrder();
+        when(mongoTemplate.updateFirst(any(), any(org.springframework.data.mongodb.core.query.Update.class), eq(Order.class)))
+            .thenReturn(com.mongodb.client.result.UpdateResult.acknowledged(0, 0L, null));
+        Order stored = storedCopy(OrderStatus.FILLED, "1.0");
+        when(orderRepo.findById("order-1")).thenReturn(java.util.Optional.of(stored));
+
+        OrderResult filled = new OrderResult(true, "b1", o.getClientOrderId(), "FILLED",
+            BigDecimal.valueOf(1.0), BigDecimal.valueOf(100.5), "{}", null, List.of());
+        Order result = service.recordPlacementResult(o, filled);
+
+        assertThat(result).isSameAs(stored);
+        assertThat(result.getStatus()).isEqualTo(OrderStatus.FILLED);
+    }
+
+    @Test
+    @DisplayName("recordPlacementResult: the stream recorded a partial fill and the response reports the full fill -- the fuller result is applied on top")
+    void recordPlacementResult_streamRecordedPartial_appliesFullerResponse() {
+        Order o = submittingOrder();
+        when(mongoTemplate.updateFirst(any(), any(org.springframework.data.mongodb.core.query.Update.class), eq(Order.class)))
+            .thenReturn(com.mongodb.client.result.UpdateResult.acknowledged(0, 0L, null))
+            .thenReturn(com.mongodb.client.result.UpdateResult.acknowledged(1, 1L, null));
+        when(orderRepo.findById("order-1")).thenReturn(java.util.Optional.of(storedCopy(OrderStatus.PARTIALLY_FILLED, "0.4")));
+
+        OrderResult filled = new OrderResult(true, "b1", o.getClientOrderId(), "FILLED",
+            BigDecimal.valueOf(1.0), BigDecimal.valueOf(100.5), "{}", null, List.of());
+        Order result = service.recordPlacementResult(o, filled);
+
+        assertThat(result.getStatus()).isEqualTo(OrderStatus.FILLED);
+        assertThat(result.getFilledQuantity()).isEqualByComparingTo("1.0");
+    }
+
+    @Test
+    @DisplayName("recordPlacementResult: with no race it behaves exactly like recordBrokerResult")
+    void recordPlacementResult_noRace_recordsResult() {
+        Order o = submittingOrder();
+        OrderResult filled = new OrderResult(true, "b1", o.getClientOrderId(), "FILLED",
+            BigDecimal.valueOf(1.0), BigDecimal.valueOf(100.5), "{}", null, List.of());
+
+        Order result = service.recordPlacementResult(o, filled);
+
+        assertThat(result.getStatus()).isEqualTo(OrderStatus.FILLED);
+        verify(orderRepo, never()).findById(any());
+    }
+
+    @Test
+    @DisplayName("recordPlacementResult: an illegal transition is still an error, not mistaken for a lost race")
+    void recordPlacementResult_illegalTransition_stillThrows() {
+        Order o = newOrder(); // still CREATED: CREATED -> FILLED is illegal
+        OrderResult filled = new OrderResult(true, "b1", o.getClientOrderId(), "FILLED",
+            BigDecimal.valueOf(1.0), BigDecimal.valueOf(100.5), "{}", null, List.of());
+
+        assertThatThrownBy(() -> service.recordPlacementResult(o, filled))
+            .isInstanceOf(IllegalStateException.class)
+            .isNotInstanceOf(OrderService.StatusRaceLostException.class);
+    }
 }

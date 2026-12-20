@@ -66,7 +66,7 @@ class OrderExecutionServiceTest {
         // test itself set up via the real create() stub above) keeps this file's own existing
         // assertions meaningful without re-implementing OrderService's own state machine here a
         // second time.
-        when(orderService.recordBrokerResult(any(), any())).thenAnswer(inv -> inv.getArgument(0));
+        when(orderService.recordPlacementResult(any(), any())).thenAnswer(inv -> inv.getArgument(0));
         // Same reasoning as recordBrokerResult's own stub above, now that placeTestOrder also
         // persists broker/mode/triggerSource/TP-SL through recordEntryMetadata (see
         // OrderExecutionService's own updated comment on why that moved out of raw setters).
@@ -158,7 +158,7 @@ class OrderExecutionServiceTest {
      * missing call here would not otherwise be caught).
      */
     @Test
-    @DisplayName("placeTestOrder: transitions the OMS order through markRiskAccepted then markSubmitting before recordBrokerResult -- the exact sequence AutoTradeService's own entry-order path uses, without which an ambiguous broker result cannot legally reach markUnknown() (CREATED -> UNKNOWN is not a legal transition)")
+    @DisplayName("placeTestOrder: transitions the OMS order through markRiskAccepted then markSubmitting before recordPlacementResult -- the exact sequence AutoTradeService's own entry-order path uses, without which an ambiguous broker result cannot legally reach markUnknown() (CREATED -> UNKNOWN is not a legal transition)")
     void placeTestOrder_transitionsThroughRiskAcceptedAndSubmitting() {
         when(credentialService.ownedCredential("user1", "cred1")).thenReturn(testnetCredential);
         when(credentialService.adapterForCredential(testnetCredential)).thenReturn(adapter);
@@ -172,7 +172,7 @@ class OrderExecutionServiceTest {
         inOrder.verify(orderService).create(any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
         inOrder.verify(orderService).markRiskAccepted(any());
         inOrder.verify(orderService).markSubmitting(any());
-        inOrder.verify(orderService).recordBrokerResult(any(), any());
+        inOrder.verify(orderService).recordPlacementResult(any(), any());
     }
 
     /**

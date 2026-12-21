@@ -20,6 +20,7 @@ public class IpoItem {
     private String category;
     private String issueSize;
     private String exchange;      // NSE | BSE | NSE SME | BSE SME
+    private Integer rating;       // the source's 1-5 fire rating, null when it gives none
     private Double subscription;  // times subscribed so far, null before bidding starts
     /** Every column the source shows for this IPO, as plain text (column name → value). */
     private java.util.Map<String, String> details = new java.util.LinkedHashMap<>();

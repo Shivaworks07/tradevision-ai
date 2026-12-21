@@ -151,6 +151,12 @@ public class IpoService {
         String sub = column(r, "Sub");
         ipo.setSubscription(subscriptionTimes(plain(sub != null ? sub : column(r, "Subscription"))));
         ipo.setDetails(details(r));
+        // The source's own 1-5 rating, written as that many fire emoji.
+        String rating = plain(column(r, "Rating"));
+        if (rating == null) rating = r.entrySet().stream().filter(e -> plain(e.getKey()).endsWith("Rating"))
+            .map(e -> plain(e.getValue())).findFirst().orElse(null);
+        int fires = rating == null ? 0 : rating.split("\uD83D\uDD25", -1).length - 1;
+        ipo.setRating(fires > 0 ? fires : null);
         ipo.setSource("InvestorGain");
         return ipo;
     }
@@ -233,6 +239,7 @@ public class IpoService {
 
     // ── parsing helpers ────────────────────────────────────────
     private static final Pattern TAGS = Pattern.compile("<[^>]*>");
+    private static final Pattern NUMERIC_ENTITY = Pattern.compile("&#(?:(\\d{1,7})|[xX]([0-9a-fA-F]{1,6}));");
     private static final Pattern FIRST_NUMBER = Pattern.compile("-?\\d[\\d,]*(?:\\.\\d+)?");
 
     /** HTML cell → plain text: tags dropped, rupee and other entities decoded, spaces collapsed. */
@@ -241,6 +248,13 @@ public class IpoService {
         String t = TAGS.matcher(html.replace("<br>", " ").replace("<br/>", " ").replace("<br />", " ")).replaceAll("");
         t = t.replace("&#8377;", "₹").replace("&#x20B9;", "₹").replace("&amp;", "&").replace("&nbsp;", " ")
              .replace("&#39;", "'").replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">");
+        // Numeric entities too: the source writes its rating as fire emoji, "&#128293;".
+        t = NUMERIC_ENTITY.matcher(t).replaceAll(m -> {
+            try {
+                int cp = m.group(1) != null ? Integer.parseInt(m.group(1)) : Integer.parseInt(m.group(2), 16);
+                return Matcher.quoteReplacement(new String(Character.toChars(cp)));
+            } catch (IllegalArgumentException e) { return Matcher.quoteReplacement(m.group()); }
+        });
         return t.replaceAll("\\s+", " ").trim();
     }
 

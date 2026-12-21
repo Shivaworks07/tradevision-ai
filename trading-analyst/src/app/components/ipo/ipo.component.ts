@@ -59,6 +59,12 @@ export class IpoComponent implements OnInit, OnDestroy {
     else if (subX > 5)  { bullPoints.push(`Well subscribed ${subX}x — good demand`); score += 5; }
     else if (subX > 0 && subX < 1) { bearPoints.push(`Undersubscribed ${subX}x — weak demand, risk of listing below issue`); score -= 15; }
 
+    // The source's own 1-5 rating.
+    if (ipo.rating != null) {
+      if (ipo.rating >= 4) { bullPoints.push(`Rated ${ipo.rating}/5 by the IPO data source`); score += 6; }
+      else if (ipo.rating <= 1) { bearPoints.push(`Rated only ${ipo.rating}/5 by the IPO data source`); score -= 6; }
+    }
+
     // Sector analysis
     const growthSectors = ['Technology','EV','FinTech','Healthcare','Defence','AI','SaaS','EV/Auto','Clean Energy'];
     const avoidSectors  = ['Real Estate','Textile','Commodity'];
@@ -200,6 +206,7 @@ export class IpoComponent implements OnInit, OnDestroy {
     if (ipo.subscription != null) return `${ipo.subscription}× subscribed`;
     return ipo.status === 'UPCOMING' ? 'Bidding not started' : 'Not reported yet';
   }
+  fires(n: number): string { return '🔥'.repeat(Math.max(0, Math.min(5, n))); }
   /** The source's columns for the detail view, in its own order. */
   detailRows(ipo: IPOItem): { k: string; v: string }[] {
     return Object.entries(ipo.details ?? {}).map(([k, v]) => ({ k, v }));

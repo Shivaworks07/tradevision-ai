@@ -33,6 +33,11 @@ describe('marketCheck', () => {
     expect(thin.find(l => l.text.startsWith('Trades about'))!.level).toBe('warn');
   });
 
+  it('keeps only the market trend for an index: no strength against NIFTY, turnover or volume', () => {
+    const lines = marketCheck(ctx(), 'STOCK', '^NSEI', 'LONG', '1D', daily(100), NOW);
+    expect(lines.map(l => l.text.slice(0, 13))).toEqual(['NIFTY is belo']);
+  });
+
   it('reads the BTC trend for other coins only', () => {
     expect(marketCheck(ctx(), 'CRYPTO', 'ETH/USDT', 'LONG', '1h', [], NOW)[0].text).toContain('BTC is below its 50-day average ($90,000 against $95,000)');
     expect(marketCheck(ctx(), 'CRYPTO', 'BTC/USDT', 'LONG', '1h', [], NOW).some(l => l.text.startsWith('BTC is'))).toBeFalse();

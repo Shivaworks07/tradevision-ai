@@ -1,5 +1,7 @@
 package com.tradevision.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tradevision.model.IpoItem;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -31,6 +33,7 @@ public class IpoService {
     private static final Logger log = LoggerFactory.getLogger(IpoService.class);
 
     private final RestTemplate http = buildRestTemplate();
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private volatile List<IpoItem> cache = new ArrayList<>();
     private volatile long lastFetched = 0;
@@ -95,53 +98,25 @@ public class IpoService {
         if (json == null || json.isBlank()) return List.of();
 
         List<IpoItem> items = new ArrayList<>();
-        // Split the top-level "reportTableData":[ ... ] array into individual
-        // {...} objects. Each record is a flat JSON object with no nested
-        // objects inside it (only nested arrays/strings), so a brace-depth
-        // scan reliably finds each record's boundaries without needing a
-        // full JSON parser dependency.
-        int arrStart = json.indexOf("\"reportTableData\":[");
-        if (arrStart < 0) return List.of();
-        int pos = arrStart + "\"reportTableData\":[".length();
-        int depth = 0, recordStart = -1;
-        boolean inString = false, escape = false;
-        // String-aware brace scan: braces inside quoted HTML string values
-        // (none observed in a real captured response, but not guaranteed
-        // absent in every possible record) must not be counted as JSON
-        // object boundaries. Verified this exact algorithm against a real
-        // captured payload in isolation before use here.
-        while (pos < json.length()) {
-            char c = json.charAt(pos);
-            if (inString) {
-                if (escape) escape = false;
-                else if (c == '\\') escape = true;
-                else if (c == '"') inString = false;
-            } else {
-                if (c == '"') inString = true;
-                else if (c == '{') { if (depth == 0) recordStart = pos; depth++; }
-                else if (c == '}') {
-                    depth--;
-                    if (depth == 0 && recordStart >= 0) {
-                        String record = json.substring(recordStart, pos + 1);
-                        IpoItem ipo = parseRecord(record);
-                        if (ipo != null) items.add(ipo);
-                        recordStart = -1;
-                    }
-                } else if (c == ']' && depth == 0) {
-                    break; // end of reportTableData array
-                }
-            }
-            pos++;
+        JsonNode rows = JSON.readTree(json).path("reportTableData");
+        if (!rows.isArray()) return List.of();
+        for (JsonNode row : rows) {
+            Map<String, String> r = new LinkedHashMap<>();
+            row.properties().forEach(e -> r.put(e.getKey(), e.getValue().isValueNode() ? e.getValue().asText() : e.getValue().toString()));
+            IpoItem ipo = parseRecord(r);
+            if (ipo != null) items.add(ipo);
         }
         return items;
     }
 
-    private IpoItem parseRecord(String r) {
-        String nameHtml = jsonStr(r, "~ipo_name");
+    /** One InvestorGain row (column name → raw value, often HTML) as an IPO. Package-private for tests. */
+    IpoItem parseRecord(Map<String, String> r) {
+        String nameHtml = r.get("~ipo_name");
+        if (nameHtml == null || nameHtml.isBlank()) nameHtml = plain(r.get("Name"));
         if (nameHtml == null || nameHtml.isBlank()) return null;
 
-        String category = jsonStr(r, "~IPO_Category"); // "IPO" or "SME"
-        String nameBlock = jsonStr(r, "Name"); // contains the exchange badge text
+        String category = r.get("~IPO_Category"); // "IPO" or "SME"
+        String nameBlock = r.get("Name"); // contains the exchange badge text
         String exchange = "Mainboard";
         if (nameBlock != null) {
             if (nameBlock.contains("NSE SME")) exchange = "NSE SME";
@@ -149,31 +124,67 @@ public class IpoService {
             else if ("SME".equals(category)) exchange = "SME";
         }
 
-        Double price = jsonNum(r, "Price (₹)");
-        Double gmp   = extractGmpValue(jsonStr(r, "GMP")); // null if "--" (no active GMP)
+        Double price = number(plain(column(r, "Price")));
+        Double gmp   = gmpValue(column(r, "GMP")); // null when the source shows "--" (no grey market yet)
         Double gmpPct = null;
         if (gmp != null && price != null && price > 0) {
             gmpPct = Math.round((gmp / price) * 1000.0) / 10.0;
         }
 
         IpoItem ipo = new IpoItem();
-        ipo.setCompany(nameHtml.trim());
-        ipo.setSymbol(toSymbol(nameHtml));
+        ipo.setCompany(plain(nameHtml));
+        ipo.setSymbol(toSymbol(plain(nameHtml)));
         ipo.setPriceMin(price != null ? price : 0);
         ipo.setPriceMax(price != null ? price : 0);
         ipo.setGmp(gmp);
         ipo.setGmpPct(gmpPct);
         // ISO dates — already unambiguous, no year-inference needed unlike
         // the short "D-Mon" display strings elsewhere in this same payload.
-        ipo.setOpenDate(jsonStr(r, "~Srt_Open"));
-        ipo.setCloseDate(jsonStr(r, "~Srt_Close"));
-        ipo.setListingDate(jsonStr(r, "~Str_Listing"));
-        ipo.setLotSize((int) safeDouble(jsonStr(r, "Lot")));
+        ipo.setOpenDate(r.get("~Srt_Open"));
+        ipo.setCloseDate(r.get("~Srt_Close"));
+        ipo.setListingDate(r.get("~Str_Listing"));
+        Double lot = number(plain(column(r, "Lot")));
+        ipo.setLotSize(lot != null ? lot.intValue() : 0);
         ipo.setCategory(category != null ? category : "");
-        ipo.setIssueSize(cleanIssueSize(jsonStr(r, "IPO Size")));
+        ipo.setIssueSize(plain(column(r, "IPO Size")));
         ipo.setExchange(exchange);
+        String sub = column(r, "Sub");
+        ipo.setSubscription(subscriptionTimes(plain(sub != null ? sub : column(r, "Subscription"))));
+        ipo.setDetails(details(r));
         ipo.setSource("InvestorGain");
         return ipo;
+    }
+
+    /**
+     * The value of the column whose name is {@code name}, or starts with it followed by a space or
+     * "(" ("Price (₹)", "IPO Size (₹ in cr)", "GMP(₹)"). The low/high GMP range and the GMP update
+     * time are their own columns, never the GMP itself.
+     */
+    static String column(Map<String, String> r, String name) {
+        if (r.containsKey(name)) return r.get(name);
+        String want = name.toLowerCase(Locale.ROOT);
+        for (var e : r.entrySet()) {
+            String k = e.getKey().toLowerCase(Locale.ROOT).trim();
+            if (k.startsWith("~") || !k.startsWith(want)) continue;
+            String rest = k.substring(want.length());
+            if (!(rest.isEmpty() || rest.startsWith(" ") || rest.startsWith("("))) continue;
+            if (rest.contains("l/h") || rest.contains("updat")) continue;
+            return e.getValue();
+        }
+        return null;
+    }
+
+    /** Every column the source shows (not its internal "~" ones), as plain text, for the IPO's detail view. */
+    private Map<String, String> details(Map<String, String> r) {
+        Map<String, String> out = new LinkedHashMap<>();
+        for (var e : r.entrySet()) {
+            String k = e.getKey();
+            if (k.startsWith("~") || k.equalsIgnoreCase("Name")) continue;
+            String v = plain(e.getValue());
+            if (v == null || v.isBlank() || v.equals("--") || v.equals("-")) continue;
+            out.put(plain(k), v.length() > 120 ? v.substring(0, 120) + "…" : v);
+        }
+        return out;
     }
 
     // ── Status: always computed, never trusted from source text ──
@@ -221,47 +232,52 @@ public class IpoService {
     }
 
     // ── parsing helpers ────────────────────────────────────────
-    // Extracts the numeric GMP value from HTML like:
-    //   "&#8377;<b>25</b> (19.69%)<br>..."   → 25.0
-    //   "&#8377;<b>--</b> (0.00%)<br>..."    → null (no active GMP, not zero)
-    private Double extractGmpValue(String gmpHtml) {
-        if (gmpHtml == null) return null;
-        Matcher m = Pattern.compile("<b>(-?[\\d.]+|--)</b>").matcher(gmpHtml);
+    private static final Pattern TAGS = Pattern.compile("<[^>]*>");
+    private static final Pattern FIRST_NUMBER = Pattern.compile("-?\\d[\\d,]*(?:\\.\\d+)?");
+
+    /** HTML cell → plain text: tags dropped, rupee and other entities decoded, spaces collapsed. */
+    static String plain(String html) {
+        if (html == null) return null;
+        String t = TAGS.matcher(html.replace("<br>", " ").replace("<br/>", " ").replace("<br />", " ")).replaceAll("");
+        t = t.replace("&#8377;", "₹").replace("&#x20B9;", "₹").replace("&amp;", "&").replace("&nbsp;", " ")
+             .replace("&#39;", "'").replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">");
+        return t.replaceAll("\\s+", " ").trim();
+    }
+
+    /** The first number in some text ("₹1,234.50 Cr" → 1234.5), or null. */
+    static Double number(String text) {
+        if (text == null) return null;
+        Matcher m = FIRST_NUMBER.matcher(text);
         if (!m.find()) return null;
-        String val = m.group(1);
-        if (val.equals("--")) return null;
-        try { return Double.parseDouble(val); } catch (Exception e) { return null; }
+        try { return Double.parseDouble(m.group().replace(",", "")); } catch (NumberFormatException e) { return null; }
     }
 
-    private String cleanIssueSize(String raw) {
-        if (raw == null) return "";
-        // "&#8377;166.80 Cr" → "₹166.80 Cr"
-        return raw.replace("&#8377;", "₹").trim();
+    /**
+     * The grey-market premium in rupees from the GMP cell, in any of the forms the source has used:
+     * "&#8377;<b>25</b> (19.69%)", "<b>&#8377;25</b>", "₹25 (19.69%)", "25", "-12" or a plain number.
+     * "--" (no grey market yet) gives null, never 0.
+     */
+    static Double gmpValue(String gmpHtml) {
+        String t = plain(gmpHtml);
+        if (t == null || t.isEmpty()) return null;
+        t = t.replace("₹", "").replace("Rs.", "").replace("Rs", "").trim();
+        if (t.startsWith("--") || t.startsWith("NA") || t.startsWith("N/A")) return null;
+        // The number before any "(x%)" is the premium; a lone percentage is not.
+        int paren = t.indexOf('(');
+        String head = paren >= 0 ? t.substring(0, paren) : t;
+        if (head.contains("%")) return null;
+        return number(head);
     }
 
-    private double safeDouble(String s) {
-        if (s == null) return 0;
-        try { return Double.parseDouble(s.replaceAll("[^0-9.]", "")); } catch (Exception e) { return 0; }
+    /** Times subscribed from the "Sub" cell ("12.34x", "1.5 times"), or null before bidding starts. */
+    static Double subscriptionTimes(String text) {
+        if (text == null || text.isBlank() || text.startsWith("-")) return null;
+        return number(text);
     }
 
     private String toSymbol(String company) {
         String clean = company.replaceAll("[^A-Za-z ]", "").trim().toUpperCase().replaceAll("\\s+", "");
         return clean.substring(0, Math.min(10, clean.length()));
-    }
-
-    // Simple flat-JSON string/number extraction — the API response has no
-    // nested objects within a record (only nested HTML-string values), so a
-    // regex-per-key lookup is reliable here without a full JSON library.
-    private String jsonStr(String obj, String key) {
-        Matcher m = Pattern.compile("\"" + Pattern.quote(key) + "\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"").matcher(obj);
-        if (m.find()) return m.group(1).replace("\\\"", "\"").replace("\\/", "/");
-        return null;
-    }
-
-    private Double jsonNum(String obj, String key) {
-        String s = jsonStr(obj, key);
-        if (s == null) return null;
-        try { return Double.parseDouble(s.replaceAll("[^0-9.-]", "")); } catch (Exception e) { return null; }
     }
 
     private RestTemplate buildRestTemplate() {

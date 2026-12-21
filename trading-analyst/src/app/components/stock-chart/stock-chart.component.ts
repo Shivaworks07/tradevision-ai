@@ -5,6 +5,7 @@ import { createChart, IChartApi, ISeriesApi, CandlestickSeries, LineSeries, Colo
 import { LiveDataService } from '../../services/live-data.service';
 import { TaEngineService } from '../../services/ta-engine.service';
 import { CurrencyService } from '../../services/currency.service';
+import { displaySymbol, yahooStockTicker } from '../../shared/symbols';
 
 /**
  * Trade levels to draw on the chart as horizontal price lines — entry, stop
@@ -28,7 +29,7 @@ export interface ChartTradeLevels {
     template: `
     <div class="sc-wrap">
       <div class="sc-header">
-        <span class="sc-sym">{{symbol}} · {{ isIntraday() ? intervalLabel() + ' Intraday' : rangeLabel() + ' Daily' }} Chart</span>
+        <span class="sc-sym">{{name()}} · {{ isIntraday() ? intervalLabel() + ' Intraday' : rangeLabel() + ' Daily' }} Chart</span>
         <div class="sc-tfs">
           <span class="sc-tf-group-label">Intraday</span>
           @for (t of intradayTfs; track t) {
@@ -89,6 +90,8 @@ export interface ChartTradeLevels {
 })
 export class StockChartComponent implements OnChanges, AfterViewInit, OnDestroy {
   @Input() symbol = '';
+  /** 'NIFTY 50' for ^NSEI; a stock's own symbol otherwise. */
+  name() { return displaySymbol(this.symbol); }
   @Input() visible = false;
   @Input() tradeLevels: ChartTradeLevels | null = null;
   @ViewChild('chartEl') chartEl!: ElementRef;
@@ -176,11 +179,11 @@ export class StockChartComponent implements OnChanges, AfterViewInit, OnDestroy 
 
     const tf = this.intradayTfs.find(t => t.key === this.activeTf) ?? this.dailyRanges.find(r => r.key === this.activeTf)!;
 
-    this.liveData.getIndianKlinesRange(this.symbol + '.NS', tf.range, tf.interval).subscribe({
+    this.liveData.getIndianKlinesRange(yahooStockTicker(this.symbol), tf.range, tf.interval).subscribe({
       next: candles => {
         if (!candles.length) {
           this.error = this.isIntraday()
-            ? `No ${this.intervalLabel()} intraday data available for ${this.symbol} right now.`
+            ? `No ${this.intervalLabel()} intraday data available for ${this.name()} right now.`
             : 'No chart data available';
           this.loading = false;
           return;

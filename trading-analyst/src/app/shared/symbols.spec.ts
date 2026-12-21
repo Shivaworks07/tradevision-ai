@@ -1,4 +1,4 @@
-import { binancePair, currentNseSymbol } from './symbols';
+import { binancePair, currentNseSymbol, displaySymbol, isIndexSymbol, yahooStockTicker } from './symbols';
 
 describe('renamed symbols', () => {
   it('maps coins to the Binance pair that trades today', () => {
@@ -26,5 +26,17 @@ describe('serverTime', () => {
     expect(serverTime('2026-12-18T10:47:30.164')).toBe(Date.UTC(2026, 11, 18, 10, 47, 30, 164));
     expect(serverTime('2026-12-18T16:17:30+05:30')).toBe(Date.UTC(2026, 11, 18, 10, 47, 30));
     expect(serverTime('')).toBe(0);
+  });
+});
+
+describe('index tickers', () => {
+  it('sends an index to Yahoo as itself and a stock with .NS', () => {
+    expect(yahooStockTicker('^NSEI')).toBe('%5ENSEI');
+    expect(yahooStockTicker('^BSESN')).toBe('%5EBSESN');
+    expect(yahooStockTicker('TCS')).toBe('TCS.NS');
+    expect(isIndexSymbol('^NSEI')).toBeTrue();
+    expect(isIndexSymbol('TCS')).toBeFalse();
+    expect(displaySymbol('^NSEI')).toBe('NIFTY 50');
+    expect(displaySymbol('TCS')).toBe('TCS');
   });
 });

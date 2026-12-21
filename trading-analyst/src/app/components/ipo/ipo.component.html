@@ -98,7 +98,10 @@
               </div>
             }
             @if (ipo.gmp === null || ipo.gmpPct === null) {
-              <div class="gmp-na">GMP: Not available</div>
+              <div class="gmp-na" title="The grey market has not priced this IPO yet: the source shows no premium.">GMP: not quoted yet</div>
+            }
+            @if (estListing(ipo); as est) {
+              <div class="ipo-est">Est. listing {{formatPrice(est)}} · {{lotGain(ipo)! >= 0 ? '+' : ''}}{{formatPrice(lotGain(ipo)!)}} per lot</div>
             }
             <div class="ipo-details">
               @if (ipo.priceMin > 0) {
@@ -117,17 +120,22 @@
                   <span>Lot Size</span><b>{{ipo.lotSize}} shares</b>
                 </div>
               }
+              @if (ipo.lotSize > 0 && ipo.priceMax > 0) {
+                <div class="ipo-d">
+                  <span>Min. investment</span><b>{{formatPrice(ipo.priceMax * ipo.lotSize)}}</b>
+                </div>
+              }
               <div class="ipo-d">
-                <span>Issue Size</span><b>{{ipo.issueSize}}</b>
+                <span>Issue Size</span><b>{{ipo.issueSize || '—'}}</b>
               </div>
               <div class="ipo-d">
-                <span>Open</span><b>{{ipo.openDate}}</b>
+                <span>Subscription</span><b [class.sub-hot]="(ipo.subscription ?? 0) >= 10">{{subLabel(ipo)}}</b>
               </div>
               <div class="ipo-d">
-                <span>Close</span><b>{{ipo.closeDate}}</b>
+                <span>Open – Close</span><b>{{date(ipo.openDate)}} – {{date(ipo.closeDate)}}</b>
               </div>
               <div class="ipo-d">
-                <span>Listing</span><b>{{ipo.listingDate}}</b>
+                <span>Listing</span><b>{{date(ipo.listingDate)}}</b>
               </div>
             </div>
             <div class="ipo-reco" [class]="getRecoClass(verdictFor(ipo))">
@@ -167,21 +175,36 @@
           </div>
           <!-- Price + Dates -->
           <div class="im-grid">
-            <div class="im-stat"><div class="ims-l">Price Band</div><div class="ims-v">₹{{selectedIpo.priceMin}} – ₹{{selectedIpo.priceMax}}</div></div>
+            <div class="im-stat"><div class="ims-l">Price Band</div><div class="ims-v">{{selectedIpo.priceMin > 0 ? formatPrice(selectedIpo.priceMin) + (selectedIpo.priceMax !== selectedIpo.priceMin ? ' – ' + formatPrice(selectedIpo.priceMax) : '') : 'TBD'}}</div></div>
             <div class="im-stat"><div class="ims-l">Lot Size</div><div class="ims-v">{{selectedIpo.lotSize}} shares</div></div>
-            <div class="im-stat"><div class="ims-l">Min Investment</div><div class="ims-v">₹{{(selectedIpo.priceMax * selectedIpo.lotSize) | number:'1.0-0'}}</div></div>
-            <div class="im-stat"><div class="ims-l">Issue Size</div><div class="ims-v">₹{{selectedIpo.issueSize}}</div></div>
+            <div class="im-stat"><div class="ims-l">Min Investment</div><div class="ims-v">{{formatPrice(selectedIpo.priceMax * selectedIpo.lotSize)}}</div></div>
+            <div class="im-stat"><div class="ims-l">Issue Size</div><div class="ims-v">{{selectedIpo.issueSize || '—'}}</div></div>
             @if (selectedIpo.gmp !== null) {
               <div class="im-stat"><div class="ims-l">GMP</div><div class="ims-v" [style.color]="gmpColor(selectedIpo.gmpPct)">{{selectedIpo.gmp! >= 0 ? '+' : ''}}₹{{selectedIpo.gmp}} ({{selectedIpo.gmpPct}}%)</div></div>
             }
             @if (selectedIpo.gmp === null) {
-              <div class="im-stat"><div class="ims-l">GMP</div><div class="ims-v" style="color:var(--tv-text-3)">Not available</div></div>
+              <div class="im-stat"><div class="ims-l">GMP</div><div class="ims-v" style="color:var(--tv-text-3)">Not quoted yet</div></div>
             }
-            <div class="im-stat"><div class="ims-l">Open</div><div class="ims-v">{{selectedIpo.openDate}}</div></div>
-            <div class="im-stat"><div class="ims-l">Close</div><div class="ims-v">{{selectedIpo.closeDate}}</div></div>
-            <div class="im-stat"><div class="ims-l">Listing</div><div class="ims-v">{{selectedIpo.listingDate || 'TBA'}}</div></div>
+            @if (estListing(selectedIpo); as est) {
+              <div class="im-stat"><div class="ims-l">Est. listing price</div><div class="ims-v">{{formatPrice(est)}}</div></div>
+              <div class="im-stat"><div class="ims-l">Est. gain per lot</div><div class="ims-v" [style.color]="gmpColor(selectedIpo.gmpPct)">{{lotGain(selectedIpo)! >= 0 ? '+' : ''}}{{formatPrice(lotGain(selectedIpo)!)}}</div></div>
+            }
+            <div class="im-stat"><div class="ims-l">Subscription</div><div class="ims-v">{{subLabel(selectedIpo)}}</div></div>
+            <div class="im-stat"><div class="ims-l">Open</div><div class="ims-v">{{date(selectedIpo.openDate)}}</div></div>
+            <div class="im-stat"><div class="ims-l">Close</div><div class="ims-v">{{date(selectedIpo.closeDate)}}</div></div>
+            <div class="im-stat"><div class="ims-l">Listing</div><div class="ims-v">{{date(selectedIpo.listingDate)}}</div></div>
             <div class="im-stat"><div class="ims-l">Status</div><div class="ims-v" [style.color]="selectedIpo.status==='OPEN'?'var(--tv-green)':selectedIpo.status==='UPCOMING'?'var(--tv-cyan)':selectedIpo.status==='UNKNOWN'?'var(--tv-gold)':'var(--tv-text-2)'">{{selectedIpo.status}}</div></div>
           </div>
+          @if (detailRows(selectedIpo).length) {
+            <details class="im-all" open>
+              <summary>All details from {{selectedIpo.source || 'the source'}}</summary>
+              <div class="im-all-grid">
+                @for (d of detailRows(selectedIpo); track d.k) {
+                  <span class="k">{{d.k}}</span><span class="v">{{d.v}}</span>
+                }
+              </div>
+            </details>
+          }
           <!-- AI Analysis -->
           @if (ipoAnalysis) {
             <div class="im-analysis">

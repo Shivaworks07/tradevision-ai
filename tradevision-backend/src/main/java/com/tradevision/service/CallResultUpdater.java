@@ -202,7 +202,9 @@ public class CallResultUpdater {
                 }
                 return rangeFromBinanceKlines(mapper.readTree(resp));
             } else if ("STOCK".equals(call.getMarket())) {
-                String sym = call.getSymbol().contains(".") ? call.getSymbol() : call.getSymbol() + ".NS";
+                // An index (^NSEI, ^BSESN) or a ticker that already names its exchange is used as it is.
+                String sym = call.getSymbol().startsWith("^") || call.getSymbol().contains(".")
+                    ? call.getSymbol() : call.getSymbol() + ".NS";
                 // Only candles from the call's own time onward: a fixed range (1d/5d/1mo) also
                 // covered prices from before the call was saved, which could mark a target or the
                 // stop as hit by a move that happened before the call existed.

@@ -1,4 +1,3 @@
-import { FeaturedTradesComponent } from '../featured-trades/featured-trades.component';
 import { SkeletonCardComponent } from '../../shared/skeleton.component';
 import { Component, OnInit, OnDestroy, inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -23,13 +22,15 @@ import { StockScannerComponent } from '../stock-scanner/stock-scanner.component'
 import { ScanHit } from '../../services/stock-scanner.service';
 import { OpeningRangeBreakout } from '../../services/opening-range';
 import { SquareOffReminderService } from '../../services/square-off-reminder.service';
+import { NSE_INDICES, displaySymbol, isIndexSymbol, yahooStockTicker } from '../../shared/symbols';
 
 /** One index pill. {@code loading} only before the first answer; {@code stale} whenever the value isn't a live quote. */
-interface IndexQuote { value: string; change: string; pct: string; up: boolean; stale: boolean; loading?: boolean; lastTradeTime?: number }
+interface IndexQuote { value: string; change: string; pct: string; up: boolean; stale: boolean; loading?: boolean; lastTradeTime?: number;
+  price?: number; high?: number; low?: number }
 
 @Component({
     selector: 'app-indian-market',
-    imports: [CommonModule, FeaturedTradesComponent, FormsModule, AnalysisModalComponent, CallHistoryComponent, StockChartComponent, OptionChainComponent, SkeletonCardComponent, StockScannerComponent],
+    imports: [CommonModule, FormsModule, AnalysisModalComponent, CallHistoryComponent, StockChartComponent, OptionChainComponent, SkeletonCardComponent, StockScannerComponent],
     templateUrl: './indian-market.component.html',
     changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./indian-market.component.scss']
@@ -158,8 +159,8 @@ export class IndianMarketComponent implements OnInit, OnDestroy {
     this.callMode       = 'SWING';
     // MTF: Daily + Weekly — for positional/swing calls
     forkJoin({
-      daily:  this.liveData.getIndianKlines(stock.symbol + '.NS'),
-      weekly: this.liveData.getIndianKlinesOnce(stock.symbol + '.NS', '1y', '1wk')
+      daily:  this.liveData.getIndianKlines(yahooStockTicker(stock.symbol)),
+      weekly: this.liveData.getIndianKlinesOnce(yahooStockTicker(stock.symbol), '1y', '1wk')
     }).subscribe(({ daily, weekly }) => {
       // Require enough real daily candles before running the signal pipeline —
       // refuse to analyze rather than fabricate a call on insufficient data,
@@ -192,8 +193,8 @@ export class IndianMarketComponent implements OnInit, OnDestroy {
     this.selectedStock = stock;
     this.callMode       = 'INTRADAY';
     forkJoin({
-      m15: this.liveData.getIndianKlinesOnce(stock.symbol + '.NS', '5d', '15m'),
-      h1:  this.liveData.getIndianKlinesOnce(stock.symbol + '.NS', '1mo', '60m'),
+      m15: this.liveData.getIndianKlinesOnce(yahooStockTicker(stock.symbol), '5d', '15m'),
+      h1:  this.liveData.getIndianKlinesOnce(yahooStockTicker(stock.symbol), '1mo', '60m'),
     }).subscribe(({ m15, h1 }) => {
       if (m15.length < 20) {
         // Intraday candles genuinely may not exist yet (pre-market, illiquid
@@ -218,7 +219,8 @@ export class IndianMarketComponent implements OnInit, OnDestroy {
     this.callCandles = data;
     this.tradeCall = this.stockAnalysis.analyze(stock.symbol, data, higherTf, tf);
     // A swing call is watched afterwards, so a change raises an alert from any screen.
-    if (tf === '1D') this.signalAlerts.followStock(stock.symbol);
+    // Alerts follow stocks only: an index has no .NS listing to watch.
+    if (tf === '1D' && !isIndexSymbol(stock.symbol)) this.signalAlerts.followStock(stock.symbol);
     this.modalVisible = true;
     this.analyzing    = '';
     this.selectedForHistory = stock.symbol;
@@ -274,6 +276,30 @@ export class IndianMarketComponent implements OnInit, OnDestroy {
     if (this.chartSymbol === symbol && this.showChart) { this.showChart = false; this.chartSymbol = ''; return; }
     this.chartSymbol = symbol;
     this.showChart = true;
+  }
+
+  // ── NIFTY 50 and SENSEX: a tap opens the index's chart and its swing call ──
+  readonly indexSymbols = Object.keys(NSE_INDICES);
+  indexName(symbol: string) { return displaySymbol(symbol); }
+  indexQuote(symbol: string): IndexQuote { return symbol === '^BSESN' ? this.sensex : this.nifty; }
+
+  /** The index on screen, or '' when its panel is closed. */
+  openIndexSymbol(): string { return this.showChart && isIndexSymbol(this.chartSymbol) ? this.chartSymbol : ''; }
+
+  /** The index as a quote the analysis and its pop-up can use. Volume is not a share count for an index, so it stays 0. */
+  indexStock(symbol: string): LiveQuote {
+    const q = this.indexQuote(symbol);
+    const price = q.price ?? 0;
+    return { symbol, name: displaySymbol(symbol), sector: 'Index', price, change: Number(q.change) || 0,
+      changePct: Number(q.pct) || 0, high: q.high ?? price, low: q.low ?? price, open: price, volume: 0, stale: q.stale };
+  }
+
+  /** Opens the index's chart and runs its swing call; a second tap closes it. */
+  openIndex(symbol: string) {
+    if (this.openIndexSymbol() === symbol) { this.showChart = false; this.chartSymbol = ''; return; }
+    this.chartSymbol = symbol;
+    this.showChart = true;
+    this.analyze(this.indexStock(symbol));
   }
 
   toggleFavorite(symbol: string, event: Event) {

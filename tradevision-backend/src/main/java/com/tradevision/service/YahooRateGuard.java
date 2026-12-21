@@ -21,6 +21,24 @@ import java.util.concurrent.atomic.AtomicLong;
 @Component
 public class YahooRateGuard {
 
+    /**
+     * Sent on every Yahoo request. Yahoo answers requests that look like a script (Java's default
+     * User-Agent, or none) with 429, which paused every Yahoo caller here, the stock bot included.
+     */
+    public static final String USER_AGENT =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36";
+
+    /** Adds the browser User-Agent and a JSON Accept header to a RestTemplate's requests. */
+    public static org.springframework.http.client.ClientHttpRequestInterceptor browserHeaders() {
+        return (request, body, execution) -> {
+            request.getHeaders().set(org.springframework.http.HttpHeaders.USER_AGENT, USER_AGENT);
+            if (request.getHeaders().getAccept().isEmpty()) {
+                request.getHeaders().setAccept(java.util.List.of(org.springframework.http.MediaType.APPLICATION_JSON));
+            }
+            return execution.execute(request, body);
+        };
+    }
+
     private static final Logger log = LoggerFactory.getLogger(YahooRateGuard.class);
     static final long FIRST_PAUSE_SECONDS = 60;
     static final long MAX_PAUSE_SECONDS = 15 * 60;

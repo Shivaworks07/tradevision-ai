@@ -24,6 +24,10 @@ export interface IPOItem {
   priceMin: number; priceMax: number; lotSize: number; gmp: number|null; gmpPct: number|null;
   status: 'OPEN'|'UPCOMING'|'CLOSED'|'LISTED'|'UNKNOWN';
   category: string; issueSize: string; exchange: string; source: string;
+  /** Times subscribed so far; null before bidding starts. */
+  subscription?: number | null;
+  /** Every column the source shows, as plain text. */
+  details?: Record<string, string>;
 }
 
 export interface IPOResponse {

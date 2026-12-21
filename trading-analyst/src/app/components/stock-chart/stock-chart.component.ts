@@ -6,6 +6,8 @@ import { LiveDataService } from '../../services/live-data.service';
 import { TaEngineService } from '../../services/ta-engine.service';
 import { CurrencyService } from '../../services/currency.service';
 import { displaySymbol, yahooStockTicker } from '../../shared/symbols';
+import { MarketHoursService } from '../../services/market-hours.service';
+import { Subscription } from 'rxjs';
 
 /**
  * Trade levels to draw on the chart as horizontal price lines — entry, stop
@@ -29,7 +31,10 @@ export interface ChartTradeLevels {
     template: `
     <div class="sc-wrap">
       <div class="sc-header">
-        <span class="sc-sym">{{name()}} · {{ isIntraday() ? intervalLabel() + ' Intraday' : rangeLabel() + ' Daily' }} Chart</span>
+        <span class="sc-sym">{{name()}} · {{ isIntraday() ? intervalLabel() + ' Intraday' : rangeLabel() + ' Daily' }} Chart
+          @if (live) { <span class="sc-live" title="Updates every few seconds while NSE is open">● LIVE</span> }
+          @else if (!loading && !error) { <span class="sc-closed">{{hours.nse().open ? '' : 'Market closed · last session'}}</span> }
+        </span>
         <div class="sc-tfs">
           <span class="sc-tf-group-label">Intraday</span>
           @for (t of intradayTfs; track t) {
@@ -78,6 +83,9 @@ export interface ChartTradeLevels {
     }
     .sc-tf-group-label { font-size:11px; color:var(--tv-text-3); text-transform:uppercase; letter-spacing:0.5px; margin-right:2px; }
     .sc-tf-divider { width:1px; height:14px; background:var(--tv-line); margin:0 4px; }
+    .sc-live { margin-left:8px; color:var(--tv-green); font-size:11px; font-weight:700; animation:blink 1.6s ease-in-out infinite; }
+    .sc-closed { margin-left:8px; color:var(--tv-text-3); font-size:11px; font-weight:500; }
+    @keyframes blink { 50% { opacity:.4; } }
     .sc-close { background:none; border:none; color:var(--tv-text-3); cursor:pointer; font-size:14px; &:hover { color:var(--tv-red); } }
     .sc-loading { display:flex; align-items:center; gap:8px; padding:20px; color:var(--tv-text-2); font-size:12px; }
     .sc-spin { width:14px; height:14px; border:2px solid var(--tv-line); border-top-color:var(--tv-orange); border-radius:50%; animation:spin 0.8s linear infinite; }
@@ -106,10 +114,13 @@ export class StockChartComponent implements OnChanges, AfterViewInit, OnDestroy 
   private ta       = inject(TaEngineService);
   currency         = inject(CurrencyService);
 
+  // Yahoo keeps 1-minute candles for 7 days and 5- to 30-minute ones for 60.
   readonly intradayTfs = [
-    { key: '5m',  label: '5m',  range: '5d',  interval: '5m'  },
-    { key: '15m', label: '15m', range: '5d',  interval: '15m' },
-    { key: '1h',  label: '1H',  range: '1mo', interval: '60m' },
+    { key: '1m',  label: '1m',  range: '5d',  interval: '1m',  pollMs: 5_000 },
+    { key: '5m',  label: '5m',  range: '5d',  interval: '5m',  pollMs: 10_000 },
+    { key: '15m', label: '15m', range: '1mo', interval: '15m', pollMs: 15_000 },
+    { key: '30m', label: '30m', range: '1mo', interval: '30m', pollMs: 15_000 },
+    { key: '1h',  label: '1H',  range: '3mo', interval: '60m', pollMs: 30_000 },
   ];
   readonly dailyRanges = [
     { key: '1mo', label: '1M', range: '1mo', interval: '1d' },
@@ -146,14 +157,74 @@ export class StockChartComponent implements OnChanges, AfterViewInit, OnDestroy 
     }
   }
 
-  ngOnDestroy() { try { this.chart?.remove(); } catch(e) {} this.chart = null; }
+  ngOnDestroy() { this.stopLive(); try { this.chart?.remove(); } catch(e) {} this.chart = null; }
 
   isIntraday(): boolean { return this.intradayTfs.some(t => t.key === this.activeTf); }
   intervalLabel(): string { return this.intradayTfs.find(t => t.key === this.activeTf)?.label ?? ''; }
   rangeLabel(): string { return this.dailyRanges.find(r => r.key === this.activeTf)?.label ?? '3M'; }
 
   setTimeframe(key: string) { this.activeTf = key; this.loadData(); }
-  close() { this.chart?.remove(); this.chart=null; }
+  close() { this.stopLive(); this.chart?.remove(); this.chart=null; }
+
+  // ── Live updates: while NSE is open the newest candles are read again every few seconds
+  // and merged in, so the forming candle moves and a new one starts on time. ──
+  readonly hours = inject(MarketHoursService);
+  live = false;
+  private candles: { time: number; open: number; high: number; low: number; close: number }[] = [];
+  private liveTimer?: ReturnType<typeof setInterval>;
+  private liveSub?: Subscription;
+  /** Bumped on every full load, so a slow answer for an earlier timeframe is dropped. */
+  private loadSeq = 0;
+
+  private startLive() {
+    this.stopLive();
+    const tf = this.intradayTfs.find(t => t.key === this.activeTf);
+    const every = tf?.pollMs ?? 30_000;
+    this.live = this.hours.nse().open;
+    this.liveTimer = setInterval(() => this.pollLatest(), every);
+  }
+
+  private stopLive() {
+    if (this.liveTimer) clearInterval(this.liveTimer);
+    this.liveTimer = undefined;
+    this.liveSub?.unsubscribe();
+    this.live = false;
+  }
+
+  /** Reads today's candles for the current timeframe and merges them into the chart. */
+  private pollLatest() {
+    this.live = this.hours.nse().open;
+    if (!this.live || !this.candleSer || (typeof document !== 'undefined' && document.hidden)) return;
+    if (this.liveSub && !this.liveSub.closed) return;   // the last read hasn't answered yet
+    const tf = this.intradayTfs.find(t => t.key === this.activeTf);
+    const seq = this.loadSeq;
+    this.liveSub = this.liveData.getIndianKlinesRange(yahooStockTicker(this.symbol), tf ? '1d' : '5d', tf?.interval ?? '1d')
+      .subscribe(latest => { if (seq === this.loadSeq) this.merge(latest); });
+  }
+
+  /** Replaces candles with the same time and appends newer ones; older history stays as it is. */
+  merge(latest: { time: number; open: number; high: number; low: number; close: number }[]) {
+    if (!latest.length || !this.candles.length || !this.candleSer) return;
+    const last = this.candles[this.candles.length - 1].time;
+    for (const c of latest) {
+      if (c.time < last) continue;
+      if (c.time === this.candles[this.candles.length - 1].time) this.candles[this.candles.length - 1] = c;
+      else this.candles.push(c);
+      this.candleSer.update({ time: c.time as Time, open: c.open, high: c.high, low: c.low, close: c.close });
+    }
+    this.drawEmas();
+  }
+
+  private drawEmas() {
+    const closes = this.candles.map(c => c.close);
+    const setE = (s: ISeriesApi<'Line', Time> | null, p: number) => {
+      if (!s || closes.length < p) return; const k = 2 / (p + 1);
+      let v = closes.slice(0, p).reduce((a, b) => a + b, 0) / p; const d: any[] = [];
+      for (let i = p; i < closes.length; i++) { v = closes[i] * k + v * (1 - k); d.push({ time: this.candles[i].time as Time, value: v }); }
+      s.setData(d);
+    };
+    setE(this.ema9S, 9); setE(this.ema20S, 20); setE(this.ema50S, 50);
+  }
 
   private initAndLoad() {
     if (!this.chartEl?.nativeElement) return;
@@ -176,11 +247,14 @@ export class StockChartComponent implements OnChanges, AfterViewInit, OnDestroy 
   private loadData() {
     if (!this.chart || !this.candleSer) return;
     this.loading = true; this.error = '';
+    this.stopLive();
+    const seq = ++this.loadSeq;
 
     const tf = this.intradayTfs.find(t => t.key === this.activeTf) ?? this.dailyRanges.find(r => r.key === this.activeTf)!;
 
     this.liveData.getIndianKlinesRange(yahooStockTicker(this.symbol), tf.range, tf.interval).subscribe({
       next: candles => {
+        if (seq !== this.loadSeq) return;
         if (!candles.length) {
           this.error = this.isIntraday()
             ? `No ${this.intervalLabel()} intraday data available for ${this.name()} right now.`
@@ -188,18 +262,13 @@ export class StockChartComponent implements OnChanges, AfterViewInit, OnDestroy 
           this.loading = false;
           return;
         }
-        this.candleSer!.setData(candles.map(c=>({time:c.time as Time,open:c.open,high:c.high,low:c.low,close:c.close})));
-        const closes = candles.map(c=>c.close);
-        const setE = (s:ISeriesApi<'Line',Time>|null,p:number)=>{
-          if(!s||closes.length<p)return; const k=2/(p+1);
-          let v=closes.slice(0,p).reduce((a,b)=>a+b,0)/p; const d:any[]=[];
-          for(let i=p;i<closes.length;i++){v=closes[i]*k+v*(1-k);d.push({time:candles[i].time as Time,value:v});}
-          s.setData(d);
-        };
-        setE(this.ema9S,9); setE(this.ema20S,20); setE(this.ema50S,50);
+        this.candles = candles.map(c => ({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close }));
+        this.candleSer!.setData(this.candles.map(c=>({time:c.time as Time,open:c.open,high:c.high,low:c.low,close:c.close})));
+        this.drawEmas();
         this.chart!.timeScale().fitContent();
         this.drawTradeLevels();
         this.loading = false;
+        this.startLive();
       },
       error: () => { this.error = 'Chart data unavailable'; this.loading = false; }
     });

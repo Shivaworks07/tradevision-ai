@@ -86,4 +86,28 @@ class ScanActivityServiceTest {
             + "the gap between the buy and sell price is too wide. It checks again every minute.");
         assertThat(ScanActivityService.plainQualityNote(java.util.List.of("Something new"))).contains("Something new");
     }
+
+    @Test
+    @DisplayName("status: intraday and swing plans on different timeframes show side by side, neither hiding the other")
+    void plansOnDifferentTimeframesShowTogether() {
+        activity.recordRun("cred1", "4h", 75, Set.of("BTCUSDT"));
+        activity.recordCall("cred1", "BTCUSDT", "4h", "LONG", 78, 14_400_000L);
+        activity.recordRun("cred1", "15m", 70, Set.of("BTCUSDT", "ETHUSDT"));
+        activity.recordCall("cred1", "BTCUSDT", "15m", "SHORT", 61, 900_000L);
+        activity.recordCall("cred1", "ETHUSDT", "15m", "NEUTRAL", 40, 900_000L);
+        activity.recordRun("cred1", "1h", 70, Set.of("BTCUSDT"));
+
+        var s = activity.status("cred1");
+        assertThat(s.timeframe()).isEqualTo("15m, 1h and 4h");
+        assertThat(s.minConfidence()).isEqualTo(70);
+        assertThat(s.watching()).containsExactly("BTCUSDT", "ETHUSDT");
+        assertThat(s.coins()).extracting(c -> c.symbol() + " " + c.timeframe())
+            .containsExactly("BTCUSDT 4h", "BTCUSDT 15m", "ETHUSDT 15m");
+
+        // A coin dropped from one plan leaves that plan's row only.
+        activity.recordRun("cred1", "15m", 70, Set.of("ETHUSDT"));
+        assertThat(activity.status("cred1").coins()).extracting(c -> c.symbol() + " " + c.timeframe())
+            .containsExactly("BTCUSDT 4h", "ETHUSDT 15m");
+        assertThat(ScanActivityService.minutes("1d")).isEqualTo(1440);
+    }
 }

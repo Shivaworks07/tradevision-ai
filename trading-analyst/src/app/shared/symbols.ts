@@ -42,9 +42,13 @@ export function isIndexSymbol(symbol: string): boolean {
   return (symbol || '').startsWith('^');
 }
 
-/** Yahoo chart ticker for an NSE stock or index, ready for a URL path: 'TCS' → 'TCS.NS', '^NSEI' → '%5ENSEI'. */
+/**
+ * Yahoo chart ticker for a stock or index, ready for a URL path: 'TCS' → 'TCS.NS', '^NSEI' → '%5ENSEI',
+ * and a BSE-only stock found by search keeps its own ticker ('SMALLCO.BO').
+ */
 export function yahooStockTicker(symbol: string): string {
-  return isIndexSymbol(symbol) ? encodeURIComponent(symbol) : symbol + '.NS';
+  if (isIndexSymbol(symbol)) return encodeURIComponent(symbol);
+  return /\.(BO|NS)$/.test(symbol) ? symbol : symbol + '.NS';
 }
 
 /** Name to show for a symbol: 'NIFTY 50' for ^NSEI, the symbol itself otherwise. */

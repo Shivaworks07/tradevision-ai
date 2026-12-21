@@ -4,7 +4,7 @@ import { HttpClient } from '@angular/common/http';
 import { Observable, interval, of, forkJoin, timer } from 'rxjs';
 import { retryWhen, delayWhen, take, tap } from 'rxjs/operators';
 import { switchMap, startWith, map, catchError } from 'rxjs/operators';
-import { currentNseSymbol } from '../shared/symbols';
+import { currentNseSymbol, yahooStockTicker } from '../shared/symbols';
 
 export interface LiveQuote {
   symbol: string; name: string; price: number;
@@ -24,6 +24,8 @@ export interface IPOItem {
   priceMin: number; priceMax: number; lotSize: number; gmp: number|null; gmpPct: number|null;
   status: 'OPEN'|'UPCOMING'|'CLOSED'|'LISTED'|'UNKNOWN';
   category: string; issueSize: string; exchange: string; source: string;
+  /** The source's own 1-5 rating (fire emoji); null when it gives none. */
+  rating?: number | null;
   /** Times subscribed so far; null before bidding starts. */
   subscription?: number | null;
   /** Every column the source shows, as plain text. */
@@ -311,12 +313,15 @@ export class LiveDataService {
   // Live search across the full NSE equity universe (~2000 symbols), backed
   // by the server-side symbol cache. Falls back to the local curated list on
   // any network failure so search never goes empty.
-  searchNSEStocksLive(query: string): Observable<{ sym: string; name: string; sector: string }[]> {
+  searchNSEStocksLive(query: string): Observable<{ sym: string; name: string; sector: string; exchange?: string }[]> {
     return this.http.get<any>(`${environment.apiUrl}/stocks/symbols/search?q=${encodeURIComponent(query)}&limit=50`).pipe(
       map(r => {
-        const results = r?.data?.results as { symbol: string; name: string }[] | undefined;
+        const results = r?.data?.results as { symbol: string; name: string; exchange?: string }[] | undefined;
         if (!results || results.length === 0) return this.searchNSEStocksLocal(query);
-        return results.map(x => ({ sym: x.symbol + '.NS', name: x.name, sector: '' }));
+        // One row per company from the server, with the exchanges it trades on. A BSE-only stock
+        // keeps its .BO ticker; everything else is read from NSE.
+        return results.map(x => ({ sym: x.symbol.endsWith('.BO') ? x.symbol : x.symbol + '.NS', name: x.name, sector: '',
+          exchange: x.exchange ?? 'NSE' }));
       }),
       catchError(() => of(this.searchNSEStocksLocal(query)))
     );
@@ -325,7 +330,7 @@ export class LiveDataService {
   // ── Fetch single stock quote ──────────────────────────────
   fetchStockQuote(s: { sym: string; name: string; sector: string }): Observable<LiveQuote | null> {
     // Every caller is an NSE stock; renamed symbols (TATAMOTORS → TMPV) still find their prices.
-    return this.yfChart(currentNseSymbol(s.sym) + '.NS', 'range=5d&interval=1d&includePrePost=false&events=div%7Csplit&lang=en-US&region=US').pipe(
+    return this.yfChart(yahooStockTicker(currentNseSymbol(s.sym)), 'range=5d&interval=1d&includePrePost=false&events=div%7Csplit&lang=en-US&region=US').pipe(
       map(data => {
         const meta = data?.chart?.result?.[0]?.meta;
         if (!meta?.regularMarketPrice) return null;
@@ -334,7 +339,7 @@ export class LiveDataService {
         const chg = price - prev;
         const pct = prev > 0 ? (chg / prev) * 100 : 0;
         return {
-          symbol: s.sym.replace('.NS',''), name: s.name, sector: s.sector, exchange: 'NSE',
+          symbol: s.sym.replace('.NS',''), name: s.name, sector: s.sector, exchange: s.sym.endsWith('.BO') ? 'BSE' : 'NSE',
           price, change: +chg.toFixed(2), changePct: +pct.toFixed(2),
           high:   meta.regularMarketDayHigh  || price * 1.01,
           low:    meta.regularMarketDayLow   || price * 0.99,

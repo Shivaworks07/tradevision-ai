@@ -280,3 +280,8 @@ button.index-pill {
   background:color-mix(in srgb, var(--tv-gold) 12%, transparent); border:1px solid color-mix(in srgb, var(--tv-gold) 45%, transparent);
   b { color:var(--tv-gold); }
 }
+
+/* Search results: which exchange a company trades on (one row per company). */
+.sd-exch { font-size:10px; font-weight:700; letter-spacing:.5px; color:var(--tv-cyan); border:1px solid rgba(0,212,255,0.3);
+  border-radius:6px; padding:1px 6px; white-space:nowrap; }
+.sd-right { display:flex; gap:6px; align-items:center; }

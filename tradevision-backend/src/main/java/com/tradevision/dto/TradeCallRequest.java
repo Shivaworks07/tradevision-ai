@@ -17,8 +17,9 @@ import java.util.Map;
 public class TradeCallRequest {
     // Identity
     // "&" is part of real NSE symbols (M&M, ARE&M); it used to be refused, so their calls could not be saved.
-    // A leading ^ is a Yahoo index ticker (^NSEI is NIFTY 50, ^BSESN is SENSEX).
-    @NotBlank @Pattern(regexp = "^\\^?[A-Za-z0-9/&_-]{1,20}$") private String symbol;
+    // A leading ^ is a Yahoo index ticker (^NSEI is NIFTY 50, ^BSESN is SENSEX); a BSE-only
+    // stock keeps its Yahoo ".BO" suffix (SMALLCO.BO).
+    @NotBlank @Pattern(regexp = "^\\^?[A-Za-z0-9/&_-]{1,17}(\\.BO)?$") private String symbol;
     @Size(max = 30) private String market;
     @Size(max = 20) private String timeframe;
     /** Only a trade can be tracked: a WAIT call has no position, and was being scored as a SHORT. */

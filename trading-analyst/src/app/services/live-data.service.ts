@@ -419,10 +419,12 @@ export class LiveDataService {
             const prev = m.chartPreviousClose || m.regularMarketPrice;
             const chg = m.regularMarketPrice - prev;
             const pct = prev > 0 ? (chg/prev)*100 : 0;
-            return { value: m.regularMarketPrice.toLocaleString('en-IN',{maximumFractionDigits:2}), change:(chg>=0?'+':'')+chg.toFixed(2), pct:(pct>=0?'+':'')+pct.toFixed(2), up:chg>=0, stale: false, lastTradeTime: m.regularMarketTime as number | undefined };
+            return { value: m.regularMarketPrice.toLocaleString('en-IN',{maximumFractionDigits:2}), change:(chg>=0?'+':'')+chg.toFixed(2), pct:(pct>=0?'+':'')+pct.toFixed(2), up:chg>=0, stale: false, lastTradeTime: m.regularMarketTime as number | undefined,
+              // Raw numbers, for opening the index's chart and trade call.
+              price: m.regularMarketPrice as number, high: (m.regularMarketDayHigh ?? m.regularMarketPrice) as number, low: (m.regularMarketDayLow ?? m.regularMarketPrice) as number };
           }
           // No live quote: show a dash, not a made-up number that looks like a price.
-          return { value: '—', change: '', pct: '', up: true, stale: true, lastTradeTime: undefined as number | undefined };
+          return { value: '—', change: '', pct: '', up: true, stale: true, lastTradeTime: undefined as number | undefined, price: 0, high: 0, low: 0 };
         };
         return { nifty: fmt(n), sensex: fmt(b) };
       })

@@ -111,6 +111,9 @@ export function marketCheck(
   const daily = tf === '1d';
   const bars = candles || [];
   const stock = market === 'STOCK';
+  // An index (^NSEI, ^BSESN) is the market itself: no strength against NIFTY, and its volume
+  // is not a share count, so the turnover and volume checks don't apply.
+  const index = stock && symbol.startsWith('^');
 
   if (stock && ctx?.nifty) {
     const n = ctx.nifty, below = n.close < n.ema50;
@@ -127,7 +130,7 @@ export function marketCheck(
       : { level: buy ? 'ok' : 'info', text: `${where}: most coins follow it.` });
   }
 
-  if (stock && daily && ctx?.nifty) {
+  if (stock && !index && daily && ctx?.nifty) {
     const s3 = changeOver(bars, QUARTER_BARS), s1 = changeOver(bars, MONTH_BARS);
     if (s3 != null) {
       const rs = s3 - ctx.nifty.change3m;
@@ -138,7 +141,7 @@ export function marketCheck(
       });
     }
   }
-  if (stock && daily) {
+  if (stock && !index && daily) {
     const t = averageTurnover(bars);
     if (t != null) {
       const crore = t / 1_00_00_000;
@@ -149,7 +152,7 @@ export function marketCheck(
   }
 
   const tfSec = TF_SEC[tf];
-  if (tfSec && bars.length) {
+  if (tfSec && bars.length && !index) {
     const c = lastClosed(bars, tfSec, now.getTime() / 1000);
     const r = c ? slotVolumeRatio(bars, c) : null;
     if (r != null) {

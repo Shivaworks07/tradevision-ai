@@ -352,7 +352,7 @@ public class ProxyController {
 
     // ── Helper ────────────────────────────────────────────────
     private ResponseEntity<String> forward(String url, HttpServletRequest req, String body) {
-        return forward(http, url, java.util.Map.of("User-Agent", "Mozilla/5.0 TradeVisionAI/1.0"));
+        return forward(http, url, java.util.Map.of("User-Agent", com.tradevision.service.YahooRateGuard.USER_AGENT));
     }
 
     private ResponseEntity<String> forward(java.net.http.HttpClient client, String url, java.util.Map<String, String> headers) {

@@ -38,7 +38,7 @@ public class StockSymbolService {
 
     private List<Map<String, String>> searchYahoo(String query, int limit) throws Exception {
         HttpHeaders headers = new HttpHeaders();
-        headers.set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36");
+        headers.set("User-Agent", YahooRateGuard.USER_AGENT);
 
         String url = "https://query1.finance.yahoo.com/v1/finance/search?q="
                 + java.net.URLEncoder.encode(query, "UTF-8")

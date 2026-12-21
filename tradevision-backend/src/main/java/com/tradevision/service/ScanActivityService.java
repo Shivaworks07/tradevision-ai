@@ -32,15 +32,20 @@ public class ScanActivityService {
     public record Status(Instant lastRunAt, String timeframe, Double minConfidence, List<String> watching,
                          List<CoinCall> coins) {}
 
+    /** One plan's (timeframe's) latest pass. */
+    private record Run(Instant at, double minConfidence, Set<String> symbols) {}
+
     private static final class Activity {
-        volatile Instant lastRunAt;
-        volatile String timeframe;
-        volatile Double minConfidence;
-        volatile List<String> watching = List.of();
+        /** Each timeframe's latest pass: plans on different timeframes (intraday and swing) show side by side. */
+        final Map<String, Run> runs = new ConcurrentHashMap<>();
+        /** Keyed by coin and timeframe ({@link #key}), so one plan's call never hides another's. */
         final Map<String, CoinCall> coins = new ConcurrentHashMap<>();
         /** Each coin's latest real call, kept so a passing problem doesn't hide it for the rest of the candle. */
         final Map<String, CoinCall> lastCalls = new ConcurrentHashMap<>();
     }
+
+    /** A timeframe not scanned for this long (its plan turned off or removed) drops off the screen. */
+    static final java.time.Duration STALE_RUN = java.time.Duration.ofMinutes(10);
 
     private final Map<String, Activity> byCredential = new ConcurrentHashMap<>();
 
@@ -48,16 +53,15 @@ public class ScanActivityService {
         return byCredential.computeIfAbsent(credentialId, k -> new Activity());
     }
 
+    private static String key(String symbol, String timeframe) { return symbol + "|" + timeframe; }
+
     /** One pass of a plan over its coins. */
     public void recordRun(String credentialId, String timeframe, double minConfidence, Set<String> symbols) {
         Activity a = activity(credentialId);
-        a.lastRunAt = Instant.now();
-        a.timeframe = timeframe;
-        a.minConfidence = minConfidence;
-        a.watching = List.copyOf(new TreeSet<>(symbols));
-        // Coins taken off the list stop showing their old call.
-        a.coins.keySet().retainAll(symbols);
-        a.lastCalls.keySet().retainAll(symbols);
+        a.runs.put(timeframe, new Run(Instant.now(), minConfidence, Set.copyOf(symbols)));
+        // Coins taken off this plan's list stop showing their old call.
+        a.coins.values().removeIf(c -> timeframe.equals(c.timeframe()) && !symbols.contains(c.symbol()));
+        a.lastCalls.values().removeIf(c -> timeframe.equals(c.timeframe()) && !symbols.contains(c.symbol()));
     }
 
     /** The call worked out for one coin on its latest closed candle (identified by its open time, as Binance does). */
@@ -66,8 +70,8 @@ public class ScanActivityService {
         CoinCall call = new CoinCall(symbol, timeframe, direction,
             Double.isFinite(confidence) ? confidence : null, Instant.now(), Instant.ofEpochMilli(candleOpenMillis), null);
         Activity a = activity(credentialId);
-        a.coins.put(symbol, call);
-        a.lastCalls.put(symbol, call);
+        a.coins.put(key(symbol, timeframe), call);
+        a.lastCalls.put(key(symbol, timeframe), call);
     }
 
     /**
@@ -78,20 +82,21 @@ public class ScanActivityService {
     public void recordAlreadyChecked(String credentialId, String symbol, String timeframe, long candleOpenMillis) {
         Activity a = activity(credentialId);
         Instant candleAt = Instant.ofEpochMilli(candleOpenMillis);
-        CoinCall last = a.lastCalls.get(symbol);
-        if (last != null && candleAt.equals(last.candleAt()) && timeframe.equals(last.timeframe())) {
-            a.coins.put(symbol, last);
+        String k = key(symbol, timeframe);
+        CoinCall last = a.lastCalls.get(k);
+        if (last != null && candleAt.equals(last.candleAt())) {
+            a.coins.put(k, last);
             return;
         }
-        CoinCall shown = a.coins.get(symbol);
+        CoinCall shown = a.coins.get(k);
         if (shown != null && candleAt.equals(shown.candleAt())) return;
-        a.coins.put(symbol, new CoinCall(symbol, timeframe, null, null, Instant.now(), candleAt,
+        a.coins.put(k, new CoinCall(symbol, timeframe, null, null, Instant.now(), candleAt,
             "Already checked this candle before the server restarted. The next call comes when the next candle closes."));
     }
 
     /** No call this time, and why (no price data, too thin to trade, data check failed). */
     public void recordProblem(String credentialId, String symbol, String timeframe, String note) {
-        activity(credentialId).coins.put(symbol, new CoinCall(symbol, timeframe, null, null, Instant.now(), null, note));
+        activity(credentialId).coins.put(key(symbol, timeframe), new CoinCall(symbol, timeframe, null, null, Instant.now(), null, note));
     }
 
     /** A failed data check in plain words, for the screen. The detailed reasons stay in the server log. */
@@ -120,14 +125,47 @@ public class ScanActivityService {
         return issue;
     }
 
+    /**
+     * Every plan's latest pass together: timeframe lists them all ("15m, 1h and 4h"), watching
+     * is every coin any of them watches, and minConfidence the lowest any of them buys at.
+     */
     public Status status(String credentialId) {
         Activity a = byCredential.get(credentialId);
         if (a == null) return new Status(null, null, null, List.of(), List.of());
-        List<CoinCall> coins = new ArrayList<>(a.coins.values());
+        Instant cutoff = Instant.now().minus(STALE_RUN);
+        Instant newest = a.runs.values().stream().map(Run::at).max(Comparator.naturalOrder()).orElse(null);
+        Map<String, Run> live = new java.util.TreeMap<>(Comparator.comparingLong(ScanActivityService::minutes).thenComparing(t -> t));
+        // A plan's latest pass is shown while it keeps scanning; the newest pass always is (so a
+        // scanner that stopped still shows when it last ran).
+        a.runs.forEach((tf, r) -> { if (r.at().isAfter(cutoff) || r.at().equals(newest)) live.put(tf, r); });
+        if (live.isEmpty()) return new Status(null, null, null, List.of(), List.of());
+        Set<String> watching = new TreeSet<>();
+        live.values().forEach(r -> watching.addAll(r.symbols()));
+        double minConfidence = live.values().stream().mapToDouble(Run::minConfidence).min().orElse(0);
+        List<String> tfs = new ArrayList<>(live.keySet());
+        String timeframe = tfs.size() == 1 ? tfs.get(0)
+            : String.join(", ", tfs.subList(0, tfs.size() - 1)) + " and " + tfs.get(tfs.size() - 1);
+
+        List<CoinCall> coins = new ArrayList<>(a.coins.values().stream().filter(c -> live.containsKey(c.timeframe())).toList());
         // Strongest buy first: that's the one closest to trading.
         coins.sort(Comparator.comparingInt((CoinCall c) -> "LONG".equalsIgnoreCase(c.direction()) ? 0 : c.direction() != null ? 1 : 2)
             .thenComparing(c -> c.confidence() == null ? 0 : -c.confidence())
-            .thenComparing(CoinCall::symbol));
-        return new Status(a.lastRunAt, a.timeframe, a.minConfidence, a.watching, coins);
+            .thenComparing(CoinCall::symbol)
+            .thenComparingLong(c -> minutes(c.timeframe())));
+        return new Status(newest, timeframe, minConfidence, List.copyOf(watching), coins);
+    }
+
+    /** A Binance interval ("15m", "4h", "1d", "1w") in minutes, for ordering; unknown ones sort last. */
+    static long minutes(String tf) {
+        if (tf == null || tf.length() < 2) return Long.MAX_VALUE;
+        try {
+            long n = Long.parseLong(tf.substring(0, tf.length() - 1));
+            return switch (tf.charAt(tf.length() - 1)) {
+                case 'm' -> n; case 'h' -> n * 60; case 'd' -> n * 1440; case 'w' -> n * 10080; case 'M' -> n * 43200;
+                default -> Long.MAX_VALUE;
+            };
+        } catch (NumberFormatException e) {
+            return Long.MAX_VALUE;
+        }
     }
 }

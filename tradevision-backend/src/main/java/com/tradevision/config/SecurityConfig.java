@@ -111,6 +111,7 @@ public class SecurityConfig {
                     // Angular static files — MUST be public
                     "/", "/index.html", "/favicon.svg", "/favicon.ico",
                     "/*.js", "/*.css", "/*.map", "/*.json", "/*.txt",
+                    "/sitemap.xml",             // for search engines, with /robots.txt above
                     "/assets/**", "/fonts/**", "/icons/**","/app/**", "/landing", "/terms", "/privacy",
                     "/admin", "/admin/**", "/admin-login",
                     // API public endpoints

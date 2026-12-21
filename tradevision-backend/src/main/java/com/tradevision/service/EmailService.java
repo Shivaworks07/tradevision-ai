@@ -21,7 +21,7 @@ public class EmailService {
     // be used in practice. If it ever is used, sending should fail obviously (bounce or provider
     // rejection) rather than silently delivering to a real inbox.
     @Value("${brevo.from.email:noreply@example.invalid}")  private String  fromEmail;
-    @Value("${mail.from.name:TradeVision AI}")        private String  fromName;
+    @Value("${mail.from.name:TradeVision 360}")        private String  fromName;
     @Value("${mail.enabled:false}")                   private boolean enabled;
     // mail.enabled=false is the default, so printing the OTP to the console whenever mail is
     // disabled would mean an unconfigured deployment silently logs real OTPs. This requires an
@@ -63,7 +63,7 @@ public class EmailService {
             Map<String, Object> body = Map.of(
                     "sender",      Map.of("name", fromName, "email", fromEmail),
                     "to",          List.of(Map.of("email", toEmail)),
-                    "subject",     "Your TradeVision AI OTP: " + otp,
+                    "subject",     "Your TradeVision 360 OTP: " + otp,
                     "htmlContent", buildEmailHtml(otp)
             );
 
@@ -151,7 +151,7 @@ public class EmailService {
                          style="background:#0F1525;border:1px solid #1E2D4A;border-radius:16px;overflow:hidden;">
                     <tr>
                       <td style="background:linear-gradient(135deg,#00D4FF,#7B61FF);padding:24px 32px;text-align:center;">
-                        <h1 style="margin:0;color:#fff;font-size:22px;font-weight:800;">⚡ TradeVision AI</h1>
+                        <h1 style="margin:0;color:#fff;font-size:22px;font-weight:800;">⚡ TradeVision 360</h1>
                       </td>
                     </tr>
                     <tr>
@@ -166,7 +166,7 @@ public class EmailService {
                     </tr>
                     <tr>
                       <td style="padding:16px 32px;border-top:1px solid #1A2340;text-align:center;">
-                        <p style="margin:0;color:#2A3F6A;font-size:11px;">TradeVision AI · Educational only · Not financial advice</p>
+                        <p style="margin:0;color:#2A3F6A;font-size:11px;">TradeVision 360 · Educational only · Not financial advice</p>
                       </td>
                     </tr>
                   </table>

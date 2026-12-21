@@ -57,3 +57,31 @@ describe('CryptoTerminalComponent coin logo fallback', () => {
     expect(img.style.display).toBe('none');
   });
 });
+
+/** In ₹ INR the chart's Entry / SL / target lines stayed at the USD price (₹0.19 on a ₹17.96 chart). */
+describe('CryptoTerminalComponent trade level lines', () => {
+  const proto = CryptoTerminalComponent.prototype as any;
+  function draw(currency: 'USD' | 'INR') {
+    const lines: any[] = [];
+    const self: any = {
+      currency: { currency: () => currency, usdToInr: () => 92 },
+      candleSer: { createPriceLine: (o: any) => { lines.push(o); return o; }, removePriceLine: () => {} },
+      tradeLevelPriceLines: [],
+      _tradeCall: { direction: 'SHORT', entry: 0.1946, stopLoss: 0.1965, target1: 0.1917 },
+    };
+    self.displayRate = proto.displayRate.bind(self);
+    proto.drawTradeLevelsOnChart.call(self);
+    return Object.fromEntries(lines.map(l => [l.title, l.price]));
+  }
+
+  it('draws the levels in rupees when INR is selected', () => {
+    const p = draw('INR');
+    expect(p['Entry']).toBeCloseTo(0.1946 * 92, 6);
+    expect(p['SL']).toBeCloseTo(0.1965 * 92, 6);
+    expect(p['T1']).toBeCloseTo(0.1917 * 92, 6);
+  });
+
+  it('keeps the USD prices in USD mode', () => {
+    expect(draw('USD')['Entry']).toBe(0.1946);
+  });
+});

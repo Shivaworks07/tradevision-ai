@@ -57,8 +57,9 @@ public class StockQuoteService {
             return Optional.empty();
         }
         try {
-            String raw = http.getForObject(baseUrl + URLEncoder.encode(yahooSymbol, StandardCharsets.UTF_8)
-                + "?range=" + URLEncoder.encode(range, StandardCharsets.UTF_8) + "&interval=1d", String.class);
+            // Passed as a URI, not a String: RestTemplate treats a String as a URI template and encodes
+            // it again, so "^NSEI" went out as %255ENSEI and Yahoo found no such symbol.
+            String raw = http.getForObject(chartUri(yahooSymbol, range), String.class);
             yahoo.noteSuccess();
             return parse(label, mapper.readTree(raw));
         } catch (org.springframework.web.client.HttpStatusCodeException e) {
@@ -70,6 +71,12 @@ public class StockQuoteService {
             log.warn("[StockBot] {}: no quote ({})", label, e.getMessage());
             return Optional.empty();
         }
+    }
+
+    /** The chart URL for a Yahoo symbol, encoded once. */
+    java.net.URI chartUri(String yahooSymbol, String range) {
+        return java.net.URI.create(baseUrl + URLEncoder.encode(yahooSymbol, StandardCharsets.UTF_8).replace("+", "%20")
+            + "?range=" + URLEncoder.encode(range, StandardCharsets.UTF_8) + "&interval=1d");
     }
 
     static Optional<Quote> parse(String symbol, JsonNode chart) {

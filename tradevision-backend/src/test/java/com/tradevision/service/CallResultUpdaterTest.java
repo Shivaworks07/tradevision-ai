@@ -234,12 +234,13 @@ class CallResultUpdaterTest {
         // The first candle opened before the call (its 120 high / 80 low must not count).
         String chart = "{\"chart\":{\"result\":[{\"timestamp\":[" + (fromSec - 300) + "," + (fromSec + 60) + "," + (fromSec + 360) + "],"
             + "\"indicators\":{\"quote\":[{\"high\":[120,104,106],\"low\":[80,99,null]}]}}]}}";
-        ArgumentCaptor<String> url = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<java.net.URI> url = ArgumentCaptor.forClass(java.net.URI.class);
         when(mockHttp.getForObject(url.capture(), eq(String.class))).thenReturn(chart);
 
         var range = updater.fetchPriceRange(call);
 
-        assertThat(url.getValue()).contains("/chart/M&M.NS?period1=" + fromSec).contains("&interval=5m");
+        // Encoded exactly once: & in the symbol is %26, not left raw or encoded twice.
+        assertThat(url.getValue().toString()).contains("/chart/M%26M.NS?period1=" + fromSec).contains("&interval=5m");
         assertThat(range).isNotNull();
         assertThat(range.high()).isEqualTo(106.0);
         assertThat(range.low()).isEqualTo(99.0);
@@ -340,7 +341,7 @@ class CallResultUpdaterTest {
         restTemplateField.set(updater, mockHttp);
         var headers = new org.springframework.http.HttpHeaders();
         headers.set("Retry-After", "30");
-        when(mockHttp.getForObject(org.mockito.ArgumentMatchers.contains("finance.yahoo.com"), eq(String.class)))
+        when(mockHttp.getForObject(org.mockito.ArgumentMatchers.<java.net.URI>argThat(u -> u.toString().contains("finance.yahoo.com")), eq(String.class)))
             .thenThrow(org.springframework.web.client.HttpClientErrorException.create(
                 org.springframework.http.HttpStatusCode.valueOf(429), "Too Many Requests", headers,
                 "Edge: Too Many Requests".getBytes(java.nio.charset.StandardCharsets.UTF_8), java.nio.charset.StandardCharsets.UTF_8));

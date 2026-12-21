@@ -36,8 +36,13 @@
       <div class="sp-section">
         <div class="sp-section-head">
           <div class="ss-title">Your strategy plans</div>
-          <button class="btn-primary" (click)="openCreateForm()">+ Create Strategy Plan</button>
+          <div class="sp-head-actions">
+            <button class="btn-ghost-sm" (click)="openPreset('INTRADAY')" title="15-minute candles, out within 8 hours">+ Intraday plan</button>
+            <button class="btn-ghost-sm" (click)="openPreset('SWING')" title="4-hour candles, held until the stop-loss or target">+ Swing plan</button>
+            <button class="btn-primary" (click)="openCreateForm()">+ Create Strategy Plan</button>
+          </div>
         </div>
+        <p class="sp-styles-note"><b>Intraday</b> plans trade short candles (5m&ndash;30m) and close each trade within a few hours, even when neither the stop-loss nor the target is hit. <b>Swing</b> plans trade 1h&ndash;1d candles and hold until the stop-loss or target. Run both at once: each plan has its own trade limit, and your Bot connection limits cover them all.</p>
         @if (!loading() && plans().length === 0) {
           <div class="sp-empty">No strategy plans yet for this credential. Create one to get started.</div>
         }
@@ -50,6 +55,7 @@
                   @if (plan.defaultPlan) {
                     <span class="sp-badge">DEFAULT</span>
                   }
+                  <span class="sp-badge style" [class.intraday]="styleOf(plan) === 'Intraday'">{{ styleOf(plan) }}</span>
                   @if (!plan.enabled) {
                     <span class="sp-badge off">OFF</span>
                   }
@@ -61,7 +67,7 @@
                   <span> (effective: {{ effectiveRisk(plan) }}%, limited by account)</span>
                   } &middot; Max {{ plan.maxConcurrentTrades }} positions
                   @if (plan.maxHoldMinutes) {
-                    <span> &middot; Max hold {{ plan.maxHoldMinutes }}m</span>
+                    <span> &middot; Out within {{ holdLabel(plan.maxHoldMinutes) }}</span>
                   }
                   @if (plan.sessionMode !== 'ALWAYS_ON') {
                     <span> &middot; {{ plan.sessionStart }}&ndash;{{ plan.sessionEnd }} {{ plan.sessionTimezone }}</span>

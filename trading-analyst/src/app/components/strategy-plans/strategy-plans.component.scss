@@ -40,7 +40,7 @@
   .sp-subhead { margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--tv-line); }
 }
 
-.sp-section-head { display: flex; align-items: center; justify-content: space-between; }
+.sp-section-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 
 .sp-empty { font-size: 13px; color: var(--tv-text-3); padding: 16px 0; text-align: center; }
 
@@ -101,7 +101,11 @@ select, input[type="text"], input[type="number"], input[type="time"] {
   font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 5px;
   background: rgba(0,212,255,0.15); color: var(--tv-cyan);
   &.off { background: rgba(var(--tv-line-2-rgb),0.3); color: var(--tv-text-2); }
+  &.style { background: rgba(var(--tv-line-2-rgb),0.3); color: var(--tv-text-1); }
+  &.style.intraday { background: color-mix(in srgb, var(--tv-purple) 18%, transparent); color: var(--tv-purple-text); }
 }
+.sp-head-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.sp-styles-note { font-size: 12px; line-height: 1.5; color: var(--tv-text-2); margin: 10px 0 4px; b { color: var(--tv-text-1); } }
 
 .switch { position: relative; display: inline-block; width: 42px; height: 24px; flex-shrink: 0; }
 .switch input { opacity: 0; width: 0; height: 0; }

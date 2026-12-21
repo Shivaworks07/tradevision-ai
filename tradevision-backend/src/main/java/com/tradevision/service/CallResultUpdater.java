@@ -45,7 +45,12 @@ public class CallResultUpdater {
     private final com.tradevision.service.broker.BinanceBrokerAdapter binance;
     // Same for Yahoo: a 429 there pauses the stock bot's quotes too, so stock calls wait it out.
     private final YahooRateGuard yahoo;
-    private final RestTemplate restTemplate = new RestTemplate();
+    private final RestTemplate restTemplate = yahooReady(new RestTemplate());
+
+    private static RestTemplate yahooReady(RestTemplate rt) {
+        rt.getInterceptors().add(YahooRateGuard.browserHeaders());
+        return rt;
+    }
     private final ObjectMapper mapper = new ObjectMapper();
 
     // Spaces out this method's own outbound requests to each market data provider (Binance

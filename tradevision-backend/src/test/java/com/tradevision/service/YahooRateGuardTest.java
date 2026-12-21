@@ -67,4 +67,14 @@ class YahooRateGuardTest {
         guard.noteFailure(429, "10", "x");
         assertThat(guard.blockedSecondsLeft()).isEqualTo(600);
     }
+
+    @org.junit.jupiter.api.Test
+    void browserHeaders_sendABrowserUserAgentAndJson() throws Exception {
+        var request = new org.springframework.mock.http.client.MockClientHttpRequest(
+            org.springframework.http.HttpMethod.GET, java.net.URI.create("https://query1.finance.yahoo.com/v8/finance/chart/%5ENSEI"));
+        YahooRateGuard.browserHeaders().intercept(request, new byte[0],
+            (req, body) -> new org.springframework.mock.http.client.MockClientHttpResponse(new byte[0], org.springframework.http.HttpStatus.OK));
+        org.assertj.core.api.Assertions.assertThat(request.getHeaders().getFirst("User-Agent")).startsWith("Mozilla/5.0").contains("Chrome/");
+        org.assertj.core.api.Assertions.assertThat(request.getHeaders().getAccept()).contains(org.springframework.http.MediaType.APPLICATION_JSON);
+    }
 }

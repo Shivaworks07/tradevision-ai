@@ -117,11 +117,12 @@
           <div class="sd-item"
             (mousedown)="selectFromDropdown(r)">
             <div class="sd-left">
-              <span class="sd-sym">{{r.sym.replace('.NS','')}}</span>
+              <span class="sd-sym">{{r.sym.replace('.NS','').replace('.BO','')}}</span>
               <span class="sd-name">{{r.name}}</span>
             </div>
             <div class="sd-right">
-              <span class="sd-sector">{{r.sector}}</span>
+              @if (r.exchange) { <span class="sd-exch" [attr.title]="r.exchange.includes('·') ? 'Listed on both exchanges: prices come from NSE' : 'Listed on ' + r.exchange">{{r.exchange}}</span> }
+              @if (r.sector) { <span class="sd-sector">{{r.sector}}</span> }
             </div>
           </div>
         }

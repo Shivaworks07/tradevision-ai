@@ -12,6 +12,8 @@ package com.tradevision.service;
  *   <li>GST: 18% of brokerage, transaction charge and SEBI fee;</li>
  *   <li>DP charge: ₹20 plus GST per stock sold in a day.</li>
  * </ul>
+ * Intraday trades cost less: STT is 0.025% of the sell value only, stamp duty 0.003% of the buy
+ * value, and no DP charge; brokerage is taken as ₹20 or 0.25% per order, whichever is lower.
  * Rates change; Angel One's contract note is the real figure.
  */
 final class StockBotCharges {
@@ -32,5 +34,30 @@ final class StockBotCharges {
         double exchange = value * 0.0000297;
         double sebi = value * 0.000001;
         return brokerage + value * 0.001 + exchange + sebi + 0.18 * (brokerage + exchange + sebi) + 20 * 1.18;
+    }
+
+    static double intradayBuy(double value) {
+        if (!(value > 0)) return 0;
+        double brokerage = Math.min(20, value * 0.0025);
+        double exchange = value * 0.0000297;
+        double sebi = value * 0.000001;
+        return brokerage + exchange + sebi + value * 0.00003 + 0.18 * (brokerage + exchange + sebi);
+    }
+
+    static double intradaySell(double value) {
+        if (!(value > 0)) return 0;
+        double brokerage = Math.min(20, value * 0.0025);
+        double exchange = value * 0.0000297;
+        double sebi = value * 0.000001;
+        return brokerage + value * 0.00025 + exchange + sebi + 0.18 * (brokerage + exchange + sebi);
+    }
+
+    /** Charges on buying a trade's shares, by its style. */
+    static double buy(com.tradevision.model.StockBotTrade t, double value) {
+        return t.isIntraday() ? intradayBuy(value) : buy(value);
+    }
+
+    static double sell(com.tradevision.model.StockBotTrade t, double value) {
+        return t.isIntraday() ? intradaySell(value) : sell(value);
     }
 }

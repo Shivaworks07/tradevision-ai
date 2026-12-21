@@ -49,4 +49,30 @@ class StockQuoteServiceTest {
         assertThat(s.quote("M&M")).isPresent();
         server.verify();
     }
+
+    /** Intraday asks for five days of 15-minute candles and leaves out the one still forming. */
+    @Test
+    void intradayReadsFinishedCandlesOnly() throws Exception {
+        StockQuoteService s = new StockQuoteService("https://query1.finance.yahoo.com/v8/finance/chart/", new YahooRateGuard());
+        var f = StockQuoteService.class.getDeclaredField("http");
+        f.setAccessible(true);
+        var server = org.springframework.test.web.client.MockRestServiceServer
+            .bindTo((org.springframework.web.client.RestTemplate) f.get(s)).build();
+        // Candles open at 10:00, 10:15 and 10:30; the last trade was at 10:37, so 10:30 is still forming.
+        long t0 = 1_797_000_000L;
+        String body = "{\"chart\":{\"result\":[{\"meta\":{\"regularMarketPrice\":101,\"regularMarketTime\":" + (t0 + 37 * 60) + "},"
+            + "\"timestamp\":[" + t0 + "," + (t0 + 900) + "," + (t0 + 1800) + "],"
+            + "\"indicators\":{\"quote\":[{\"close\":[100,100.5,101]}]}}]}}";
+        server.expect(org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo(
+                java.net.URI.create("https://query1.finance.yahoo.com/v8/finance/chart/SBIN.NS?range=5d&interval=15m")))
+            .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess(body,
+                org.springframework.http.MediaType.APPLICATION_JSON));
+
+        var q = s.intraday("sbin", "15m").orElseThrow();
+        assertThat(q.daily()).extracting(c -> c.close()).containsExactly(100.0, 100.5);
+        assertThat(q.price()).isEqualTo(101);
+        server.verify();
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> s.intraday("SBIN", "1h"))
+            .isInstanceOf(IllegalArgumentException.class);
+    }
 }

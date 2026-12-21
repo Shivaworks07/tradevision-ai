@@ -181,10 +181,12 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
     const call = this._tradeCall;
     if (!call || call.direction === 'WAIT') return;
 
+    // The call's levels are in USD; the candles are drawn in the selected currency.
+    const rate = this.displayRate();
     const add = (price: number | undefined, color: string, title: string) => {
       if (price == null || price <= 0) return;
       this.tradeLevelPriceLines.push(this.candleSer!.createPriceLine({
-        price, color, lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title,
+        price: price * rate, color, lineWidth: 2, lineStyle: 2, axisLabelVisible: true, title,
       }));
     };
     add(call.entry,    '#7B61FF', 'Entry');
@@ -706,6 +708,7 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
       this.vwapS.setData(vd);this.vwapS.applyOptions({visible:!!this.showVWAP});
     }
     this.updatePriceFormatter(rate);
+    this.drawTradeLevelsOnChart(); // redraw the levels in the new currency
     // Only auto-fit on initial load, not on live refresh if user has zoomed
     if (!this.userHasZoomed) {
       this.chart.timeScale().fitContent();

@@ -44,7 +44,8 @@ public class StockSymbolService {
                 + java.net.URLEncoder.encode(query, "UTF-8")
                 + "&quotesCount=" + limit + "&newsCount=0";
 
-        ResponseEntity<String> resp = http.exchange(url, HttpMethod.GET, new HttpEntity<>(headers), String.class);
+        // A URI, not a String, so the already-encoded query isn't encoded a second time.
+        ResponseEntity<String> resp = http.exchange(java.net.URI.create(url), HttpMethod.GET, new HttpEntity<>(headers), String.class);
         String json = resp.getBody();
         if (json == null || json.isBlank()) return List.of();
 

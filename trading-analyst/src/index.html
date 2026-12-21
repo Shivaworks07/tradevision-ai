@@ -2,17 +2,69 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>TradeVision AI — Indian Stocks, Forex, Crypto & IPO Analysis</title>
+  <title>TradeVision 360 — AI Trade Calls for Indian Stocks &amp; Crypto</title>
   <base href="/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="AI-powered trading signals for Indian Stocks, Crypto, Forex &amp; IPO — Real-time analysis platform">
+  <meta name="description" content="TradeVision 360 (tradevision360.in) gives AI trade calls for Indian NSE stocks and crypto: entry, stop loss and three targets from live market data, plus an IPO tracker, backtests and paper-trading bots.">
+  <meta name="robots" content="index, follow">
+  <link rel="canonical" href="https://tradevision360.in/">
+  <meta name="application-name" content="TradeVision 360">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="TradeVision 360">
+  <meta property="og:title" content="TradeVision 360 — AI Trade Calls for Indian Stocks &amp; Crypto">
+  <meta property="og:description" content="AI trade calls for NSE stocks and crypto: entry, stop loss and three targets from live market data.">
+  <meta property="og:url" content="https://tradevision360.in/">
+  <meta property="og:image" content="https://tradevision360.in/assets/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:locale" content="en_IN">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="TradeVision 360 — AI Trade Calls for Indian Stocks &amp; Crypto">
+  <meta name="twitter:description" content="AI trade calls for NSE stocks and crypto: entry, stop loss and three targets from live market data.">
+  <meta name="twitter:image" content="https://tradevision360.in/assets/og-image.png">
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
-  <link rel="apple-touch-icon" href="favicon.svg">
+  <link rel="icon" type="image/png" sizes="512x512" href="assets/icon-512.png">
+  <link rel="apple-touch-icon" href="assets/icon-512.png">
   <meta name="theme-color" content="#0F1525">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="TradeVision AI">
+  <meta name="apple-mobile-web-app-title" content="TradeVision 360">
+  <!-- Tells Google the site's name (shown above the result) and the names people search it by.
+       A data block, never run, so the CSP's script-src does not apply to it. -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://tradevision360.in/#website",
+        "name": "TradeVision 360",
+        "alternateName": ["TradeVision360", "Tradevision 360", "TradeVision", "tradevision360.in"],
+        "url": "https://tradevision360.in/",
+        "inLanguage": "en-IN",
+        "publisher": { "@id": "https://tradevision360.in/#org" }
+      },
+      {
+        "@type": "Organization",
+        "@id": "https://tradevision360.in/#org",
+        "name": "TradeVision 360",
+        "alternateName": "TradeVision360",
+        "url": "https://tradevision360.in/",
+        "logo": "https://tradevision360.in/assets/icon-512.png"
+      },
+      {
+        "@type": "WebApplication",
+        "name": "TradeVision 360",
+        "url": "https://tradevision360.in/",
+        "applicationCategory": "FinanceApplication",
+        "operatingSystem": "Web",
+        "description": "AI trade calls for Indian NSE stocks and crypto, with entry, stop loss and targets, an IPO tracker, backtests and paper-trading bots.",
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "INR" }
+      }
+    ]
+  }
+  </script>
   <style>
     * { margin:0; padding:0; box-sizing:border-box; }
     body { background:#0A0E1A; font-family:'Segoe UI',sans-serif; }
@@ -43,13 +95,22 @@
 <body>
   <div id="app-loader">
     <div class="loader-brand">
-      <img src="favicon.svg" style="width:48px;height:48px;border-radius:10px" alt="TradeVision AI">
-      <span class="loader-title">TradeVision AI</span>
+      <img src="favicon.svg" style="width:48px;height:48px;border-radius:10px" alt="TradeVision 360">
+      <span class="loader-title">TradeVision 360</span>
     </div>
     <div class="loader-bar-wrap"><div class="loader-bar"></div></div>
 
   </div>
-  <app-root></app-root>
+  <app-root>
+    <!-- What a visitor (or a search engine) reads before the app starts; the app replaces it. -->
+    <main style="max-width:720px;margin:80px auto;padding:0 20px;color:#E8EDF5;font-family:'Segoe UI',sans-serif;line-height:1.6">
+      <h1>TradeVision 360</h1>
+      <p>AI trade calls for Indian NSE stocks and crypto: entry, stop loss and three targets, worked out in seconds from live market data.</p>
+      <p>Also on TradeVision 360: a live IPO tracker, backtests of every call, a track record of past calls, and stock and crypto bots that trade in paper mode.</p>
+      <p><a href="/terms" style="color:#00D4FF">Terms</a> · <a href="/privacy" style="color:#00D4FF">Privacy</a></p>
+      <noscript><p>TradeVision 360 needs JavaScript turned on.</p></noscript>
+    </main>
+  </app-root>
   <!-- External file, not inline -- the backend's CSP has no 'unsafe-inline' on script-src, so
        an inline <script> here would be silently blocked and the loader would never fade out. -->
   <script src="assets/app-loader.js"></script>

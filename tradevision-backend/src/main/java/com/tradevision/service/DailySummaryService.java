@@ -70,7 +70,7 @@ public class DailySummaryService {
             try {
                 String body = compose(user, today.minusDays(1));
                 done = body == null // nothing to report: no connection
-                    || emailService.sendAlert(user.getEmail(), "Your TradeVision results for " + DAY.format(today.minusDays(1)), body);
+                    || emailService.sendAlert(user.getEmail(), "Your TradeVision 360 results for " + DAY.format(today.minusDays(1)), body);
             } catch (Exception e) {
                 log.warn("Daily summary for user {} failed: {}", user.getId(), e.getMessage());
                 done = false;

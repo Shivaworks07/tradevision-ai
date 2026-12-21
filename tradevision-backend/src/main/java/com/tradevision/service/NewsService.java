@@ -116,7 +116,7 @@ public class NewsService {
 
     private List<NewsItem> fetchFeed(FeedSource feed) throws Exception {
         HttpHeaders headers = new HttpHeaders();
-        headers.set("User-Agent", "Mozilla/5.0 (compatible; TradeVisionAI/1.0; +https://tradevision-7fmo.onrender.com)");
+        headers.set("User-Agent", "Mozilla/5.0 (compatible; TradeVision360/1.0; +https://tradevision360.in)");
         headers.set("Accept", "application/rss+xml, application/xml, text/xml, */*");
         HttpEntity<String> entity = new HttpEntity<>(headers);
 

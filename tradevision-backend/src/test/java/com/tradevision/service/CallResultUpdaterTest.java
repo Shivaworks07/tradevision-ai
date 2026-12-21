@@ -247,6 +247,24 @@ class CallResultUpdaterTest {
     }
 
     @Test
+    @DisplayName("fetchPriceRange (index) -- a NIFTY 50 call is checked against ^NSEI itself, not a made-up ^NSEI.NS")
+    void fetchPriceRange_index_usesTheIndexTicker() throws Exception {
+        call.setMarket("STOCK");
+        call.setSymbol("^NSEI");
+        call.setCalledAt(java.time.LocalDateTime.now().minusHours(3));
+        var restTemplateField = CallResultUpdater.class.getDeclaredField("restTemplate");
+        restTemplateField.setAccessible(true);
+        var mockHttp = org.mockito.Mockito.mock(RestTemplate.class);
+        restTemplateField.set(updater, mockHttp);
+        ArgumentCaptor<java.net.URI> url = ArgumentCaptor.forClass(java.net.URI.class);
+        when(mockHttp.getForObject(url.capture(), eq(String.class))).thenReturn("{\"chart\":{\"result\":[]}}");
+
+        updater.fetchPriceRange(call);
+
+        assertThat(url.getValue().toString()).contains("/chart/%5ENSEI?period1=").doesNotContain(".NS");
+    }
+
+    @Test
     @DisplayName("updatePendingCalls closes a pending WAIT call as EXPIRED instead of scoring it as a SHORT")
     void updatePendingCalls_waitCall_expiresWithoutPriceCheck() {
         var w = new com.tradevision.model.TradeCallRecord();

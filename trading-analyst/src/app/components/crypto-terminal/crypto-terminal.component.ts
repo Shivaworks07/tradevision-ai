@@ -10,7 +10,6 @@ import { Subscription, debounceTime, Subject, distinctUntilChanged, switchMap, o
 /** How long the chart waits for Binance before it shows an error with a Retry button. */
 const CHART_LOAD_TIMEOUT_MS = 20_000;
 import { createChart, IChartApi, ISeriesApi, CandlestickSeries, LineSeries, HistogramSeries, ColorType, Time, IPriceLine } from 'lightweight-charts';
-import { FeaturedTradesComponent } from '../featured-trades/featured-trades.component';
 import { LiveDataService } from '../../services/live-data.service';
 import { BinanceStreamService, StreamEvent } from '../../services/binance-stream.service';
 import { SmcEngineService } from '../../services/smc-engine.service';
@@ -35,7 +34,7 @@ interface CoinResult { id:string; symbol:string; name:string; thumb?:string; mar
 
 @Component({
     selector: 'app-crypto-terminal',
-    imports: [CommonModule, FormsModule, RouterLink, FeaturedTradesComponent, AnalysisModalComponent, CallHistoryComponent, FearGreedComponent, CryptoScannerComponent],
+    imports: [CommonModule, FormsModule, RouterLink, AnalysisModalComponent, CallHistoryComponent, FearGreedComponent, CryptoScannerComponent],
     templateUrl: './crypto-terminal.component.html',
     changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./crypto-terminal.component.scss']

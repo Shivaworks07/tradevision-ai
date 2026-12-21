@@ -52,7 +52,8 @@ export class IpoComponent implements OnInit, OnDestroy {
     }
 
     // Subscription analysis
-    const subX = 0; // live subscription-times data not available from current sources — scored neutrally, not fabricated
+    // Times subscribed, from the live source; before bidding starts it is unknown and scored neutrally.
+    const subX = ipo.subscription ?? 0;
     if (subX > 50)  { bullPoints.push(`Massively oversubscribed ${subX}x — extremely high demand`); score += 15; }
     else if (subX > 20) { bullPoints.push(`Heavily oversubscribed ${subX}x — strong investor demand`); score += 10; }
     else if (subX > 5)  { bullPoints.push(`Well subscribed ${subX}x — good demand`); score += 5; }
@@ -178,5 +179,30 @@ export class IpoComponent implements OnInit, OnDestroy {
   getStatusClass(s: string){ return s.toLowerCase().replace(' ','-'); }
   fmt(s: string): string { return s ? s.replace(/_/g,' ') : ''; }
   verdictClass(v: string): string { return v ? v.toLowerCase().split('_').join('-') : ''; }
+  /** Price it would list at if the grey market is right: issue price + GMP. */
+  estListing(ipo: IPOItem): number | null {
+    return ipo.gmp != null && ipo.priceMax > 0 ? ipo.priceMax + ipo.gmp : null;
+  }
+  /** Gain (or loss) on one lot at that listing price. */
+  lotGain(ipo: IPOItem): number | null {
+    return ipo.gmp != null && ipo.lotSize > 0 ? ipo.gmp * ipo.lotSize : null;
+  }
+  /** "2026-12-17" → "17 Dec 2026"; anything else shown as it is, a missing date as "TBA". */
+  date(iso: string | null): string {
+    if (!iso) return 'TBA';
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+    if (!m) return iso;
+    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    return `${+m[3]} ${months[+m[2] - 1]} ${m[1]}`;
+  }
+  /** Subscription for a card: "12.3× subscribed", or why there is none yet. */
+  subLabel(ipo: IPOItem): string {
+    if (ipo.subscription != null) return `${ipo.subscription}× subscribed`;
+    return ipo.status === 'UPCOMING' ? 'Bidding not started' : 'Not reported yet';
+  }
+  /** The source's columns for the detail view, in its own order. */
+  detailRows(ipo: IPOItem): { k: string; v: string }[] {
+    return Object.entries(ipo.details ?? {}).map(([k, v]) => ({ k, v }));
+  }
   gmpColor(pct: number|null) { if (pct == null) return 'var(--tv-text-3)'; return pct>20?'var(--tv-green)':pct>0?'var(--tv-gold)':'var(--tv-red)'; }
 }

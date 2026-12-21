@@ -22,6 +22,12 @@ describe('IpoComponent details', () => {
     expect(c.subLabel(ipo({ status: 'UPCOMING', subscription: null }))).toBe('Bidding not started');
   });
 
+  it('shows the source rating as fire and lets a high one count for the issue', () => {
+    expect(c.fires(3)).toBe('🔥🔥🔥');
+    const base = c.analyzeIPO(ipo({ gmp: null, gmpPct: null })).score;
+    expect(c.analyzeIPO(ipo({ gmp: null, gmpPct: null, rating: 5 })).score).toBe(base + 6);
+  });
+
   it('scores real subscription: a heavily oversubscribed issue rates higher', () => {
     const base = c.analyzeIPO(ipo({ gmp: null, gmpPct: null })).score;
     expect(c.analyzeIPO(ipo({ gmp: null, gmpPct: null, subscription: 60 })).score).toBe(base + 15);

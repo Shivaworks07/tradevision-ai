@@ -24,6 +24,8 @@ export interface IPOItem {
   priceMin: number; priceMax: number; lotSize: number; gmp: number|null; gmpPct: number|null;
   status: 'OPEN'|'UPCOMING'|'CLOSED'|'LISTED'|'UNKNOWN';
   category: string; issueSize: string; exchange: string; source: string;
+  /** The source's own 1-5 rating (fire emoji); null when it gives none. */
+  rating?: number | null;
   /** Times subscribed so far; null before bidding starts. */
   subscription?: number | null;
   /** Every column the source shows, as plain text. */

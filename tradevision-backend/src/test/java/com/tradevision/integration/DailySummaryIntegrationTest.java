@@ -130,7 +130,7 @@ class DailySummaryIntegrationTest {
         at(2026, 12, 18, 8, 5);
         service.sendDue();
         var body = org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(email).sendAlert(eq("trader@example.com"), eq("Your TradeVision results for Thu 17 Dec 2026"), body.capture());
+        verify(email).sendAlert(eq("trader@example.com"), eq("Your TradeVision 360 results for Thu 17 Dec 2026"), body.capture());
         assertThat(body.getValue())
             .contains("Hi Asha")
             .contains("BINANCE · PAPER · paper")

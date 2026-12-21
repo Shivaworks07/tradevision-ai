@@ -77,8 +77,8 @@ export class IpoComponent implements OnInit, OnDestroy {
 
     // Size analysis
     const sizeNum = parseFloat((ipo.issueSize||'').replace(/[₹,Cr]/g, ''));
-    if (sizeNum > 5000)  { bullPoints.push(`Large issue size ₹${ipo.issueSize} — institutional participation likely`); score += 5; }
-    if (sizeNum < 100)   { bearPoints.push(`Very small issue ₹${ipo.issueSize} — limited liquidity post-listing`); score -= 5; }
+    if (sizeNum > 5000)  { bullPoints.push(`Large issue size ${ipo.issueSize} — institutional participation likely`); score += 5; }
+    if (sizeNum < 100)   { bearPoints.push(`Very small issue ${ipo.issueSize} — limited liquidity post-listing`); score -= 5; }
 
     // Exchange analysis
     if (ipo.exchange?.includes('NSE') && ipo.exchange?.includes('BSE')) {
@@ -90,12 +90,12 @@ export class IpoComponent implements OnInit, OnDestroy {
 
     // Status analysis
     if (ipo.status === 'OPEN') {
-      bullPoints.push(`IPO closes ${ipo.closeDate} — you can still apply now`);
+      bullPoints.push(`IPO closes ${this.date(ipo.closeDate)} — you can still apply now`);
     }
 
     // Listing timing
     if (ipo.listingDate) {
-      bullPoints.push(`Lists on ${ipo.listingDate} — plan your exit around listing date`);
+      bullPoints.push(`Lists on ${this.date(ipo.listingDate)} — plan your exit around listing date`);
     }
 
     score = Math.max(10, Math.min(95, score));

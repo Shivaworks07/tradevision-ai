@@ -41,7 +41,7 @@ button.index-pill {
   padding: 14px; margin-bottom: 18px; display: flex; flex-direction: column; gap: 12px;
   .index-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
     strong { font-size: 15px; letter-spacing: .5px; }
-    .card-actions { margin: 0; flex-wrap: wrap; }
+    .card-actions { margin: 0; flex-wrap: wrap; button { flex: 0 0 auto; padding: 8px 14px; white-space: nowrap; } }
   }
   .index-call { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 12px; color: var(--tv-text-2);
     padding: 8px 12px; border-radius: 8px; background: var(--tv-bg-2); border-left: 3px solid var(--tv-gold);

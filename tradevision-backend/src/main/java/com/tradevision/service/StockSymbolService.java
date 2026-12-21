@@ -48,8 +48,15 @@ public class StockSymbolService {
         ResponseEntity<String> resp = http.exchange(java.net.URI.create(url), HttpMethod.GET, new HttpEntity<>(headers), String.class);
         String json = resp.getBody();
         if (json == null || json.isBlank()) return List.of();
+        return parseResults(json);
+    }
 
-        List<Map<String, String>> out = new ArrayList<>();
+    /** Yahoo search JSON → one row per Indian-listed company. Package-private for tests. */
+    static List<Map<String, String>> parseResults(String json) {
+        // Yahoo lists most companies twice, once per exchange (RELIANCE.NS and RELIANCE.BO, or the
+        // BSE code 500325.BO). One row per company: the NSE ticker when it has one, with the
+        // exchanges it trades on; a BSE-only stock keeps its .BO ticker so its prices load.
+        Map<String, Map<String, String>> byName = new LinkedHashMap<>();
         Matcher objs = Pattern.compile("\\{[^{}]*\"exchange\"[^{}]*\\}").matcher(json);
         while (objs.find()) {
             String obj = objs.group();
@@ -61,15 +68,24 @@ public class StockSymbolService {
             String name   = jsonStr(obj, "longname", "shortname");
             if (symbol == null || name == null) continue;
 
-            Map<String, String> item = new LinkedHashMap<>();
-            item.put("symbol", symbol.replace(".NS", "").replace(".BO", ""));
-            item.put("name", name);
-            out.add(item);
+            boolean nse = exchange.equals("NSI");
+            String key = name.trim().toLowerCase(Locale.ROOT);
+            Map<String, String> item = byName.get(key);
+            if (item == null) {
+                item = new LinkedHashMap<>();
+                item.put("symbol", nse ? symbol.replace(".NS", "") : symbol);
+                item.put("name", name);
+                item.put("exchange", nse ? "NSE" : "BSE");
+                byName.put(key, item);
+            } else if (!item.get("exchange").contains(nse ? "NSE" : "BSE")) {
+                if (nse) item.put("symbol", symbol.replace(".NS", ""));   // NSE ticker preferred
+                item.put("exchange", "NSE · BSE");
+            }
         }
-        return out;
+        return new ArrayList<>(byName.values());
     }
 
-    private String jsonStr(String obj, String... keys) {
+    private static String jsonStr(String obj, String... keys) {
         for (String key : keys) {
             Matcher m = Pattern.compile("\"" + key + "\"\\s*:\\s*\"([^\"]*)\"").matcher(obj);
             if (m.find()) return m.group(1);

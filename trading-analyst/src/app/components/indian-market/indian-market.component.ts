@@ -51,7 +51,7 @@ export class IndianMarketComponent implements OnInit, OnDestroy {
 
   stocks:        LiveQuote[] = [];
   search         = '';
-  searchResults: { sym: string; name: string; sector: string }[] = [];
+  searchResults: { sym: string; name: string; sector: string; exchange?: string }[] = [];
   showDropdown   = false;
   loading        = true;
   searching      = false;

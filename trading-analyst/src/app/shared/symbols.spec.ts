@@ -34,6 +34,7 @@ describe('index tickers', () => {
     expect(yahooStockTicker('^NSEI')).toBe('%5ENSEI');
     expect(yahooStockTicker('^BSESN')).toBe('%5EBSESN');
     expect(yahooStockTicker('TCS')).toBe('TCS.NS');
+    expect(yahooStockTicker('SMALLCO.BO')).toBe('SMALLCO.BO');
     expect(isIndexSymbol('^NSEI')).toBeTrue();
     expect(isIndexSymbol('TCS')).toBeFalse();
     expect(displaySymbol('^NSEI')).toBe('NIFTY 50');

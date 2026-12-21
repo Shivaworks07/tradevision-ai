@@ -133,6 +133,54 @@ describe('StockBotComponent', () => {
     expect(comp.liquidityFilter).toBeFalse();   // the server's answer is applied
   });
 
+  it('shows swing and intraday as separate styles with their own limits, and sends both on save', () => {
+    create(baseView({ connected: true, swingEnabled: true, intradayEnabled: true, intradayInterval: '5m',
+      intradayMaxPerTradeInr: 3000, intradayMaxOpenTrades: 4, intradayMinConfidence: 60,
+      intradayLastBuy: '14:45', squareOffAt: '15:15', maxOpenTradesLimit: 15 }));
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.textContent).toContain('Swing trades');
+    expect(el.textContent).toContain('Intraday trades');
+    expect(el.textContent).toContain('always sold from 3:15 PM');
+    expect(el.querySelector('input[name=intradayMaxPerTradeInr]')).toBeTruthy();
+    expect(el.querySelector('input[name=maxOpenTrades]')!.getAttribute('max')).toBe('15');
+    expect(comp.intradayInterval).toBe('5m');
+
+    api.saveSettings.and.returnValue(of({ success: true, message: 'Saved.', data: baseView({ connected: true }) }));
+    comp.swingEnabled = false;
+    comp.save();
+    expect(api.saveSettings).toHaveBeenCalledWith(jasmine.objectContaining({
+      swingEnabled: false, intradayEnabled: true, intradayInterval: '5m',
+      intradayMaxPerTradeInr: 3000, intradayMaxOpenTrades: 4, intradayMinConfidence: 60,
+    }));
+    // An account saved before styles existed trades swing only.
+    expect(comp.swingEnabled).toBeTrue();
+    expect(comp.intradayEnabled).toBeFalse();
+  });
+
+  it('warns that intraday is paper only while live is chosen', () => {
+    create(baseView({ connected: true, live: true, intradayEnabled: true }));
+    expect(fixture.nativeElement.textContent).toContain('Intraday runs in paper mode only for now');
+  });
+
+  it('tags each trade with its style and says when an intraday trade was sold before the close', () => {
+    create(baseView({
+      connected: true,
+      summaryByStyle: { SWING: { open: 1, closed: 0, wins: 0, pnl: 0, winRate: null }, INTRADAY: { open: 0, closed: 1, wins: 1, pnl: 12, winRate: 100 } },
+      trades: [
+        { id: 'i1', live: false, style: 'INTRADAY', interval: '15m', symbol: 'SBIN', quantity: 6, entryPrice: 800, entryConfirmed: true,
+          stopLoss: 795, target: 812, confidence: 68, signal: 'BUY', status: 'CLOSED', exitReason: 'SQUARE_OFF', exitPrice: 802, pnl: 12,
+          openedAt: '2026-12-21T05:30:00Z' },
+        { id: 's1', live: false, symbol: 'TCS', quantity: 1, entryPrice: 3500, entryConfirmed: true, stopLoss: 3400, target: 3600,
+          confidence: 76, signal: 'BUY', status: 'OPEN', openedAt: '2026-12-21T06:00:00Z' },
+      ],
+    }));
+    const rows = fixture.nativeElement.querySelectorAll('tbody tr');
+    expect(rows[0].textContent).toContain('Intraday 15m');
+    expect(rows[0].textContent).toContain('Sold before close');
+    expect(rows[1].textContent).toContain('Swing');
+    expect(fixture.nativeElement.querySelector('.sb-by-style').textContent).toContain('Intraday');
+  });
+
   it('lists trades with their outcome and P&L', () => {
     create(baseView({
       connected: true,

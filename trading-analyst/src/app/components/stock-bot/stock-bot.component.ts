@@ -40,6 +40,12 @@ export class StockBotComponent implements OnInit, OnDestroy {
   maxOpenTrades = 3;
   minConfidence = 70;
   dailyLossLimitInr = 2000;
+  swingEnabled = true;
+  intradayEnabled = false;
+  intradayInterval: '5m' | '15m' = '15m';
+  intradayMaxPerTradeInr = 5000;
+  intradayMaxOpenTrades = 3;
+  intradayMinConfidence = 65;
   watchList: 'STARRED' | 'STARRED_NIFTY100' = 'STARRED';
   niftyTrendFilter = false;
   strengthFilter = false;
@@ -74,6 +80,12 @@ export class StockBotComponent implements OnInit, OnDestroy {
     this.maxOpenTrades = v.maxOpenTrades;
     this.minConfidence = v.minConfidence;
     this.dailyLossLimitInr = v.dailyLossLimitInr;
+    this.swingEnabled = v.swingEnabled ?? true;
+    this.intradayEnabled = !!v.intradayEnabled;
+    this.intradayInterval = v.intradayInterval ?? '15m';
+    this.intradayMaxPerTradeInr = v.intradayMaxPerTradeInr ?? 5000;
+    this.intradayMaxOpenTrades = v.intradayMaxOpenTrades ?? 3;
+    this.intradayMinConfidence = v.intradayMinConfidence ?? 65;
     this.watchList = v.watchList ?? 'STARRED';
     this.niftyTrendFilter = !!v.niftyTrendFilter;
     this.strengthFilter = !!v.strengthFilter;
@@ -127,6 +139,12 @@ export class StockBotComponent implements OnInit, OnDestroy {
       maxOpenTrades: Number(this.maxOpenTrades),
       minConfidence: Number(this.minConfidence),
       dailyLossLimitInr: Number(this.dailyLossLimitInr),
+      swingEnabled: this.swingEnabled,
+      intradayEnabled: this.intradayEnabled,
+      intradayInterval: this.intradayInterval,
+      intradayMaxPerTradeInr: Number(this.intradayMaxPerTradeInr),
+      intradayMaxOpenTrades: Number(this.intradayMaxOpenTrades),
+      intradayMinConfidence: Number(this.intradayMinConfidence),
       watchList: this.watchList,
       niftyTrendFilter: this.niftyTrendFilter,
       strengthFilter: this.strengthFilter,
@@ -208,12 +226,25 @@ export class StockBotComponent implements OnInit, OnDestroy {
     return d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
   }
 
+  /** "Intraday 15m" or "Swing", for a trade's tag. */
+  styleLabel(t: StockBotTrade): string {
+    return t.style === 'INTRADAY' ? 'Intraday' + (t.interval ? ' ' + t.interval : '') : 'Swing';
+  }
+
+  /** "2:45 PM" from "14:45". */
+  clock(hhmm?: string): string {
+    if (!hhmm) return '';
+    const [h, m] = hhmm.split(':').map(Number);
+    if (!isFinite(h) || !isFinite(m)) return hhmm;
+    return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
+  }
+
   statusLabel(t: StockBotTrade): string {
     if (t.needsReview && t.status !== 'CLOSED' && t.status !== 'FAILED') return 'Check needed';
     if (t.status === 'PENDING') return 'Buying';
     if (t.status === 'CLOSING') return 'Selling';
     if (t.status === 'OPEN') return t.live && !t.entryConfirmed ? 'Buying' : 'Open';
     if (t.status === 'FAILED') return 'Failed';
-    return ({ TARGET: 'Target hit', STOP: 'Stop-loss', SIGNAL: 'Call turned', MANUAL: 'Sold by you', BROKER_STOP: 'Stop at Angel One' } as Record<string, string>)[t.exitReason || ''] || 'Closed';
+    return ({ TARGET: 'Target hit', STOP: 'Stop-loss', SIGNAL: 'Call turned', MANUAL: 'Sold by you', BROKER_STOP: 'Stop at Angel One', SQUARE_OFF: 'Sold before close' } as Record<string, string>)[t.exitReason || ''] || 'Closed';
   }
 }

@@ -40,7 +40,7 @@
 .sb-form { display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:12px 16px;
   .full { grid-column:1 / -1; }
   label { display:flex;flex-direction:column;gap:5px;font-size:12px;font-weight:700;color:var(--tv-text-2); }
-  input[type=text], input:not([type]), input[type=password], input[type=number] {
+  input[type=text], input:not([type]), input[type=password], input[type=number], select {
     height:38px;padding:0 12px;border-radius:9px;border:1px solid var(--tv-line-2);background:var(--tv-bg-2);color:var(--tv-text-1);
     font:inherit;font-size:13.5px;font-weight:500;
     &:focus { outline:2px solid color-mix(in srgb, var(--tv-cyan) 55%, transparent);outline-offset:1px;border-color:var(--tv-cyan); }
@@ -62,10 +62,12 @@
     small { display:block;font-weight:500;font-size:11.5px;color:var(--tv-text-2);margin-top:2px; } }
   @media (max-width: 640px) { grid-template-columns:1fr; }
 }
-.sb-style { border:1px solid var(--tv-line);border-radius:12px;margin:0;padding:10px 12px 12px;min-width:0;
-  legend { padding:0 4px;width:auto;max-width:100%; }
-  .sb-style-fields { display:grid;grid-template-columns:repeat(auto-fit, minmax(170px, 1fr));gap:10px;margin-top:6px; }
-  .sb-warn { margin:6px 0 0; }
+.sb-style { border:none;margin:0;padding:0;min-width:0;
+  // A floated legend lays out like a normal block, so the switch row sits inside the section, not on its border.
+  legend { float:left;width:100%;padding:0; }
+  .sb-style-fields { clear:both;display:grid;grid-template-columns:repeat(auto-fit, minmax(170px, 1fr));gap:10px;
+    padding:10px 12px 0;margin-left:12px;border-left:2px solid var(--tv-line); }
+  .sb-warn { clear:both;margin:8px 0 0; }
 }
 .sb-by-style { list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--tv-text-2);
   b { color:var(--tv-text-1);margin-right:4px; } .pos { color:var(--tv-green); } .neg { color:var(--tv-red); } }

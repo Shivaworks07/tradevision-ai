@@ -20,7 +20,7 @@ import { AuthService } from '../../services/auth.service';
         @if (error) { <div class="err" role="alert">{{ error }}</div> }
         <button type="submit" [disabled]="busy || !email || !password || (codeSent && code.trim().length !== 6)">{{ busy ? 'Please wait…' : (codeSent ? 'Sign in' : 'Continue') }}</button>
         @if (codeSent) { <button type="button" class="link" (click)="startOver()">Start over</button> }
-        <a routerLink="/">Back to TradeVision</a>
+        <a routerLink="/">Back to TradeVision 360</a>
       </form>
     </main>`,
   styles: [`

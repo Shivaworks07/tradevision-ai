@@ -105,11 +105,11 @@ public class IncidentService {
                     log.warn("Cannot email-alert user {} for incident type {} — no email on file.", incident.getUserId(), incident.getType());
                 } else {
                     boolean sent = emailService.sendAlert(user.getEmail(),
-                        "🔴 TradeVision Alert: " + incident.getType().replace("_", " ") + (incident.getSymbol() != null ? " (" + incident.getSymbol() + ")" : ""),
+                        "🔴 TradeVision 360 Alert: " + incident.getType().replace("_", " ") + (incident.getSymbol() != null ? " (" + incident.getSymbol() + ")" : ""),
                         "A critical trading incident needs your attention:\n\n" + incident.getMessage()
                             + "\n\nSymbol: " + (incident.getSymbol() != null ? incident.getSymbol() : "n/a")
                             + "\nCredential: " + (incident.getCredentialId() != null ? incident.getCredentialId() : "n/a")
-                            + "\n\nLog into TradeVision AI and check the Positions page for details.");
+                            + "\n\nLog into TradeVision 360 and check the Positions page for details.");
                     if (sent) anyChannelSucceeded = true;
                     else log.warn("Alert email delivery failed for incident {} type {} on user {} (attempt {}).",
                         incident.getId(), incident.getType(), incident.getUserId(), incident.getNotificationAttempts());

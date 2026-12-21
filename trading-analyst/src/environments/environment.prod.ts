@@ -7,6 +7,6 @@ export const environment = {
   forexUrl:         '/forex-api',     // still proxied via Spring Boot
   yahooUrl:         '/yf-api',        // still proxied via Spring Boot
   coingeckoUrl:     '/coingecko-api', // proxied through the backend rather than called directly from the browser, to satisfy CSP
-  appName:          'TradeVision AI',
+  appName:          'TradeVision 360',
   version:          '1.0.0',
 };

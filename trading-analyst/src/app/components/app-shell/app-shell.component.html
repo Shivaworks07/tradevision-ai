@@ -7,9 +7,9 @@
         [attr.aria-label]="menuOpen ? 'Close menu' : 'Open menu'" [attr.aria-expanded]="menuOpen">
         <span></span><span></span><span></span>
       </button>
-      <a class="brand" routerLink="/app/stocks" aria-label="TradeVision AI home">
+      <a class="brand" routerLink="/app/stocks" aria-label="TradeVision 360 home">
         <tv-icon name="lightning" [size]="20" style="color:var(--tv-cyan)"></tv-icon>
-        <span>TradeVision <strong>AI</strong></span>
+        <span>TradeVision <strong>360</strong></span>
       </a>
     </div>
 
@@ -98,7 +98,7 @@
                     @if (watch().stocks > 0 && !watch().nseOpen) {
                       <span class="npw-note">Stocks are checked while NSE is open.</span>
                     }
-                    <span class="npw-note">Alerts arrive while a TradeVision tab is open, even in the background or minimized.</span>
+                    <span class="npw-note">Alerts arrive while a TradeVision 360 tab is open, even in the background or minimized.</span>
                   } @else {
                     <span class="npw-note">Star coins or stocks to get alerts when their call changes.
                       <a routerLink="/app/watchlist" (click)="showNotifPanel=false">Open watchlist</a></span>
@@ -207,7 +207,7 @@
     }
     <div class="drawer-brand">
       <tv-icon name="lightning" [size]="18" style="color:var(--tv-cyan)"></tv-icon>
-      TradeVision AI
+      TradeVision 360
     </div>
     <nav class="drawer-nav" aria-label="Main">
       @for (item of navItems; track item.route) {

@@ -63,7 +63,7 @@ test('admin signs in, pages through users and opens one', async ({ page }) => {
   await expect(page.getByRole('alert')).toContainText('Invalid OTP');
   await page.getByLabel('Code').fill('246810');
   await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByText('TradeVision Admin')).toBeVisible();
+  await expect(page.getByText('TradeVision 360 Admin')).toBeVisible();
 
   await page.getByRole('button', { name: 'Users', exact: true }).click();
   await expect(page.getByText('Page 1 of 2 · 25 records')).toBeVisible();

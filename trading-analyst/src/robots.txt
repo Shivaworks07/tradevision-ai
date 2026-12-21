@@ -1,0 +1,9 @@
+# TradeVision 360 — https://tradevision360.in
+User-agent: *
+Allow: /
+Disallow: /app/
+Disallow: /admin
+Disallow: /admin-login
+Disallow: /api/
+
+Sitemap: https://tradevision360.in/sitemap.xml

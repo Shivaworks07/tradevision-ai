@@ -18,12 +18,12 @@ class TradeCallRequestSymbolTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"RELIANCE", "M&M", "ARE&M", "BAJAJ-AUTO", "BTC/USDT", "TMPV"})
-    @DisplayName("real NSE and crypto symbols are accepted, including ones with & (M&M used to be refused)")
+    @ValueSource(strings = {"RELIANCE", "M&M", "ARE&M", "BAJAJ-AUTO", "BTC/USDT", "TMPV", "^NSEI", "^BSESN"})
+    @DisplayName("real NSE and crypto symbols are accepted, including ones with & (M&M used to be refused) and the NIFTY 50 and SENSEX indices")
     void accepts(String s) { assertThat(symbolOk(s)).isTrue(); }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "A B", "<script>", "X;DROP", "ABCDEFGHIJKLMNOPQRSTUVWXYZ"})
+    @ValueSource(strings = {"", "A B", "<script>", "X;DROP", "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "^^NSEI", "NSE^I"})
     @DisplayName("anything else is still refused")
     void refuses(String s) { assertThat(symbolOk(s)).isFalse(); }
 

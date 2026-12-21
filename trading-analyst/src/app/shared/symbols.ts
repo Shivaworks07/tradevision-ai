@@ -30,3 +30,24 @@ export function currentNseSymbol(symbol: string): string {
   const s = (symbol || '').trim().toUpperCase().replace(/\.NS$/, '');
   return NSE_RENAMED[s] ?? s;
 }
+
+/** The two Indian indices shown on the stocks screen, by Yahoo ticker. */
+export const NSE_INDICES: Readonly<Record<string, string>> = {
+  '^NSEI': 'NIFTY 50',
+  '^BSESN': 'SENSEX',
+};
+
+/** True for a Yahoo index ticker such as ^NSEI, which has no ".NS" listing. */
+export function isIndexSymbol(symbol: string): boolean {
+  return (symbol || '').startsWith('^');
+}
+
+/** Yahoo chart ticker for an NSE stock or index, ready for a URL path: 'TCS' → 'TCS.NS', '^NSEI' → '%5ENSEI'. */
+export function yahooStockTicker(symbol: string): string {
+  return isIndexSymbol(symbol) ? encodeURIComponent(symbol) : symbol + '.NS';
+}
+
+/** Name to show for a symbol: 'NIFTY 50' for ^NSEI, the symbol itself otherwise. */
+export function displaySymbol(symbol: string): string {
+  return NSE_INDICES[symbol] ?? symbol;
+}

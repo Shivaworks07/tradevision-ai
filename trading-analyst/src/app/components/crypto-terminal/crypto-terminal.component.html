@@ -482,8 +482,5 @@
   (close)="modalVisible=false" (callSaved)="historyRefresh=historyRefresh+1">
 </app-analysis-modal>
 
-<!-- Crypto scanner: the same call over the most traded coins -->
+<!-- Crypto scanner at the bottom: the same call over the most traded coins -->
 <app-crypto-scanner (openCall)="openScanHit($event)"></app-crypto-scanner>
-
-<!-- Featured Crypto Trades -->
-<app-featured-trades market="CRYPTO"></app-featured-trades>

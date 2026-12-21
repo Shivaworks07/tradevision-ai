@@ -22,7 +22,7 @@
   }
 }
 
-.ipo-grid { display:grid;grid-template-columns:repeat(4,1fr);gap:20px;margin-bottom:20px; }
+.ipo-grid { display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:20px;margin-bottom:20px; }
 
 .ipo-card {
   background:var(--tv-bg-2);border:1px solid var(--tv-line);border-radius:14px;padding:16px;transition:all 0.25s;
@@ -133,3 +133,12 @@
 }
 /* Phones: the search box takes the full row, like the cards under it */
 @media (max-width: 600px) { .ipo-search { max-width: none !important; flex-basis: 100% !important; } }
+
+/* Estimated listing from GMP, the subscription line and the source's full column list. */
+.ipo-est { font-size:11px; color:var(--tv-text-2); margin:-4px 0 8px; font-family:'JetBrains Mono',monospace; }
+.ipo-d b.sub-hot { color:var(--tv-green); }
+.im-all { margin:0 0 16px; border:1px solid var(--tv-line); border-radius:10px; padding:10px 14px; background:var(--tv-bg-2);
+  summary { cursor:pointer; font-size:12px; font-weight:700; color:var(--tv-text-1); }
+  .im-all-grid { display:grid; grid-template-columns:minmax(110px,max-content) 1fr; gap:6px 14px; margin-top:10px; font-size:12px;
+    .k { color:var(--tv-text-3); } .v { color:var(--tv-text-1); word-break:break-word; } }
+}

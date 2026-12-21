@@ -20,6 +20,9 @@ public class IpoItem {
     private String category;
     private String issueSize;
     private String exchange;      // NSE | BSE | NSE SME | BSE SME
+    private Double subscription;  // times subscribed so far, null before bidding starts
+    /** Every column the source shows for this IPO, as plain text (column name → value). */
+    private java.util.Map<String, String> details = new java.util.LinkedHashMap<>();
     private String source;        // where this record came from, for transparency
     private long   fetchedAtMs;
 }

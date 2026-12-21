@@ -84,6 +84,7 @@
                 <span class="sd"></span>{{ipo.status}}
               </span>
               <span class="ipo-cat">{{ipo.category}}</span>
+              @if (ipo.rating) { <span class="ipo-rating" [attr.title]="'Source rating ' + ipo.rating + ' of 5'">{{fires(ipo.rating)}}</span> }
             </div>
             <div class="ipo-co">{{ipo.company}}</div>
             <div class="ipo-sym">{{ipo.symbol}} · {{ipo.exchange}}</div>
@@ -98,7 +99,7 @@
               </div>
             }
             @if (ipo.gmp === null || ipo.gmpPct === null) {
-              <div class="gmp-na" title="The grey market has not priced this IPO yet: the source shows no premium.">GMP: not quoted yet</div>
+              <div class="gmp-na" title="Our IPO data source no longer publishes grey-market premiums, so none is shown rather than a guess.">GMP: not published by source</div>
             }
             @if (estListing(ipo); as est) {
               <div class="ipo-est">Est. listing {{formatPrice(est)}} · {{lotGain(ipo)! >= 0 ? '+' : ''}}{{formatPrice(lotGain(ipo)!)}} per lot</div>
@@ -183,7 +184,7 @@
               <div class="im-stat"><div class="ims-l">GMP</div><div class="ims-v" [style.color]="gmpColor(selectedIpo.gmpPct)">{{selectedIpo.gmp! >= 0 ? '+' : ''}}₹{{selectedIpo.gmp}} ({{selectedIpo.gmpPct}}%)</div></div>
             }
             @if (selectedIpo.gmp === null) {
-              <div class="im-stat"><div class="ims-l">GMP</div><div class="ims-v" style="color:var(--tv-text-3)">Not quoted yet</div></div>
+              <div class="im-stat"><div class="ims-l">GMP</div><div class="ims-v" style="color:var(--tv-text-3)">Not published by source</div></div>
             }
             @if (estListing(selectedIpo); as est) {
               <div class="im-stat"><div class="ims-l">Est. listing price</div><div class="ims-v">{{formatPrice(est)}}</div></div>

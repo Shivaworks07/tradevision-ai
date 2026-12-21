@@ -72,6 +72,16 @@ class IpoServiceParseTest {
     }
 
     @Test
+    @DisplayName("the fire rating is read as 1-5, and its column name is shown as an emoji, not &#128293;")
+    void rating() {
+        IpoItem ipo = svc.parseRecord(row("~ipo_name", "Harit Industries", "&#128293;Rating", "&#128293;&#128293;&#128293;",
+            "Price (&#8377;)", "120"));
+        assertThat(ipo.getRating()).isEqualTo(3);
+        assertThat(ipo.getDetails()).containsEntry("\uD83D\uDD25Rating", "\uD83D\uDD25\uD83D\uDD25\uD83D\uDD25");
+        assertThat(IpoService.plain("a &#x20B9; b &#999999999; c")).isEqualTo("a ₹ b &#999999999; c");
+    }
+
+    @Test
     @DisplayName("before bidding and before any grey market: no subscription and no GMP, not zeros")
     void emptyCells() {
         IpoItem ipo = svc.parseRecord(row("~ipo_name", "Neptune Holidays", "Name", "Neptune Holidays BSE SME",

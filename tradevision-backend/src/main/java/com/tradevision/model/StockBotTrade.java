@@ -35,12 +35,23 @@ public class StockBotTrade {
     public static final String CLOSING = "CLOSING";
     public static final String CLOSED = "CLOSED";
     public static final String FAILED = "FAILED";
+    /** Held for days on daily candles (also every trade saved before styles existed). */
+    public static final String SWING = "SWING";
+    /** Bought on 5- or 15-minute candles and always sold the same day from 3:15 PM. */
+    public static final String INTRADAY = "INTRADAY";
     /** Trades that hold, or may hold, shares: they count toward the open-trade limit. */
     public static final List<String> ACTIVE = List.of(PENDING, OPEN, CLOSING);
 
     @Id private String id;
     private String userId;
     private boolean live;
+
+    /** SWING or INTRADAY; null on trades saved before intraday existed, which are swing trades. */
+    private String style;
+    /** The candle size the call was made on: 1d for swing, 5m or 15m for intraday. */
+    private String interval;
+
+    public boolean isIntraday() { return INTRADAY.equals(style); }
 
     private String symbol;
     /** Angel One's names, live trades only. */
@@ -66,7 +77,7 @@ public class StockBotTrade {
     private String status = OPEN;
     /** When the status last changed through an atomic claim (see StockBotTradeRepository#transition). */
     private Instant statusChangedAt;
-    /** TARGET, STOP, SIGNAL, MANUAL or BROKER_STOP (the GTT at Angel One sold it). */
+    /** TARGET, STOP, SIGNAL, MANUAL, SQUARE_OFF (intraday, sold before the close) or BROKER_STOP (the GTT at Angel One sold it). */
     private String exitReason;
     /** Average price of every share sold so far. */
     private double exitPrice;

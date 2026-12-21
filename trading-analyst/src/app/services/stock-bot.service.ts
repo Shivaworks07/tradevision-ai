@@ -6,6 +6,10 @@ import { environment } from '../../environments/environment';
 export interface StockBotTrade {
   id: string;
   live: boolean;
+  /** SWING (held for days, daily candles) or INTRADAY (5m/15m candles, sold the same day). Missing on old trades: swing. */
+  style?: 'SWING' | 'INTRADAY';
+  /** The candle size the call was made on: 1d, 5m or 15m. */
+  interval?: string;
   symbol: string;
   quantity: number;
   entryPrice: number;
@@ -23,7 +27,7 @@ export interface StockBotTrade {
   exitPriceEstimated?: boolean;
   /** Set when the bot could not tell what happened at Angel One and stopped acting on this trade. */
   needsReview?: boolean;
-  exitReason?: 'TARGET' | 'STOP' | 'SIGNAL' | 'MANUAL' | 'BROKER_STOP';
+  exitReason?: 'TARGET' | 'STOP' | 'SIGNAL' | 'MANUAL' | 'BROKER_STOP' | 'SQUARE_OFF';
   exitPrice?: number;
   pnl?: number;
   gttRuleId?: string;
@@ -47,6 +51,19 @@ export interface StockBotView {
   maxOpenTrades: number;
   minConfidence: number;
   dailyLossLimitInr: number;
+  /** Swing trades use maxPerTradeInr, maxOpenTrades and minConfidence above. */
+  swingEnabled?: boolean;
+  /** Intraday trades have their own limits; paper mode only for now. */
+  intradayEnabled?: boolean;
+  intradayInterval?: '5m' | '15m';
+  intradayMaxPerTradeInr?: number;
+  intradayMaxOpenTrades?: number;
+  intradayMinConfidence?: number;
+  /** IST times: no new intraday buys from intradayLastBuy; every intraday trade is sold from squareOffAt. */
+  intradayLastBuy?: string;
+  squareOffAt?: string;
+  /** The most open trades either style may be set to. */
+  maxOpenTradesLimit?: number;
   watchList: 'STARRED' | 'STARRED_NIFTY100';
   scanSize: number;
   /** Market filters, each off until turned on: no buys while NIFTY is below its 50-day average;
@@ -68,8 +85,11 @@ export interface StockBotView {
   lastRunChecks?: { level: 'BLOCK' | 'SKIP' | 'INFO'; text: string }[];
   marketOpen: boolean;
   trades: StockBotTrade[];
-  summary: { open: number; closed: number; wins: number; pnl: number; winRate: number | null };
+  summary: StockBotSummary;
+  summaryByStyle?: { SWING: StockBotSummary; INTRADAY: StockBotSummary };
 }
+
+export interface StockBotSummary { open: number; closed: number; wins: number; pnl: number; winRate: number | null }
 
 export interface StockBotSettings {
   botEnabled?: boolean;
@@ -78,6 +98,12 @@ export interface StockBotSettings {
   maxOpenTrades?: number;
   minConfidence?: number;
   dailyLossLimitInr?: number;
+  swingEnabled?: boolean;
+  intradayEnabled?: boolean;
+  intradayInterval?: '5m' | '15m';
+  intradayMaxPerTradeInr?: number;
+  intradayMaxOpenTrades?: number;
+  intradayMinConfidence?: number;
   watchList?: 'STARRED' | 'STARRED_NIFTY100';
   niftyTrendFilter?: boolean;
   strengthFilter?: boolean;

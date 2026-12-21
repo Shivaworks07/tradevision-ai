@@ -37,6 +37,7 @@ public class StockQuoteService {
         f.setConnectTimeout(5000);
         f.setReadTimeout(10000);
         this.http = new RestTemplate(f);
+        this.http.getInterceptors().add(YahooRateGuard.browserHeaders());
         this.baseUrl = baseUrl;
         this.yahoo = yahoo;
     }

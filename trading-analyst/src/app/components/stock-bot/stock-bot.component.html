@@ -2,7 +2,7 @@
   <header class="sb-header">
     <div>
       <h1>Stock bot</h1>
-      <p>Buys your starred NSE stocks (and, if you choose, the Nifty 100) on confident BUY calls and sells at the stop-loss, the first target, or when the call turns to SELL. Delivery only, buys only. It runs on the server every 5 minutes while NSE is open.</p>
+      <p>Buys your starred NSE stocks (and, if you choose, the Nifty 100) on confident BUY calls and sells at the stop-loss, the first target, or when the call turns to SELL. Two styles, each with its own switch: <b>swing</b> trades on daily candles are held for days; <b>intraday</b> trades on 5- or 15-minute candles are always sold the same day. Buys only. It runs on the server every 5 minutes while NSE is open.</p>
     </div>
     @if (view(); as v) {
       <div class="sb-chips">
@@ -114,16 +114,60 @@
           </label>
         }
 
-        <label>Amount per trade (₹)
-          <input name="maxPerTradeInr" type="number" min="500" max="200000" step="500" [(ngModel)]="maxPerTradeInr">
-        </label>
-        <label>Most open trades
-          <input name="maxOpenTrades" type="number" min="1" max="10" [(ngModel)]="maxOpenTrades">
-        </label>
-        <label>Minimum confidence (%)
-          <input name="minConfidence" type="number" min="55" max="95" [(ngModel)]="minConfidence">
-        </label>
-        <label>Daily loss limit (₹)
+        <fieldset class="sb-style full">
+          <legend>
+            <label class="sb-toggle-row">
+              <span><b>Swing trades</b><small>Daily candles. Delivery: held for days until the stop-loss, target or a SELL call.</small></span>
+              <input type="checkbox" name="swingEnabled" [(ngModel)]="swingEnabled" class="sb-toggle" aria-label="Swing trades">
+            </label>
+          </legend>
+          @if (swingEnabled) {
+            <div class="sb-style-fields">
+              <label>Amount per trade (₹)
+                <input name="maxPerTradeInr" type="number" min="500" max="200000" step="500" [(ngModel)]="maxPerTradeInr">
+              </label>
+              <label>Most open trades
+                <input name="maxOpenTrades" type="number" min="1" [max]="v.maxOpenTradesLimit || 15" [(ngModel)]="maxOpenTrades">
+              </label>
+              <label>Minimum confidence (%)
+                <input name="minConfidence" type="number" min="55" max="95" [(ngModel)]="minConfidence">
+              </label>
+            </div>
+          }
+        </fieldset>
+
+        <fieldset class="sb-style full">
+          <legend>
+            <label class="sb-toggle-row">
+              <span><b>Intraday trades</b><small>Short candles. Bought from 9:30 AM to {{ clock(v.intradayLastBuy) || '2:45 PM' }}, always sold from {{ clock(v.squareOffAt) || '3:15 PM' }}, never held overnight. Paper mode only for now.</small></span>
+              <input type="checkbox" name="intradayEnabled" [(ngModel)]="intradayEnabled" class="sb-toggle" aria-label="Intraday trades">
+            </label>
+          </legend>
+          @if (intradayEnabled) {
+            @if (mode === 'LIVE') {
+              <p class="sb-warn" role="note">Intraday runs in paper mode only for now. While live is on, the bot makes no intraday buys.</p>
+            }
+            <div class="sb-style-fields">
+              <label>Candle size
+                <select name="intradayInterval" [(ngModel)]="intradayInterval">
+                  <option value="15m">15 minutes (fewer, steadier calls)</option>
+                  <option value="5m">5 minutes (more calls, more noise)</option>
+                </select>
+              </label>
+              <label>Amount per trade (₹)
+                <input name="intradayMaxPerTradeInr" type="number" min="500" max="200000" step="500" [(ngModel)]="intradayMaxPerTradeInr">
+              </label>
+              <label>Most open trades
+                <input name="intradayMaxOpenTrades" type="number" min="1" [max]="v.maxOpenTradesLimit || 15" [(ngModel)]="intradayMaxOpenTrades">
+              </label>
+              <label>Minimum confidence (%)
+                <input name="intradayMinConfidence" type="number" min="55" max="95" [(ngModel)]="intradayMinConfidence">
+              </label>
+            </div>
+          }
+        </fieldset>
+
+        <label>Daily loss limit (₹) <small class="sb-sub">For swing and intraday together.</small>
           <input name="dailyLossLimitInr" type="number" min="100" max="100000" step="100" [(ngModel)]="dailyLossLimitInr">
         </label>
         <fieldset class="sb-filters full">
@@ -194,9 +238,17 @@
         <div class="sb-tile"><span>Win rate</span><b>{{ v.summary.winRate === null ? '—' : v.summary.winRate + '%' }}</b></div>
         <div class="sb-tile"><span>P&amp;L before charges</span><b [class.pos]="v.summary.pnl > 0" [class.neg]="v.summary.pnl < 0">{{ signedInr(v.summary.pnl) }}</b></div>
       </div>
+      @if (v.summaryByStyle; as by) {
+        @if (by.INTRADAY.open + by.INTRADAY.closed > 0) {
+          <ul class="sb-by-style" aria-label="Results by style">
+            <li><b>Swing</b> {{ by.SWING.open }} open · {{ by.SWING.closed }} closed · win rate {{ by.SWING.winRate === null ? '—' : by.SWING.winRate + '%' }} · <span [class.pos]="by.SWING.pnl > 0" [class.neg]="by.SWING.pnl < 0">{{ signedInr(by.SWING.pnl) }}</span></li>
+            <li><b>Intraday</b> {{ by.INTRADAY.open }} open · {{ by.INTRADAY.closed }} closed · win rate {{ by.INTRADAY.winRate === null ? '—' : by.INTRADAY.winRate + '%' }} · <span [class.pos]="by.INTRADAY.pnl > 0" [class.neg]="by.INTRADAY.pnl < 0">{{ signedInr(by.INTRADAY.pnl) }}</span></li>
+          </ul>
+        }
+      }
 
       @if (v.trades.length === 0) {
-        <p class="sb-desc">No trades yet. Star some NSE stocks or choose the Nifty 100 scan, turn the bot on, and it will buy when one gets a BUY call of at least {{ v.minConfidence }}%.</p>
+        <p class="sb-desc">No trades yet. Star some NSE stocks or choose the Nifty 100 scan, turn the bot on, and it will buy when one gets a BUY call of at least {{ (v.swingEnabled ?? true) ? v.minConfidence : v.intradayMinConfidence }}%.</p>
       } @else {
         <div class="sb-table-wrap">
           <table class="sb-table">
@@ -209,6 +261,7 @@
                   <td>
                     <b>{{ t.symbol }}</b>
                     <span class="sb-tag" [class.live]="t.live">{{ t.live ? 'Live' : 'Paper' }}</span>
+                    <span class="sb-tag" [class.intraday]="t.style === 'INTRADAY'">{{ styleLabel(t) }}</span>
                     @if (t.source === 'NIFTY100') { <span class="sb-tag scan" title="Found by the Nifty 100 scan">Scan</span> }
                     <small class="sb-sub">{{ when(t.openedAt) }} · {{ t.signal }} {{ t.confidence }}%</small>
                   </td>

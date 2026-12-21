@@ -17,7 +17,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 
-/** Daily NSE candles and the latest trade price, from Yahoo's chart API. */
+/** Daily and intraday (5- or 15-minute) NSE candles and the latest trade price, from Yahoo's chart API. */
 @Service
 public class StockQuoteService {
 
@@ -48,10 +48,33 @@ public class StockQuoteService {
     }
 
     /**
+     * The last five trading days of 5- or 15-minute candles for an NSE stock, with the candle
+     * still forming dropped, so a call is made on finished candles only (as the crypto scanner
+     * does). The quote's price is still the latest trade.
+     */
+    public Optional<Quote> intraday(String symbol, String interval) {
+        if (!"5m".equals(interval) && !"15m".equals(interval)) throw new IllegalArgumentException("Intraday candles are 5m or 15m.");
+        String base = symbol.trim().toUpperCase(Locale.ROOT).replaceAll("\\.NS$", "");
+        long stepMs = ("5m".equals(interval) ? 5 : 15) * 60_000L;
+        return fetch(chartUri(base + ".NS", "5d", interval), base).map(q -> {
+            List<Candle> done = q.daily();
+            long nowMs = q.lastTradeSec() > 0 ? q.lastTradeSec() * 1000 : System.currentTimeMillis();
+            if (!done.isEmpty() && done.get(done.size() - 1).time() + stepMs > nowMs) {
+                done = done.subList(0, done.size() - 1);
+            }
+            return new Quote(q.symbol(), done, q.price(), q.lastTradeSec());
+        });
+    }
+
+    /**
      * Daily candles for any Yahoo symbol, such as an index ("^NSEI") or "RELIANCE.NS", over a
      * Yahoo range ("1y", "5y"). Skipped while Yahoo is limiting this server, like quote().
      */
     public Optional<Quote> daily(String yahooSymbol, String range, String label) {
+        return fetch(chartUri(yahooSymbol, range), label);
+    }
+
+    private Optional<Quote> fetch(java.net.URI uri, String label) {
         if (yahoo.isBlocked()) {
             log.debug("[StockBot] {}: skipped, Yahoo is limiting this server for {}s more", label, yahoo.blockedSecondsLeft());
             return Optional.empty();
@@ -59,7 +82,7 @@ public class StockQuoteService {
         try {
             // Passed as a URI, not a String: RestTemplate treats a String as a URI template and encodes
             // it again, so "^NSEI" went out as %255ENSEI and Yahoo found no such symbol.
-            String raw = http.getForObject(chartUri(yahooSymbol, range), String.class);
+            String raw = http.getForObject(uri, String.class);
             yahoo.noteSuccess();
             return parse(label, mapper.readTree(raw));
         } catch (org.springframework.web.client.HttpStatusCodeException e) {
@@ -75,8 +98,12 @@ public class StockQuoteService {
 
     /** The chart URL for a Yahoo symbol, encoded once. */
     java.net.URI chartUri(String yahooSymbol, String range) {
+        return chartUri(yahooSymbol, range, "1d");
+    }
+
+    java.net.URI chartUri(String yahooSymbol, String range, String interval) {
         return java.net.URI.create(baseUrl + URLEncoder.encode(yahooSymbol, StandardCharsets.UTF_8).replace("+", "%20")
-            + "?range=" + URLEncoder.encode(range, StandardCharsets.UTF_8) + "&interval=1d");
+            + "?range=" + URLEncoder.encode(range, StandardCharsets.UTF_8) + "&interval=" + URLEncoder.encode(interval, StandardCharsets.UTF_8));
     }
 
     static Optional<Quote> parse(String symbol, JsonNode chart) {

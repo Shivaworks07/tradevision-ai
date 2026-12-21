@@ -50,6 +50,11 @@ import java.util.function.Function;
  * daily candles, buys the strongest confident LONG calls first, and sells at the stop-loss, at the
  * first target, or when the call turns to a confident SHORT.
  *
+ * Two trading styles, each with its own switch and limits: swing (the above, on daily candles,
+ * held for days) and intraday (on 5- or 15-minute candles, bought until 2:45 PM and always sold
+ * from 3:15 PM; paper mode only for now). One stock is held by one trade at a time, whatever its
+ * style, and the daily loss limit covers both.
+ *
  * Long-only NSE delivery (CNC). Paper mode records the trades at the quoted price and needs no
  * broker. Live mode places market orders through Angel One, then a GTT stop-loss there, so the
  * stop holds even when this server is down. The bot never sells shares the user held before it
@@ -64,6 +69,9 @@ public class StockBotService {
     /** A quote older than this during market hours means no trading (holiday, halt or bad data). */
     static final long FRESH_QUOTE_SEC = 20 * 60;
     static final int MIN_CANDLES = 60;
+    /** Intraday: no new buys from this time, and every open intraday trade is sold from SQUARE_OFF_AT. */
+    static final LocalTime INTRADAY_LAST_BUY = LocalTime.of(14, 45);
+    static final LocalTime SQUARE_OFF_AT = LocalTime.of(15, 15);
     /** The Nifty 100 scan costs 100 quote requests, so it runs at most this often (the starred list every run). */
     static final long SCAN_EVERY_SEC = 15 * 60 - 30;
     /** Quotes fetched at once for a scan, and the most a run waits for them (SB-12). */
@@ -137,13 +145,25 @@ public class StockBotService {
     public record SettingsRequest(Boolean botEnabled, Boolean live, Double maxPerTradeInr, Integer maxOpenTrades,
                                   Integer minConfidence, Double dailyLossLimitInr, String pin, String watchList, String otp,
                                   Boolean niftyTrendFilter, Boolean strengthFilter, Boolean liquidityFilter, Boolean eventDayPause,
-                                  Boolean skipLosingSetups) {
+                                  Boolean skipLosingSetups, Boolean swingEnabled, Boolean intradayEnabled,
+                                  String intradayInterval, Double intradayMaxPerTradeInr, Integer intradayMaxOpenTrades,
+                                  Integer intradayMinConfidence) {
         public SettingsRequest(Boolean botEnabled, Boolean live, Double maxPerTradeInr, Integer maxOpenTrades,
                                Integer minConfidence, Double dailyLossLimitInr, String pin, String watchList, String otp) {
             this(botEnabled, live, maxPerTradeInr, maxOpenTrades, minConfidence, dailyLossLimitInr, pin, watchList, otp,
                 null, null, null, null, null);
         }
+        public SettingsRequest(Boolean botEnabled, Boolean live, Double maxPerTradeInr, Integer maxOpenTrades,
+                               Integer minConfidence, Double dailyLossLimitInr, String pin, String watchList, String otp,
+                               Boolean niftyTrendFilter, Boolean strengthFilter, Boolean liquidityFilter, Boolean eventDayPause,
+                               Boolean skipLosingSetups) {
+            this(botEnabled, live, maxPerTradeInr, maxOpenTrades, minConfidence, dailyLossLimitInr, pin, watchList, otp,
+                niftyTrendFilter, strengthFilter, liquidityFilter, eventDayPause, skipLosingSetups, null, null, null, null, null, null);
+        }
     }
+
+    /** The most open trades a style may hold at once. */
+    static final int MAX_OPEN_TRADES = 15;
 
     public StockBotAccount account(String userId) {
         return accounts.findByUserId(userId).orElseGet(() -> {
@@ -169,6 +189,15 @@ public class StockBotService {
         v.put("maxOpenTrades", a.getMaxOpenTrades());
         v.put("minConfidence", a.getMinConfidence());
         v.put("dailyLossLimitInr", a.getDailyLossLimitInr());
+        v.put("swingEnabled", a.isSwingEnabled());
+        v.put("intradayEnabled", a.isIntradayEnabled());
+        v.put("intradayInterval", intervalOf(a));
+        v.put("intradayMaxPerTradeInr", a.getIntradayMaxPerTradeInr());
+        v.put("intradayMaxOpenTrades", a.getIntradayMaxOpenTrades());
+        v.put("intradayMinConfidence", a.getIntradayMinConfidence());
+        v.put("intradayLastBuy", INTRADAY_LAST_BUY.toString());
+        v.put("squareOffAt", SQUARE_OFF_AT.toString());
+        v.put("maxOpenTradesLimit", MAX_OPEN_TRADES);
         v.put("niftyTrendFilter", a.isNiftyTrendFilter());
         v.put("strengthFilter", a.isStrengthFilter());
         v.put("liquidityFilter", a.isLiquidityFilter());
@@ -188,6 +217,10 @@ public class StockBotService {
         v.put("marketOpen", inSession(now()));
         v.put("trades", recent);
         v.put("summary", summary(recent));
+        Map<String, Object> byStyle = new LinkedHashMap<>();
+        byStyle.put(StockBotTrade.SWING, summary(recent.stream().filter(t -> !t.isIntraday()).toList()));
+        byStyle.put(StockBotTrade.INTRADAY, summary(recent.stream().filter(StockBotTrade::isIntraday).toList()));
+        v.put("summaryByStyle", byStyle);
         return v;
     }
 
@@ -274,7 +307,7 @@ public class StockBotService {
     public StockBotAccount updateSettings(String userId, SettingsRequest req) {
         StockBotAccount a = account(userId);
         if (req.maxPerTradeInr() != null) a.setMaxPerTradeInr(range(req.maxPerTradeInr(), 500, 200_000, "Amount per trade"));
-        if (req.maxOpenTrades() != null) a.setMaxOpenTrades((int) range(req.maxOpenTrades(), 1, 10, "Open trades"));
+        if (req.maxOpenTrades() != null) a.setMaxOpenTrades((int) range(req.maxOpenTrades(), 1, MAX_OPEN_TRADES, "Open trades"));
         if (req.minConfidence() != null) a.setMinConfidence((int) range(req.minConfidence(), 55, 95, "Minimum confidence"));
         if (req.dailyLossLimitInr() != null) a.setDailyLossLimitInr(range(req.dailyLossLimitInr(), 100, 100_000, "Daily loss limit"));
         if (req.niftyTrendFilter() != null) a.setNiftyTrendFilter(req.niftyTrendFilter());
@@ -282,6 +315,17 @@ public class StockBotService {
         if (req.liquidityFilter() != null) a.setLiquidityFilter(req.liquidityFilter());
         if (req.eventDayPause() != null) a.setEventDayPause(req.eventDayPause());
         if (req.skipLosingSetups() != null) a.setSkipLosingSetups(req.skipLosingSetups());
+        if (req.swingEnabled() != null) a.setSwingEnabled(req.swingEnabled());
+        if (req.intradayEnabled() != null) a.setIntradayEnabled(req.intradayEnabled());
+        if (req.intradayInterval() != null) {
+            if (!StockBotAccount.INTERVAL_5M.equals(req.intradayInterval()) && !StockBotAccount.INTERVAL_15M.equals(req.intradayInterval())) {
+                throw new IllegalArgumentException("Intraday candles are 5 or 15 minutes.");
+            }
+            a.setIntradayInterval(req.intradayInterval());
+        }
+        if (req.intradayMaxPerTradeInr() != null) a.setIntradayMaxPerTradeInr(range(req.intradayMaxPerTradeInr(), 500, 200_000, "Intraday amount per trade"));
+        if (req.intradayMaxOpenTrades() != null) a.setIntradayMaxOpenTrades((int) range(req.intradayMaxOpenTrades(), 1, MAX_OPEN_TRADES, "Intraday open trades"));
+        if (req.intradayMinConfidence() != null) a.setIntradayMinConfidence((int) range(req.intradayMinConfidence(), 55, 95, "Intraday minimum confidence"));
         if (req.watchList() != null) {
             if (!StockBotAccount.WATCH_STARRED.equals(req.watchList())
                     && !StockBotAccount.WATCH_STARRED_NIFTY100.equals(req.watchList())) {
@@ -525,36 +569,40 @@ public class StockBotService {
         String losingGroup;
 
         void report(RunNotes notes, StockBotAccount a) {
+            report(notes, "", a.getMinConfidence(), a.getMaxPerTradeInr());
+        }
+
+        void report(RunNotes notes, String pre, int minConfidence, double maxPerTradeInr) {
             if (!underConfidence.isEmpty()) {
                 List<Map.Entry<String, Double>> near = underConfidence.entrySet().stream()
                     .sorted(Map.Entry.<String, Double>comparingByValue().reversed().thenComparing(Map.Entry.comparingByKey()))
                     .toList();
                 String names = near.stream().limit(5).map(e -> e.getKey() + " " + Math.round(e.getValue()) + "%")
                     .collect(java.util.stream.Collectors.joining(", "));
-                notes.detail(RunCheck.SKIP, plural(near.size(), "buy call") + " under your " + a.getMinConfidence()
+                notes.detail(RunCheck.SKIP, pre + plural(near.size(), "buy call") + " under your " + minConfidence
                     + "% confidence: " + names + (near.size() > 5 ? " and " + (near.size() - 5) + " more" : "") + ".");
             }
             if (!tooPricey.isEmpty()) {
                 String names = tooPricey.entrySet().stream().limit(5).map(e -> e.getKey() + " " + inr(e.getValue()))
                     .collect(java.util.stream.Collectors.joining(", "));
-                notes.detail(RunCheck.SKIP, "One share costs more than your " + inr(a.getMaxPerTradeInr()) + " per trade: "
+                notes.detail(RunCheck.SKIP, pre + "One share costs more than your " + inr(maxPerTradeInr) + " per trade: "
                     + names + (tooPricey.size() > 5 ? " and " + (tooPricey.size() - 5) + " more" : "") + ".");
             }
             if (!weakerThanNifty.isEmpty()) {
-                notes.detail(RunCheck.SKIP, "Buy calls weaker than NIFTY over 3 months (strength filter): "
+                notes.detail(RunCheck.SKIP, pre + "Buy calls weaker than NIFTY over 3 months (strength filter): "
                     + list(weakerThanNifty, v -> String.format(java.util.Locale.ROOT, "%+.1f%%", v * 100)) + ".");
             }
             if (!thin.isEmpty()) {
-                notes.detail(RunCheck.SKIP, "Buy calls trading under ₹10 crore a day (liquidity filter): "
+                notes.detail(RunCheck.SKIP, pre + "Buy calls trading under ₹10 crore a day (liquidity filter): "
                     + list(thin, v -> "₹" + String.format(java.util.Locale.ROOT, "%.1f", v / 1e7) + " crore") + ".");
             }
             if (!losingLately.isEmpty()) {
-                notes.detail(RunCheck.SKIP, "Buy calls of a kind that has been losing lately (" + losingGroup
+                notes.detail(RunCheck.SKIP, pre + "Buy calls of a kind that has been losing lately (" + losingGroup
                     + "; past-record filter): " + list(losingLately, v -> Math.round(v) + "%") + ".");
             }
-            if (badLevels > 0) notes.detail(RunCheck.SKIP, plural(badLevels, "buy call") + " with the price already past the stop or target.");
-            if (noBuyCall > 0) notes.detail(RunCheck.SKIP, plural(noBuyCall, "stock") + " with no buy call right now.");
-            if (noPrice > 0) notes.detail(RunCheck.SKIP, plural(noPrice, "stock") + " without a fresh price or enough history.");
+            if (badLevels > 0) notes.detail(RunCheck.SKIP, pre + plural(badLevels, "buy call") + " with the price already past the stop or target.");
+            if (noBuyCall > 0) notes.detail(RunCheck.SKIP, pre + plural(noBuyCall, "stock") + " with no buy call right now.");
+            if (noPrice > 0) notes.detail(RunCheck.SKIP, pre + plural(noPrice, "stock") + " without a fresh price or enough history.");
         }
 
         private static String list(Map<String, Double> m, java.util.function.DoubleFunction<String> fmt) {
@@ -602,6 +650,42 @@ public class StockBotService {
         accounts.save(a);
     }
 
+    /**
+     * One trading style's settings for a run: what it buys on, how much, how many at once, and
+     * where its prices come from. Swing reads daily candles; intraday reads 5- or 15-minute ones.
+     */
+    record Style(String name, String interval, double maxPerTradeInr, int maxOpenTrades, int minConfidence,
+                 Function<String, Optional<StockQuoteService.Quote>> quote, String prefix) {
+        boolean intraday() { return StockBotTrade.INTRADAY.equals(name); }
+    }
+
+    static String intervalOf(StockBotAccount a) {
+        return StockBotAccount.INTERVAL_5M.equals(a.getIntradayInterval()) ? StockBotAccount.INTERVAL_5M : StockBotAccount.INTERVAL_15M;
+    }
+
+    /** Intraday quotes share the run's cache with daily ones under their own key. */
+    private Function<String, Optional<StockQuoteService.Quote>> intradayQuotes(String interval,
+            Map<String, Optional<StockQuoteService.Quote>> cache, ZonedDateTime now) {
+        return sym -> cache.computeIfAbsent(interval + ":" + sym, k -> quotes.intraday(sym, interval)).filter(q -> fresh(q, now));
+    }
+
+    /** The styles this account trades, swing first; a style's notes are prefixed only when both are on. */
+    List<Style> styles(StockBotAccount a, Function<String, Optional<StockQuoteService.Quote>> daily,
+                       Map<String, Optional<StockQuoteService.Quote>> cache, ZonedDateTime now) {
+        boolean both = a.isSwingEnabled() && a.isIntradayEnabled();
+        List<Style> list = new ArrayList<>();
+        if (a.isSwingEnabled()) {
+            list.add(new Style(StockBotTrade.SWING, "1d", a.getMaxPerTradeInr(), a.getMaxOpenTrades(), a.getMinConfidence(),
+                daily, both ? "Swing: " : ""));
+        }
+        if (a.isIntradayEnabled()) {
+            String iv = intervalOf(a);
+            list.add(new Style(StockBotTrade.INTRADAY, iv, a.getIntradayMaxPerTradeInr(), a.getIntradayMaxOpenTrades(),
+                a.getIntradayMinConfidence(), intradayQuotes(iv, cache, now), "Intraday: "));
+        }
+        return list;
+    }
+
     private void manageAndEnter(StockBotAccount a, Session s,
                                 Function<String, Optional<StockQuoteService.Quote>> quote,
                                 Map<String, Optional<StockQuoteService.Quote>> cache,
@@ -611,7 +695,7 @@ public class StockBotService {
             if (t.isLive() && s == null) continue;
             if (t.isNeedsReview()) { notes.block(t.getSymbol() + " needs your check before the bot acts on it."); continue; }
             try {
-                manage(a, s, t, quote, marks);
+                manage(a, s, t, quote, cache, now, marks);
             } catch (AngelOneException e) {
                 if (e.isSessionExpired()) throw e;
                 t.setNote("Could not check with Angel One (" + e.getMessage() + "); trying again on the next run.");
@@ -622,6 +706,8 @@ public class StockBotService {
             notes.block(a.getHaltedAt() != null ? "Halted by the kill switch: no new buys." : "The bot is off: no new buys.");
             return;
         }
+        List<Style> styles = styles(a, quote, cache, now);
+        if (styles.isEmpty()) { notes.block("Swing and intraday trading are both off: no new buys."); return; }
         if (!entryWindow(now)) {
             if (inSession(now)) notes.detail(RunCheck.INFO, "Outside buying hours (9:30 AM to 3:10 PM): open trades are still followed up.");
             return;
@@ -634,9 +720,6 @@ public class StockBotService {
         if (!stillOwner.getAsBoolean()) { notes.add("Stopped: another run took over."); return; }
 
         List<StockBotTrade> stillActive = trades.findByUserIdAndStatusIn(a.getUserId(), StockBotTrade.ACTIVE);
-        long openInMode = stillActive.stream().filter(t -> t.isLive() == a.isLive()).count();
-        if (openInMode >= a.getMaxOpenTrades()) { notes.block("At the limit of " + a.getMaxOpenTrades() + " open trades."); return; }
-
         double today = todayResult(a, now, stillActive, marks);
         if (today <= -a.getDailyLossLimitInr()) {
             notes.block("Daily loss limit reached (" + inr(today) + " today, counting open losses and estimated charges); no new buys today.");
@@ -662,20 +745,54 @@ public class StockBotService {
         TreeSet<String> starred = new TreeSet<>();
         users.findById(a.getUserId()).map(User::getFavoriteStocks).ifPresent(f ->
             f.forEach(sym -> starred.add(sym.trim().toUpperCase().replaceAll("\\.NS$", ""))));
-        boolean scan = a.scansNifty100() && (a.getLastScanAt() == null
-            || a.getLastScanAt().isBefore(now.toInstant().minusSeconds(SCAN_EVERY_SEC)));
+        List<StockBotTrade> held = new ArrayList<>(stillActive);
+        for (Style st : styles) {
+            if (!stillOwner.getAsBoolean()) { notes.add("Stopped: another run took over."); return; }
+            enter(a, s, st, starred, held, nifty, quote, cache, now, notes, stillOwner);
+        }
+    }
+
+    /** New buys for one style, up to its own limits. {@code held} gains each trade bought, so no stock is bought twice. */
+    private void enter(StockBotAccount a, Session s, Style st, TreeSet<String> starred, List<StockBotTrade> held,
+                       Optional<MarketContextService.Trend> nifty,
+                       Function<String, Optional<StockQuoteService.Quote>> daily,
+                       Map<String, Optional<StockQuoteService.Quote>> cache,
+                       ZonedDateTime now, RunNotes notes, BooleanSupplier stillOwner) {
+        String pre = st.prefix();
+        if (st.intraday()) {
+            if (a.isLive()) { notes.block(pre + "runs in paper mode only for now; turn live trading off to use it."); return; }
+            if (!now.toLocalTime().isBefore(INTRADAY_LAST_BUY)) {
+                notes.detail(RunCheck.INFO, pre + "no new buys after 2:45 PM; open intraday trades are sold from 3:15 PM.");
+                return;
+            }
+        }
+        long openInStyle = held.stream()
+            .filter(t -> t.isLive() == a.isLive() && t.isIntraday() == st.intraday()).count();
+        if (openInStyle >= st.maxOpenTrades()) { notes.block(pre + "At the limit of " + st.maxOpenTrades() + " open trades."); return; }
+
+        Instant lastScan = st.intraday() ? a.getLastIntradayScanAt() : a.getLastScanAt();
+        boolean scan = a.scansNifty100() && (lastScan == null
+            || lastScan.isBefore(now.toInstant().minusSeconds(SCAN_EVERY_SEC)));
         if (starred.isEmpty() && !scan) {
-            notes.add(a.scansNifty100() ? "Waiting for the next Nifty 100 scan." : "Star stocks in the app for the bot to watch.");
+            notes.add(pre + (a.scansNifty100() ? "Waiting for the next Nifty 100 scan." : "Star stocks in the app for the bot to watch."));
             return;
         }
         Map<String, String> watch = new LinkedHashMap<>();   // symbol → why the bot looks at it
         starred.forEach(sym -> watch.put(sym, "STARRED"));
         if (scan) {
             NseUniverse.NIFTY_100.forEach(sym -> watch.putIfAbsent(sym, "NIFTY100"));
-            a.setLastScanAt(now.toInstant());
+            if (st.intraday()) a.setLastIntradayScanAt(now.toInstant());
+            else a.setLastScanAt(now.toInstant());
         }
 
-        prefetch(watch.keySet().stream().filter(sym -> stillActive.stream().noneMatch(t -> sym.equals(t.getSymbol()))).toList(), cache);
+        List<String> toFetch = watch.keySet().stream().filter(sym -> held.stream().noneMatch(t -> sym.equals(t.getSymbol()))).toList();
+        if (st.intraday()) {
+            String iv = st.interval();
+            prefetch(toFetch, cache, sym -> iv + ":" + sym, sym -> quotes.intraday(sym, iv));
+            if (a.isLiquidityFilter() || a.isStrengthFilter()) prefetch(toFetch, cache);
+        } else {
+            prefetch(toFetch, cache);
+        }
 
         // Score every stock first, then buy the strongest calls (starred first on a tie) up to the limits.
         record Pick(String sym, String source, double price, ServerSignalEngine.Signal sig) {}
@@ -683,26 +800,32 @@ public class StockBotService {
         SkipTally skips = new SkipTally();
         for (Map.Entry<String, String> w : watch.entrySet()) {
             String sym = w.getKey();
-            if (stillActive.stream().anyMatch(t -> sym.equals(t.getSymbol()))) continue;
-            Optional<StockQuoteService.Quote> q = quote.apply(sym);
+            if (held.stream().anyMatch(t -> sym.equals(t.getSymbol()))) continue;
+            Optional<StockQuoteService.Quote> q = st.quote().apply(sym);
             if (q.isEmpty() || q.get().daily().size() < MIN_CANDLES) { skips.noPrice++; continue; }
             ServerSignalEngine.Signal sig = engine.analyze(q.get().daily());
             double price = q.get().price();
             if (!"LONG".equals(sig.direction())) { skips.noBuyCall++; continue; }
-            if (sig.confidence() < a.getMinConfidence()) { skips.underConfidence.put(sym, sig.confidence()); continue; }
+            if (sig.confidence() < st.minConfidence()) { skips.underConfidence.put(sym, sig.confidence()); continue; }
             if (!(sig.stopLoss() > 0 && sig.stopLoss() < price && sig.target1() > price)) { skips.badLevels++; continue; }
-            if (Math.floor(a.getMaxPerTradeInr() / price) < 1) { skips.tooPricey.put(sym, price); continue; }
-            List<com.tradevision.service.broker.dto.Candle> daily = q.get().daily();
+            if (Math.floor(st.maxPerTradeInr() / price) < 1) { skips.tooPricey.put(sym, price); continue; }
+            List<com.tradevision.service.broker.dto.Candle> days = q.get().daily();
+            if (st.intraday() && (a.isLiquidityFilter() || a.isStrengthFilter())) {
+                // The market filters judge a stock on its daily candles, whatever the style.
+                Optional<StockQuoteService.Quote> d = daily.apply(sym);
+                if (d.isEmpty() || d.get().daily().size() < MIN_CANDLES) { skips.noPrice++; continue; }
+                days = d.get().daily();
+            }
             if (a.isLiquidityFilter()) {
-                double turnover = MarketContextService.averageTurnover(daily);
+                double turnover = MarketContextService.averageTurnover(days);
                 if (turnover < MarketContextService.MIN_TURNOVER_INR) { skips.thin.put(sym, turnover); continue; }
             }
             if (a.isStrengthFilter() && nifty.isPresent()) {
-                double rs = MarketContextService.strengthVsNifty(daily, nifty.get());
+                double rs = MarketContextService.strengthVsNifty(days, nifty.get());
                 if (rs <= 0) { skips.weakerThanNifty.put(sym, rs); continue; }
             }
             if (a.isSkipLosingSetups() && calibration != null) {
-                var losing = calibration.losingLately("STOCK", "1d", "LONG", sig.confidence());
+                var losing = calibration.losingLately("STOCK", st.interval(), "LONG", sig.confidence());
                 if (losing.isPresent()) {
                     var l = losing.get().lately();
                     skips.losingLately.put(sym, sig.confidence());
@@ -713,38 +836,42 @@ public class StockBotService {
             }
             picks.add(new Pick(sym, w.getValue(), price, sig));
         }
-        skips.report(notes, a);
+        skips.report(notes, pre, st.minConfidence(), st.maxPerTradeInr());
         picks.sort(Comparator.comparingDouble((Pick p) -> -p.sig().confidence())
             .thenComparing(p -> "STARRED".equals(p.source()) ? 0 : 1)
             .thenComparing(Pick::sym));
 
         int bought = 0;
         for (Pick p : picks) {
-            if (openInMode >= a.getMaxOpenTrades()) break;
+            if (openInStyle >= st.maxOpenTrades()) break;
             // Every buy needs the lock still held: a run that lost it must not send orders.
             if (!stillOwner.getAsBoolean()) { notes.add("Stopped: another run took over."); break; }
-            int qty = (int) Math.floor(a.getMaxPerTradeInr() / p.price());
+            int qty = (int) Math.floor(st.maxPerTradeInr() / p.price());
             try {
-                StockBotTrade t = buy(a, s, p.sym(), p.source(), qty, p.price(), p.sig(), notes);
+                StockBotTrade t = buy(a, s, st, p.sym(), p.source(), qty, p.price(), p.sig(), notes);
                 if (t == null) continue;   // skipped before any order: Angel One's price did not allow it
-                openInMode++;
+                held.add(t);
+                openInStyle++;
                 if (!StockBotTrade.FAILED.equals(t.getStatus())) bought++;
             } catch (AngelOneException e) {
                 if (e.isSessionExpired()) throw e;
                 notes.add(p.sym() + ": " + e.getMessage());
             }
         }
+        String on = st.intraday() ? " on " + st.interval() + " candles" : "";
         String checked = scan
-            ? "Checked " + watch.size() + " stocks (starred + Nifty 100)"
-            : "Checked " + watch.size() + " starred stock" + (watch.size() == 1 ? "" : "s");
-        notes.add(bought == 0 ? checked + "; no new buys." : checked + "; bought " + bought + ".");
+            ? "Checked " + watch.size() + " stocks (starred + Nifty 100)" + on
+            : "Checked " + watch.size() + " starred stock" + (watch.size() == 1 ? "" : "s") + on;
+        notes.add(pre + (bought == 0 ? checked + "; no new buys." : checked + "; bought " + bought + "."));
     }
 
-    private StockBotTrade buy(StockBotAccount a, Session s, String sym, String source, int qty, double price,
+    private StockBotTrade buy(StockBotAccount a, Session s, Style st, String sym, String source, int qty, double price,
                               ServerSignalEngine.Signal sig, RunNotes notes) {
         StockBotTrade t = new StockBotTrade();
         t.setUserId(a.getUserId());
         t.setLive(a.isLive());
+        t.setStyle(st.name());
+        t.setInterval(st.interval());
         t.setSymbol(sym);
         t.setRequestedQuantity(qty);
         t.setQuantity(qty);
@@ -759,7 +886,7 @@ public class StockBotService {
             t.setEntryConfirmed(true);
             return trades.save(t);
         }
-        String skipped = orders.submitBuy(s, t, a.getMaxPerTradeInr());
+        String skipped = orders.submitBuy(s, t, st.maxPerTradeInr());
         if (skipped != null) { notes.skip(sym + ": " + skipped + "."); return null; }
         return t;
     }
@@ -776,12 +903,12 @@ public class StockBotService {
             if (t.isLive() != a.isLive()) continue;
             int sold = t.getSoldQuantity() > 0 ? t.getSoldQuantity() : t.getQuantity();
             double soldValue = t.getSoldValue() > 0 ? t.getSoldValue() : t.getExitPrice() * sold;
-            result += t.getPnl() - StockBotCharges.buy(t.getEntryPrice() * sold) - StockBotCharges.sell(soldValue);
+            result += t.getPnl() - StockBotCharges.buy(t, t.getEntryPrice() * sold) - StockBotCharges.sell(t, soldValue);
         }
         for (StockBotTrade t : active) {
             if (t.isLive() != a.isLive() || t.getQuantity() <= 0) continue;
             if (t.getOpenedAt() != null && !t.getOpenedAt().isBefore(dayStart)) {
-                result -= StockBotCharges.buy(t.getEntryPrice() * t.getQuantity());
+                result -= StockBotCharges.buy(t, t.getEntryPrice() * t.getQuantity());
             }
             Double mark = marks.get(t.getId());
             if (mark != null) result += Math.min(0, (mark - t.getEntryPrice()) * t.getQuantity());
@@ -794,10 +921,16 @@ public class StockBotService {
      * not back in time counts as missing for this run: the stock is skipped, not waited on.
      */
     void prefetch(List<String> symbols, Map<String, Optional<StockQuoteService.Quote>> cache) {
-        List<String> missing = symbols.stream().filter(sym -> !cache.containsKey(sym)).distinct().toList();
+        prefetch(symbols, cache, sym -> sym, quotes::quote);
+    }
+
+    /** The same, for quotes cached under {@code key} and fetched by {@code load} (intraday candles). */
+    void prefetch(List<String> symbols, Map<String, Optional<StockQuoteService.Quote>> cache,
+                  Function<String, String> key, Function<String, Optional<StockQuoteService.Quote>> load) {
+        List<String> missing = symbols.stream().filter(sym -> !cache.containsKey(key.apply(sym))).distinct().toList();
         if (missing.size() < 2) return;
         Map<String, java.util.concurrent.Future<Optional<StockQuoteService.Quote>>> pending = new LinkedHashMap<>();
-        for (String sym : missing) pending.put(sym, quotePool.submit(() -> quotes.quote(sym)));
+        for (String sym : missing) pending.put(key.apply(sym), quotePool.submit(() -> load.apply(sym)));
         long deadline = System.nanoTime() + scanBudget.toNanos();
         for (Map.Entry<String, java.util.concurrent.Future<Optional<StockQuoteService.Quote>>> e : pending.entrySet()) {
             try {
@@ -818,7 +951,9 @@ public class StockBotService {
     void stopQuotePool() { quotePool.shutdownNow(); }
 
     private void manage(StockBotAccount a, Session s, StockBotTrade t,
-                        Function<String, Optional<StockQuoteService.Quote>> quote, Map<String, Double> marks) {
+                        Function<String, Optional<StockQuoteService.Quote>> quote,
+                        Map<String, Optional<StockQuoteService.Quote>> cache, ZonedDateTime now, Map<String, Double> marks) {
+        if (t.isIntraday() && !t.isLive()) { manageIntraday(a, t, quote, cache, now, marks); return; }
         if (t.isLive()) {
             if (StockBotTrade.PENDING.equals(t.getStatus())) { orders.resolveBuy(s, t); return; }
             if (StockBotTrade.CLOSING.equals(t.getStatus())) { orders.resolveExit(s, t); return; }
@@ -855,6 +990,35 @@ public class StockBotService {
         if (!trades.transition(t.getId(), StockBotTrade.OPEN, StockBotTrade.CLOSING)) return;
         if (t.isLive()) orders.exit(s, t, reason);
         else closePaper(t, reason, price);
+    }
+
+    /**
+     * A paper intraday trade: sold from 3:15 PM whatever its price (SQUARE_OFF), and at once if it
+     * is somehow still open from an earlier day; before that, at its stop-loss or target, or when
+     * its own candles turn to a confident SHORT.
+     */
+    private void manageIntraday(StockBotAccount a, StockBotTrade t,
+                                Function<String, Optional<StockQuoteService.Quote>> daily,
+                                Map<String, Optional<StockQuoteService.Quote>> cache, ZonedDateTime now, Map<String, Double> marks) {
+        if (!StockBotTrade.OPEN.equals(t.getStatus())) return;
+        String iv = StockBotAccount.INTERVAL_5M.equals(t.getInterval()) ? StockBotAccount.INTERVAL_5M : StockBotAccount.INTERVAL_15M;
+        Optional<StockQuoteService.Quote> q = intradayQuotes(iv, cache, now).apply(t.getSymbol());
+        double price = q.or(() -> daily.apply(t.getSymbol())).map(StockQuoteService.Quote::price).orElse(0.0);
+        if (price <= 0) return;   // tried again next run; a square-off waits for a price
+        marks.put(t.getId(), price);
+        Instant dayStart = now.toLocalDate().atStartOfDay(IST).toInstant();
+        boolean fromEarlierDay = t.getOpenedAt() != null && t.getOpenedAt().isBefore(dayStart);
+        String reason = null;
+        if (fromEarlierDay || !now.toLocalTime().isBefore(SQUARE_OFF_AT)) reason = "SQUARE_OFF";
+        else if (price <= t.getStopLoss()) reason = "STOP";
+        else if (price >= t.getTarget()) reason = "TARGET";
+        else if (q.isPresent() && q.get().daily().size() >= MIN_CANDLES) {
+            ServerSignalEngine.Signal sig = engine.analyze(q.get().daily());
+            if ("SHORT".equals(sig.direction()) && sig.confidence() >= a.getIntradayMinConfidence()) reason = "SIGNAL";
+        }
+        if (reason == null) return;
+        if (!trades.transition(t.getId(), StockBotTrade.OPEN, StockBotTrade.CLOSING)) return;
+        closePaper(t, reason, price);
     }
 
     private void closePaper(StockBotTrade t, String reason, double price) {

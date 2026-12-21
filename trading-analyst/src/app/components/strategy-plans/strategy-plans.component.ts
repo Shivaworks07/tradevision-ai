@@ -142,6 +142,35 @@ export class StrategyPlansComponent implements OnInit {
     });
   }
 
+  /**
+   * Ready-made plans for the two trading styles, opened in the create form for the user to
+   * review and save. Intraday: 15-minute candles, out within 8 hours whatever the price, and out
+   * early when the call turns. Swing: 4-hour candles, held until the stop-loss or target. Both
+   * scan the coins already chosen on Bot connection.
+   */
+  openPreset(kind: 'INTRADAY' | 'SWING') {
+    this.openCreateForm();
+    if (!this.showForm()) return;
+    const coins = [...(this.accountRiskProfile()?.enabledSymbols || [])];
+    const confidence = Math.max(70, this.accountRiskProfile()?.minConfidence ?? 70);
+    Object.assign(this.form, kind === 'INTRADAY'
+      ? { name: 'Intraday', timeframe: '15m', maxHoldMinutes: 480, exitOnSignalReversal: true, cooldownMinutes: 15 }
+      : { name: 'Swing', timeframe: '4h', maxHoldMinutes: null, exitOnSignalReversal: false, cooldownMinutes: 240 },
+      { enabledSymbols: coins, maxConcurrentTrades: 2, minConfidence: confidence });
+    this.enabledSymbolsCsv = coins.join(',');
+  }
+
+  /** Intraday: short candles or out within a day. Swing: everything else, held until the stop or target. */
+  styleOf(plan: { timeframe: string; maxHoldMinutes: number | null }): 'Intraday' | 'Swing' {
+    const short = ['1m', '3m', '5m', '15m', '30m'].includes(plan.timeframe);
+    return short || (plan.maxHoldMinutes != null && plan.maxHoldMinutes > 0 && plan.maxHoldMinutes <= 1440) ? 'Intraday' : 'Swing';
+  }
+
+  /** "8h" or "90m". */
+  holdLabel(minutes: number): string {
+    return minutes % 60 === 0 ? `${minutes / 60}h` : `${minutes}m`;
+  }
+
   openCreateForm() {
     const credentialId = this.selectedCredentialId();
     if (!credentialId) { this.show('error', 'Connect a broker credential first.'); return; }

@@ -36,9 +36,27 @@ public class StockBotAccount {
     private Instant haltedAt;
     private String haltReason;
 
+    /** Swing trades: daily candles, held for days until the stop-loss or target. On unless the user turns it off. */
+    private boolean swingEnabled = true;
     private double maxPerTradeInr = 5000;
     private int maxOpenTrades = 3;
     private int minConfidence = 70;
+
+    /**
+     * Intraday trades: 5- or 15-minute candles, bought from 9:30 AM to 2:45 PM and always sold
+     * from 3:15 PM, never held overnight. Paper mode only for now. Its own limits, so it never
+     * uses up the swing trades' room; the daily loss limit covers both.
+     */
+    private boolean intradayEnabled = false;
+    private String intradayInterval = INTERVAL_15M;
+    private double intradayMaxPerTradeInr = 5000;
+    private int intradayMaxOpenTrades = 3;
+    private int intradayMinConfidence = 65;
+    /** When the last intraday Nifty 100 scan ran; at most every 15 minutes, like the swing scan. */
+    private Instant lastIntradayScanAt;
+
+    public static final String INTERVAL_5M = "5m";
+    public static final String INTERVAL_15M = "15m";
     /** No new buys for the rest of the day once today's closed trades lose this much. */
     private double dailyLossLimitInr = 2000;
 

@@ -4,8 +4,9 @@
       <!-- Header -->
       <div class="am-header">
         <div class="am-title-row">
-          <span class="am-sym">{{symbol}}</span>
-          <span class="am-name">{{name}}</span>
+          <!-- An index (^NSEI) is shown by its name alone, not its Yahoo ticker. -->
+          @if (!symbol.startsWith('^')) { <span class="am-sym">{{symbol}}</span> }
+          <span class="am-name" [class.am-sym]="symbol.startsWith('^')">{{name}}</span>
           @if (result) {
             <div class="signal-badge" [class]="getSignalClass()">
               {{result.direction === 'LONG' ? '▲ LONG' : result.direction === 'SHORT' ? '▼ SHORT' : '⏸ WAIT'}}

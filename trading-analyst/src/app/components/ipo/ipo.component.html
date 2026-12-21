@@ -108,7 +108,7 @@
               @if (ipo.priceMin > 0) {
                 <div class="ipo-d">
                   <span>Price Band</span>
-                  <b>{{formatPrice(ipo.priceMin)}} – {{formatPrice(ipo.priceMax)}}</b>
+                  <b>{{formatPrice(ipo.priceMin)}}{{ipo.priceMax !== ipo.priceMin ? ' – ' + formatPrice(ipo.priceMax) : ''}}</b>
                 </div>
               }
               @if (ipo.priceMin === 0) {

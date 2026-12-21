@@ -212,9 +212,10 @@ public class CallResultUpdater {
                 if (yahoo.isBlocked()) return null;   // tried again on a later run, once the pause ends
                 String resp;
                 try {
-                    resp = restTemplate.getForObject(
-                        "https://query1.finance.yahoo.com/v8/finance/chart/" + sym + "?period1=" + fromSec
-                            + "&period2=" + toSec + "&interval=" + interval, String.class);
+                    resp = restTemplate.getForObject(java.net.URI.create(
+                        "https://query1.finance.yahoo.com/v8/finance/chart/"
+                            + java.net.URLEncoder.encode(sym, java.nio.charset.StandardCharsets.UTF_8) + "?period1=" + fromSec
+                            + "&period2=" + toSec + "&interval=" + interval), String.class);
                 } catch (org.springframework.web.client.HttpStatusCodeException e) {
                     yahoo.noteFailure(e.getStatusCode().value(),
                         e.getResponseHeaders() != null ? e.getResponseHeaders().getFirst("Retry-After") : null, sym);

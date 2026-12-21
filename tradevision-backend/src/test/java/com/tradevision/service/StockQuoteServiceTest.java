@@ -25,4 +25,28 @@ class StockQuoteServiceTest {
         assertThat(StockQuoteService.parse("X", new ObjectMapper().readTree("{\"chart\":{\"result\":null,\"error\":{}}}"))).isEmpty();
         assertThat(StockQuoteService.parse("X", null)).isEmpty();
     }
+
+    /** The index symbol went out as %255ENSEI (encoded twice), so the bot could never read NIFTY. */
+    @Test
+    void sendsSymbolsEncodedOnceWithABrowserUserAgent() throws Exception {
+        StockQuoteService s = new StockQuoteService("https://query1.finance.yahoo.com/v8/finance/chart/", new YahooRateGuard());
+        var f = StockQuoteService.class.getDeclaredField("http");
+        f.setAccessible(true);
+        var server = org.springframework.test.web.client.MockRestServiceServer
+            .bindTo((org.springframework.web.client.RestTemplate) f.get(s)).build();
+        String body = "{\"chart\":{\"result\":[{\"meta\":{\"regularMarketPrice\":100},\"timestamp\":[1],"
+            + "\"indicators\":{\"quote\":[{\"close\":[100]}]}}]}}";
+        for (String url : java.util.List.of(
+                "https://query1.finance.yahoo.com/v8/finance/chart/%5ENSEI?range=1y&interval=1d",
+                "https://query1.finance.yahoo.com/v8/finance/chart/M%26M.NS?range=1y&interval=1d")) {
+            server.expect(org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo(java.net.URI.create(url)))
+                .andExpect(org.springframework.test.web.client.match.MockRestRequestMatchers.header("User-Agent", YahooRateGuard.USER_AGENT))
+                .andRespond(org.springframework.test.web.client.response.MockRestResponseCreators.withSuccess(body,
+                    org.springframework.http.MediaType.APPLICATION_JSON));
+        }
+
+        assertThat(s.daily("^NSEI", "1y", "NIFTY")).isPresent();
+        assertThat(s.quote("M&M")).isPresent();
+        server.verify();
+    }
 }

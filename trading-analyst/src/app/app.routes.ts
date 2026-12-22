@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { authGuard } from './guards/auth.guard';
 import { adminGuard } from './guards/admin.guard';
+import { lastRoute } from './shared/last-route';
 
 export const routes: Routes = [
   {
@@ -17,7 +18,8 @@ export const routes: Routes = [
     canActivate: [authGuard],
     loadComponent: () => import('./components/app-shell/app-shell.component').then(m => m.AppShellComponent),
     children: [
-      { path: '', redirectTo: 'stocks', pathMatch: 'full' },
+      // Opens the screen used last time (Stocks the first time).
+      { path: '', redirectTo: () => lastRoute(), pathMatch: 'full' },
       { path: 'stocks',   title: 'Indian Stocks — TradeVision 360', loadComponent: () => import('./components/indian-market/indian-market.component').then(m => m.IndianMarketComponent) },
       { path: 'forex',    title: 'Forex — TradeVision 360', loadComponent: () => import('./components/forex/forex.component').then(m => m.ForexComponent) },
       { path: 'crypto',   title: 'Crypto — TradeVision 360', loadComponent: () => import('./components/crypto-terminal/crypto-terminal.component').then(m => m.CryptoTerminalComponent) },
@@ -36,6 +38,7 @@ export const routes: Routes = [
       { path: 'strategy-plans', title: 'Strategy Plans — TradeVision 360', loadComponent: () => import('./components/strategy-plans/strategy-plans.component').then(m => m.StrategyPlansComponent) },
       // Position/execution dashboard. Reachable at /app/positions.
       { path: 'positions', title: 'Positions — TradeVision 360', loadComponent: () => import('./components/positions/positions.component').then(m => m.PositionsComponent) },
+      { path: 'alerts',    title: 'Alerts — TradeVision 360', loadComponent: () => import('./components/alerts/alerts.component').then(m => m.AlertsComponent) },
       { path: 'news',      title: 'News — TradeVision 360', loadComponent: () => import('./components/newsroom/newsroom.component').then(m => m.NewsroomComponent) },
     ]
   },

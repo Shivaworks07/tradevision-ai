@@ -1,0 +1,22 @@
+{
+  "name": "TradeVision 360",
+  "short_name": "TradeVision",
+  "description": "AI trade calls for Indian stocks and crypto, with alerts on your phone.",
+  "id": "/app",
+  "start_url": "/app",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0F1525",
+  "theme_color": "#0F1525",
+  "categories": ["finance"],
+  "icons": [
+    { "src": "/assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Stocks", "url": "/app/stocks", "icons": [{ "src": "/assets/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Crypto", "url": "/app/crypto", "icons": [{ "src": "/assets/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Alerts", "url": "/app/alerts", "icons": [{ "src": "/assets/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

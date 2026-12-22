@@ -11,6 +11,7 @@
         <tv-icon name="lightning" [size]="20" style="color:var(--tv-cyan)"></tv-icon>
         <span>TradeVision <strong>360</strong></span>
       </a>
+      <app-global-search class="tb-search" [pages]="searchPages"></app-global-search>
     </div>
 
     <nav class="tb-nav" aria-label="Main">
@@ -37,12 +38,22 @@
                 <span>{{item.label}}</span>
               </button>
             }
+            <button role="menuitem" class="more-item" (click)="openTour()">
+              <span aria-hidden="true" style="width:15px;text-align:center">🧭</span>
+              <span>Quick tour</span>
+            </button>
           </div>
         }
       </div>
     </nav>
 
     <div class="tb-right">
+      <button class="icon-btn search-btn" (click)="toggleSearch()" [attr.aria-expanded]="searchOpen"
+        aria-label="Search stocks and coins" title="Search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="16" height="16" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>
+        </svg>
+      </button>
       <button class="cur-btn" (click)="currency.toggle()" title="Toggle currency" aria-label="Switch currency between US dollars and rupees">
         <span [class.active]="currency.currency()==='USD'">$ USD</span>
         <span class="sep">|</span>
@@ -62,7 +73,7 @@
         }
       </button>
       <div class="notif-wrap">
-        <button class="icon-btn notif-btn" (click)="notif.isPermitted ? toggleNotifPanel() : enableNotifications()"
+        <button class="icon-btn notif-btn" (click)="notif.isPermitted || showNotifPanel ? toggleNotifPanel() : enableNotifications()"
           [class.active]="notif.isPermitted" [class.has-alerts]="alertHistory.length > 0"
           [title]="notif.isPermitted ? 'Signal alerts' : 'Enable signal alerts'"
           [attr.aria-label]="notif.isPermitted ? 'Signal alerts' : 'Enable signal alerts'">
@@ -91,6 +102,10 @@
             <!-- Alerts tab -->
             @if (notifTab==='alerts') {
               <div class="np-body">
+                @if (!notif.isPermitted) {
+                  <div class="np-watch"><span class="npw-note">Pop-ups are off for this site, so alerts only show here.
+                    <a routerLink="/app/alerts" (click)="showNotifPanel=false">Turn on alerts</a></span></div>
+                }
                 <div class="np-watch">
                   @if (watch().coins + watch().stocks > 0) {
                     <span class="npw-line"><span class="npw-dot" aria-hidden="true"></span>
@@ -115,6 +130,19 @@
                   </div>
                 }
                 @for (a of alertHistory; track a.timestamp + a.symbol) {
+                  @if (a.kind === 'price') {
+                    <div class="np-item np-price">
+                      <div class="npi-top">
+                        <span class="npi-sym">🔔 {{a.symbol}}</span>
+                        @if (a.market) { <span class="npi-market">{{a.market === 'STOCK' ? 'NSE' : a.market}}</span> }
+                        <span class="npi-sig" [class.buy]="a.direction==='LONG'" [class.sell]="a.direction==='SHORT'">{{a.signal === 'ABOVE' ? '▲ Above' : '▼ Below'}}</span>
+                      </div>
+                      <div class="npi-sub">
+                        <span>{{a.note}}</span>
+                        <span class="npi-time">{{alertAgo(a.timestamp)}}</span>
+                      </div>
+                    </div>
+                  } @else {
                   <div class="np-item">
                     <div class="npi-top">
                       <span class="npi-sym">{{a.symbol}}</span>
@@ -127,6 +155,7 @@
                       <span class="npi-time">{{alertAgo(a.timestamp)}}</span>
                     </div>
                   </div>
+                  }
                 }
               </div>
             }
@@ -179,7 +208,10 @@
                 <button class="npp-reset" (click)="notif.resetPrefs()">Reset to defaults</button>
               </div>
             }
-            <a routerLink="/app/settings" (click)="showNotifPanel=false" class="np-footer-link">⚙ All notification settings</a>
+            <div class="np-footer">
+              <a routerLink="/app/alerts" (click)="showNotifPanel=false" class="np-footer-link">🔔 Price alerts &amp; phone alerts</a>
+              <a routerLink="/app/settings" (click)="showNotifPanel=false" class="np-footer-link">⚙ Settings</a>
+            </div>
           </div>
         }
       </div>
@@ -228,6 +260,10 @@
         </button>
       }
     </nav>
+    <button class="dr-link dr-feedback" (click)="openTour()">
+      <span aria-hidden="true" style="width:18px;text-align:center">🧭</span>
+      <span>Quick tour</span>
+    </button>
     <!-- On phones the floating feedback bubble is hidden (it sat on card buttons), so it lives here. -->
     <button class="dr-link dr-feedback" (click)="menuOpen=false; fb.toggle()">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="18" height="18" aria-hidden="true"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
@@ -239,10 +275,37 @@
     </button>
   </aside>
 
+  <!-- Phones: search over the top bar -->
+  <!-- Always in the page (hidden off screen) so a tap can focus it at once: iPhones open the
+       keyboard only for a field focused during the tap itself. -->
+  @if (searchOpen) { <div class="search-sheet-backdrop" (click)="searchOpen=false"></div> }
+  <div class="search-sheet" [class.open]="searchOpen" [attr.aria-hidden]="!searchOpen">
+    <app-global-search #ps [pages]="searchPages" (picked)="searchOpen=false"></app-global-search>
+    <button class="search-sheet-close" (click)="searchOpen=false" aria-label="Close search" [attr.tabindex]="searchOpen ? null : -1">Cancel</button>
+  </div>
+
   <!-- Page content -->
   <main class="shell-main">
     <router-outlet></router-outlet>
   </main>
+
+  <!-- Phones: tab bar -->
+  <nav class="tabbar" aria-label="Quick">
+    @for (t of tabItems; track t.route) {
+      <button class="tab" [class.active]="isActive(t.route)" (click)="navigate(t.route)" [attr.aria-current]="isActive(t.route) ? 'page' : null">
+        <tv-icon [name]="t.icon" [size]="20"></tv-icon>
+        <span>{{t.label}}</span>
+      </button>
+    }
+    <button class="tab" [class.active]="tabMoreActive" (click)="menuOpen = true" aria-label="More screens">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="20" height="20" aria-hidden="true">
+        <path d="M4 6h16M4 12h16M4 18h16"/>
+      </svg>
+      <span>More</span>
+    </button>
+  </nav>
+
+  @if (showTour) { <app-tour (closed)="showTour=false"></app-tour> }
 
 </div>
 

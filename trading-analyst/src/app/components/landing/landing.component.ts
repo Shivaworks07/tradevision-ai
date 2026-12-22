@@ -247,9 +247,9 @@ export class LandingComponent implements OnInit, OnDestroy {
   }
 
   openAuth() {
-    if (this.sessionValid) { this.router.navigate(['/app/stocks']); return; }
+    if (this.sessionValid) { this.router.navigate(['/app']); return; }
     this.showAuth = true;
   }
-  goToDashboard() { this.router.navigate(['/app/stocks']); }
-  onLoggedIn()    { this.showAuth = false; this.router.navigate(['/app/stocks']); }
+  goToDashboard() { this.router.navigate(['/app']); }
+  onLoggedIn()    { this.showAuth = false; this.router.navigate(['/app']); }
 }

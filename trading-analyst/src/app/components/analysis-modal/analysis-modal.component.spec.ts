@@ -5,6 +5,9 @@ import { AnalysisModalComponent } from './analysis-modal.component';
 import { TradeHistoryService } from '../../services/trade-history.service';
 import { AuthService } from '../../services/auth.service';
 import { CurrencyService } from '../../services/currency.service';
+import { Router } from '@angular/router';
+import { MarketContextService } from '../../services/market-context.service';
+import { CalibrationService } from '../../services/calibration.service';
 
 describe('AnalysisModalComponent saving', () => {
   let cmp: AnalysisModalComponent;
@@ -102,5 +105,50 @@ describe('AnalysisModalComponent odds', () => {
     Object.assign(cmp, { result: call('LONG', { rawCandles: rows }), candles: null, visible: true });
     cmp.ngOnChanges({});
     expect(cmp.odds?.poolSize).toBe(49);
+  });
+});
+
+describe('AnalysisModalComponent alert and plain words', () => {
+  let cmp: AnalysisModalComponent;
+  let navs: any[];
+  beforeEach(() => {
+    navs = [];
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: TradeHistoryService, useValue: {} },
+        { provide: AuthService, useValue: { isLoggedIn: true } },
+        { provide: CurrencyService, useValue: {} },
+        { provide: Router, useValue: { navigate: (...a: any[]) => { navs.push(a); return Promise.resolve(true); } } },
+        { provide: MarketContextService, useValue: { context: () => of(null) } },
+        { provide: CalibrationService, useValue: { view: () => of(null) } },
+      ],
+    });
+    cmp = TestBed.runInInjectionContext(() => new AnalysisModalComponent());
+  });
+
+  it('opens Alerts with the coin and its price filled in, and closes itself', () => {
+    let closed = false;
+    cmp.close.subscribe(() => closed = true);
+    cmp.market = 'CRYPTO'; cmp.symbol = 'BTC/USDT'; cmp.name = 'Bitcoin'; cmp.currentPrice = 95123.456;
+    cmp.result = { direction: 'LONG', entry: 95000 } as any;
+    cmp.setAlert();
+    expect(closed).toBeTrue();
+    expect(navs[0][0]).toEqual(['/app/alerts']);
+    expect(navs[0][1].queryParams).toEqual({ market: 'CRYPTO', symbol: 'BTC', name: 'Bitcoin', price: 95123.456 });
+  });
+
+  it('offers alerts only for stocks and coins', () => {
+    cmp.market = 'STOCK'; expect(cmp.canAlert).toBeTrue();
+    cmp.market = 'FOREX'; expect(cmp.canAlert).toBeFalse();
+  });
+
+  it('explains the call in plain words when it opens', () => {
+    cmp.priceFormatter = v => '₹' + v;
+    cmp.result = { direction: 'LONG', confidence: 70, entry: 100, stopLoss: 95, target1: 110, rsi: 50, macdBull: true,
+      ema50: 0, ema200: 0, adx: 0, volumeRatio: 0, timeframe: '1h' } as any;
+    cmp.visible = true;
+    cmp.ngOnChanges({ visible: new SimpleChange(false, true, false) } as any);
+    expect(cmp.plain[0]).toContain('leans to buying');
+    expect(cmp.plain.some(l => l.includes('stop-loss ₹95'))).toBeTrue();
   });
 });

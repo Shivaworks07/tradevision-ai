@@ -4,6 +4,7 @@ import { Observable, of, throwError } from 'rxjs';
 import { StockBotComponent } from './stock-bot.component';
 import { StockBotService, StockBotView } from '../../services/stock-bot.service';
 import { LiveDataService, StockPrice } from '../../services/live-data.service';
+import { BrokerService } from '../../services/broker.service';
 import { MarketHoursService } from '../../services/market-hours.service';
 
 describe('StockBotComponent', () => {
@@ -12,8 +13,9 @@ describe('StockBotComponent', () => {
   let api: jasmine.SpyObj<StockBotService>;
   let stockPrices: jasmine.Spy<(symbols: string[]) => Observable<Record<string, StockPrice>>>;
   let nseOpen = true;
+  let broker: jasmine.SpyObj<BrokerService>;
 
-  beforeEach(() => { nseOpen = true; stockPrices = jasmine.createSpy('stockPrices').and.returnValue(of({})); });
+  beforeEach(() => { broker = jasmine.createSpyObj('BrokerService', ['profile', 'saveWeeklyReport']); broker.profile.and.returnValue(of({ success: true, data: {} })); nseOpen = true; stockPrices = jasmine.createSpy('stockPrices').and.returnValue(of({})); });
 
   const baseView = (over: Partial<StockBotView> = {}): StockBotView => ({
     broker: 'ANGEL_ONE', connected: false, live: false, botEnabled: false,
@@ -28,6 +30,7 @@ describe('StockBotComponent', () => {
       imports: [StockBotComponent],
       providers: [provideRouter([]), { provide: StockBotService, useValue: api },
         { provide: LiveDataService, useValue: { stockPrices } },
+        { provide: BrokerService, useValue: broker },
         { provide: MarketHoursService, useValue: { nse: () => ({ open: nseOpen }) } }],
     });
     fixture = TestBed.createComponent(StockBotComponent);
@@ -287,6 +290,19 @@ describe('StockBotComponent', () => {
     expect(el.querySelector('.sb-chip.halt')?.textContent).toContain('Halted');
     expect(el.textContent).toContain('makes no new buys');
     expect(el.querySelector('.sb-est')).not.toBeNull();
+  });
+
+  it('turns the weekly report on, and back off when the server refuses', () => {
+    create(baseView());
+    const box = fixture.nativeElement.querySelector('input[name=weeklyReport]') as HTMLInputElement;
+    broker.saveWeeklyReport.and.returnValue(of({ success: true, message: 'Weekly bot report turned on.' }));
+    box.click();
+    expect(broker.saveWeeklyReport).toHaveBeenCalledOnceWith(true);
+    expect(comp.weeklyReport()).toBeTrue();
+    broker.saveWeeklyReport.and.returnValue(throwError(() => ({ error: { message: 'No.' } })));
+    comp.saveWeeklyReport(false);
+    expect(comp.weeklyReport()).toBeTrue();
+    expect(comp.message()).toEqual({ type: 'error', text: 'No.' });
   });
 
   describe('live prices', () => {

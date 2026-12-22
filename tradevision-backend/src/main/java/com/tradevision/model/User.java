@@ -29,6 +29,10 @@ public class User {
     private boolean dailySummaryEmail = false;
     /** The IST date the last daily results email went out; at most one a day. */
     private java.time.LocalDate dailySummarySentOn;
+    /** Opted in to the weekly bot report (WeeklyReportService). */
+    private boolean weeklyReportEmail = false;
+    /** The Saturday the last weekly report was sent for; at most one a week. */
+    private java.time.LocalDate weeklyReportSentFor;
     @Indexed(unique = true, sparse = true) private String mobile;  // optional
     private String tradingPlatform;
     private boolean verified     = false;

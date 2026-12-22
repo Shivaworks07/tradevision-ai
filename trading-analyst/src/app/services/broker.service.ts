@@ -273,4 +273,8 @@ export class BrokerService {
   saveDailySummary(enabled: boolean): Observable<any> {
     return this.http.put(`${environment.apiUrl}/user/daily-summary`, { enabled });
   }
+
+  saveWeeklyReport(enabled: boolean): Observable<any> {
+    return this.http.put(`${environment.apiUrl}/user/weekly-report`, { enabled });
+  }
 }

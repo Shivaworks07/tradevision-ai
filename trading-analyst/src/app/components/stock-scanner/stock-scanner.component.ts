@@ -1,6 +1,6 @@
 import { Component, ChangeDetectionStrategy, inject, output, signal, computed } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { StockScannerService, ScanHit, ScanMode } from '../../services/stock-scanner.service';
+import { StockScannerService, ScanHit, ScanMode, ScanUniverse, STOCKS_PER_MINUTE } from '../../services/stock-scanner.service';
 import { MarketHoursService } from '../../services/market-hours.service';
 import { openingRangeComplete, OrbStatus } from '../../services/opening-range';
 import { formatInr } from '../../shared/format';
@@ -33,7 +33,14 @@ export class StockScannerComponent {
   readonly signals = signal<Sig[]>(['STRONG BUY']);
   readonly minConf = signal(75);
   mode: ScanMode = 'SWING';
+  universe: ScanUniverse = 'NIFTY500';
   expanded = false;
+
+  readonly universeOptions: { value: ScanUniverse; label: string; help: string }[] = [
+    { value: 'POPULAR',  label: 'Popular',   help: 'The app\'s own list of well-known stocks' },
+    { value: 'NIFTY500', label: 'NIFTY 500', help: 'The 500 largest NSE companies' },
+    { value: 'ALL',      label: 'All NSE',   help: 'Every stock in NSE\'s main segment, small ones included' },
+  ];
 
   readonly results = computed(() => {
     const want = this.signals(), min = this.minConf();
@@ -49,13 +56,15 @@ export class StockScannerComponent {
       const p = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null');
       if (Array.isArray(p?.signals) && p.signals.length) this.signals.set(p.signals);
       if (typeof p?.minConf === 'number') this.minConf.set(p.minConf);
+      if (['POPULAR', 'NIFTY500', 'ALL'].includes(p?.universe)) this.universe = p.universe;
     } catch { /* use the defaults */ }
     this.expanded = this.scanner.hits().length > 0 || this.scanner.running();
     this.mode = this.scanner.mode();
+    this.scanner.loadLists();
   }
 
   private savePrefs() {
-    try { localStorage.setItem(PREFS_KEY, JSON.stringify({ signals: this.signals(), minConf: this.minConf() })); } catch { /* not saved */ }
+    try { localStorage.setItem(PREFS_KEY, JSON.stringify({ signals: this.signals(), minConf: this.minConf(), universe: this.universe })); } catch { /* not saved */ }
   }
 
   toggleSignal(s: Sig) {
@@ -64,6 +73,21 @@ export class StockScannerComponent {
     if (next.length) { this.signals.set(next); this.savePrefs(); }
   }
   setMinConf(v: number) { this.minConf.set(+v); this.savePrefs(); }
+  setUniverse(u: ScanUniverse) { this.universe = u; this.savePrefs(); }
+
+  /** "500" or "2,461"; "…" while the list loads. */
+  count(u: ScanUniverse): string {
+    const n = this.scanner.sizeOf(u);
+    return n === null ? '…' : n.toLocaleString('en-IN');
+  }
+
+  /** Rough scan time for a list: "about 1 min", "about 18 min". */
+  duration(u: ScanUniverse): string {
+    const n = this.scanner.sizeOf(u);
+    return n === null ? '' : `about ${Math.max(1, Math.round(n / STOCKS_PER_MINUTE))} min`;
+  }
+
+  universeLabel(u: ScanUniverse) { return this.universeOptions.find(o => o.value === u)?.label ?? u; }
 
   /** Intraday calls need a trading session; out of hours only swing scans run. */
   intradayBlocked() { return !this.hours.nse().open; }
@@ -79,7 +103,7 @@ export class StockScannerComponent {
     if (this.mode === 'INTRADAY' && this.intradayBlocked()) this.mode = 'SWING';
     if (this.mode === 'ORB' && this.orbBlocked()) this.mode = 'SWING';
     this.expanded = true;
-    this.scanner.start(this.mode);
+    this.scanner.start(this.mode, this.universe);
   }
 
   inr = formatInr;

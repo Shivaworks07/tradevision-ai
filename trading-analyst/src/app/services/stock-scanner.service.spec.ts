@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { HttpClient } from '@angular/common/http';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 import { StockScannerService } from './stock-scanner.service';
 import { LiveDataService } from './live-data.service';
 import { StockAnalysisService } from './stock-analysis.service';
@@ -15,10 +15,18 @@ function chart(days: number) {
 
 describe('StockScannerService', () => {
   const calls: { symbol: string; dailyLen: number; weeklyLen: number | undefined; tf: string }[] = [];
+  const requested: string[] = [];
+  let listsFile: any;
 
   beforeEach(() => {
     localStorage.removeItem('tv_scan_v1');
     calls.length = 0;
+    requested.length = 0;
+    listsFile = { updated: '2026-12-22', stocks: [
+      ['AAA', 'Alpha Ltd from NSE', 'Finance', 1],
+      ['DDD', 'Delta', 'Power', 1],
+      ['EEE', 'Epsilon', '', 0],
+    ] };
     TestBed.configureTestingModule({
       providers: [
         { provide: LiveDataService, useValue: { ALL_NSE_STOCKS: [
@@ -26,7 +34,11 @@ describe('StockScannerService', () => {
           { sym: 'BBB.NS', name: 'Beta', sector: 'Banking' },
           { sym: 'CCC.NS', name: 'Gamma', sector: 'Auto' },
         ] } },
-        { provide: HttpClient, useValue: { get: (url: string) => of(url.includes('CCC') ? { chart: { result: [] } } : chart(365)) } },
+        { provide: HttpClient, useValue: { get: (url: string) => {
+          requested.push(url);
+          if (url === 'assets/nse-stocks.json') return listsFile ? of(listsFile) : throwError(() => new Error('offline'));
+          return of(url.includes('CCC') ? { chart: { result: [] } } : chart(365));
+        } } },
         { provide: StockAnalysisService, useValue: { analyze: (symbol: string, daily: any[], weekly: any[] | undefined, tf: string) => {
           calls.push({ symbol, dailyLen: daily.length, weeklyLen: weekly?.length, tf });
           return { symbol, timeframe: tf, signal: symbol === 'AAA' ? 'STRONG BUY' : 'NEUTRAL', confidence: 80, entry: 1, stopLoss: 1, target1: 1, rrRatio: '1:2' } as any;
@@ -63,6 +75,50 @@ describe('StockScannerService', () => {
     await run;
     expect(svc.done()).toBeLessThan(3);
     expect(svc.note()).toContain('Stopped');
+  }, 10_000);
+
+  it('scans the NIFTY 500 list from the lists file, keeping the app\'s own name and sector for its stocks', async () => {
+    const svc = TestBed.inject(StockScannerService);
+    expect(svc.sizeOf('NIFTY500')).toBeNull();
+    await svc.loadLists();
+    expect(svc.sizeOf('POPULAR')).toBe(3);
+    expect(svc.sizeOf('NIFTY500')).toBe(2);
+    expect(svc.sizeOf('ALL')).toBe(3);
+
+    await svc.start('SWING', 'NIFTY500');
+    expect(svc.universe()).toBe('NIFTY500');
+    expect(svc.total()).toBe(2);
+    expect(requested.filter(u => u.includes('/chart/')).map(u => u.split('/chart/')[1].split('?')[0]).sort()).toEqual(['AAA.NS', 'DDD.NS']);
+    const a = svc.hits().find(h => h.symbol === 'AAA')!;
+    expect(a.name).toBe('Alpha');
+    expect(a.sector).toBe('IT');
+    expect(JSON.parse(localStorage.getItem('tv_scan_v1')!).universe).toBe('NIFTY500');
+  }, 10_000);
+
+  it('scans every main-segment stock for All NSE', async () => {
+    const svc = TestBed.inject(StockScannerService);
+    await svc.start('SWING', 'ALL');
+    expect(svc.total()).toBe(3);
+    expect(svc.done()).toBe(3);
+    expect(requested.some(u => u.includes('/chart/EEE.NS'))).toBeTrue();
+  }, 10_000);
+
+  it('falls back to the app\'s own list, and says so, when the lists file cannot be loaded', async () => {
+    listsFile = null;
+    const svc = TestBed.inject(StockScannerService);
+    await svc.start('SWING', 'ALL');
+    expect(svc.universe()).toBe('POPULAR');
+    expect(svc.total()).toBe(3);
+    expect(svc.note()).toContain('could not be loaded');
+  }, 10_000);
+
+  it('keeps a Stop pressed while the stock list is still loading', async () => {
+    const svc = TestBed.inject(StockScannerService);
+    const run = svc.start('SWING', 'NIFTY500');
+    svc.stop();
+    await run;
+    expect(svc.done()).toBe(0);
+    expect(svc.running()).toBeFalse();
   }, 10_000);
 });
 

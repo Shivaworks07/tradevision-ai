@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { priceText } from '../shared/format';
 import { OHLCV } from './ta-engine.service';
 
 export interface SwingPoint {
@@ -72,7 +73,7 @@ export interface SMCAnalysis {
 @Injectable({ providedIn: 'root' })
 export class SmcEngineService {
 
-  analyze(candles: OHLCV[], symbol: string): SMCAnalysis {
+  analyze(candles: OHLCV[], symbol: string, fmt: (price: number) => string = priceText): SMCAnalysis {
     if (candles.length < 50) {
       return this.emptyAnalysis();
     }
@@ -87,7 +88,7 @@ export class SmcEngineService {
 
     const { trend, bias, biasStrength } = this.determineBias(structureBreaks, orderBlocks);
     const keyLevels = this.buildKeyLevels(orderBlocks, fvgs, liquidityLevels, candles[candles.length-1].close);
-    const entrySetup = this.findEntrySetup(candles, orderBlocks, fvgs, bias, premiumDiscount);
+    const entrySetup = this.findEntrySetup(candles, orderBlocks, fvgs, bias, premiumDiscount, fmt);
     const summary = this.buildSummary(symbol, bias, biasStrength, structureBreaks, orderBlocks, fvgs, liquidityLevels, premiumDiscount, entrySetup);
 
     return {
@@ -384,7 +385,7 @@ export class SmcEngineService {
   // Finds specific high-probability setups
   private findEntrySetup(
     candles: OHLCV[], obs: OrderBlock[], fvgs: FairValueGap[],
-    bias: string, pd: PremiumDiscount | null
+    bias: string, pd: PremiumDiscount | null, fmt: (price: number) => string
   ): string | null {
     const price = candles[candles.length-1].close;
 
@@ -398,11 +399,11 @@ export class SmcEngineService {
       const bullFVGAbove = fvgs.find(f => f.direction === 'BULL' && f.bottom > price);
 
       if (nearBullOB && inDiscount)
-        return `🎯 HIGH PROBABILITY LONG: Price at Bull OB (${nearBullOB.bottom.toFixed(2)}–${nearBullOB.top.toFixed(2)}) in DISCOUNT zone${bullFVGAbove?'. FVG target: '+bullFVGAbove.top.toFixed(2):''}. Enter on bullish confirmation candle.`;
+        return `🎯 HIGH PROBABILITY LONG: Price at Bull OB (${fmt(nearBullOB.bottom)}–${fmt(nearBullOB.top)}) in DISCOUNT zone${bullFVGAbove?'. FVG target: '+fmt(bullFVGAbove.top):''}. Enter on bullish confirmation candle.`;
       if (nearBullOB)
-        return `📍 Potential LONG: At Bull OB (${nearBullOB.bottom.toFixed(2)}–${nearBullOB.top.toFixed(2)}). Wait for mitigation + bullish reaction.`;
+        return `📍 Potential LONG: At Bull OB (${fmt(nearBullOB.bottom)}–${fmt(nearBullOB.top)}). Wait for mitigation + bullish reaction.`;
       if (inDiscount && bullFVGAbove)
-        return `📍 Potential LONG: In discount zone. Bull FVG above at ${bullFVGAbove.bottom.toFixed(2)}–${bullFVGAbove.top.toFixed(2)} is a magnet target.`;
+        return `📍 Potential LONG: In discount zone. Bull FVG above at ${fmt(bullFVGAbove.bottom)}–${fmt(bullFVGAbove.top)} is a magnet target.`;
     }
 
     if (bias === 'BEARISH') {
@@ -414,9 +415,9 @@ export class SmcEngineService {
       const bearFVGBelow = fvgs.find(f => f.direction === 'BEAR' && f.top < price);
 
       if (nearBearOB && inPremium)
-        return `🎯 HIGH PROBABILITY SHORT: Price at Bear OB (${nearBearOB.bottom.toFixed(2)}–${nearBearOB.top.toFixed(2)}) in PREMIUM zone${bearFVGBelow?'. FVG target: '+bearFVGBelow.bottom.toFixed(2):''}. Enter on bearish confirmation candle.`;
+        return `🎯 HIGH PROBABILITY SHORT: Price at Bear OB (${fmt(nearBearOB.bottom)}–${fmt(nearBearOB.top)}) in PREMIUM zone${bearFVGBelow?'. FVG target: '+fmt(bearFVGBelow.bottom):''}. Enter on bearish confirmation candle.`;
       if (nearBearOB)
-        return `📍 Potential SHORT: At Bear OB (${nearBearOB.bottom.toFixed(2)}–${nearBearOB.top.toFixed(2)}). Wait for rejection.`;
+        return `📍 Potential SHORT: At Bear OB (${fmt(nearBearOB.bottom)}–${fmt(nearBearOB.top)}). Wait for rejection.`;
     }
 
     return null;

@@ -267,6 +267,10 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
       const cur = this.currency.currency(); const rate = this.currency.usdToInr();
       if (!this.destroyed && this.candles.length>0 && this.chart) {
         try { this.rebuildChart(); } catch(e) { console.warn('Chart rebuild',e); }
+        // These two panels write prices inside sentences, so they are written again in the new currency.
+        if (this.smcAnalysis) this.smcAnalysis = this.smc.analyze(this.candles, this.selectedSymbol, this.getPriceFormatter());
+        if (this.vpAnalysis)  this.vpAnalysis  = this.vp.analyze(this.candles, undefined, this.getPriceFormatter());
+        this.cdr.markForCheck();
       }
     });
   }
@@ -699,7 +703,7 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
         this.updateRSIChart();
         this.updateMACDChart();
         // Regime + SMC + volume profile + higher timeframes: the same call the crypto scanner makes.
-        const a = this.cryptoAnalysis.analyze(this.selectedSymbol, base, this.selectedInterval, htf1, htf2);
+        const a = this.cryptoAnalysis.analyze(this.selectedSymbol, base, this.selectedInterval, htf1, htf2, this.getPriceFormatter());
         this.regimeState = a.regime;
         this.smcAnalysis = a.smc;
         this.vpAnalysis  = a.vp;
@@ -820,16 +824,7 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
     }}});
   }
 
-  formatPrice(usdPrice:number):string{
-    const rate=this.currency.currency()==='INR'?this.currency.usdToInr():1;
-    const sym=this.currency.currency()==='INR'?'₹':'$';
-    const p=usdPrice*rate;
-    if(p>=10000000)return`${sym}${(p/10000000).toFixed(2)}Cr`;
-    if(p>=100000)return`${sym}${(p/100000).toFixed(2)}L`;
-    if(p>=1000)return`${sym}${p.toLocaleString('en',{maximumFractionDigits:2})}`;
-    if(p>=1)return`${sym}${p.toFixed(4)}`;
-    return`${sym}${p.toFixed(6)}`;
-  }
+  formatPrice(usdPrice:number):string{ return this.currency.formatPrice(usdPrice); }
 
   getPriceFormatter(){return(v:number)=>this.formatPrice(v);}
 

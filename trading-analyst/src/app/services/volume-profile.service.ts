@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { priceText } from '../shared/format';
 import { OHLCV } from './ta-engine.service';
 
 export interface VolumeBucket {
@@ -33,7 +34,7 @@ export interface VolumeProfile {
 @Injectable({ providedIn: 'root' })
 export class VolumeProfileService {
 
-  analyze(candles: OHLCV[], numBuckets = 50): VolumeProfile {
+  analyze(candles: OHLCV[], numBuckets = 50, fmt: (price: number) => string = priceText): VolumeProfile {
     if (candles.length < 20) return this.emptyProfile(candles);
 
     const price  = candles[candles.length-1].close;
@@ -122,7 +123,7 @@ export class VolumeProfileService {
       price < pocBucket.priceLevel && priceLocation === 'BELOW_VAL' ? 'BEARISH' : 'NEUTRAL';
 
     const tradingLevels = this.buildTradingLevels(pocBucket.priceLevel, vah, val, hvns, price);
-    const interpretation = this.buildInterpretation(price, pocBucket.priceLevel, vah, val, priceLocation, nearestHVN, nearestLVN, hvns, lvns);
+    const interpretation = this.buildInterpretation(price, pocBucket.priceLevel, vah, val, priceLocation, nearestHVN, nearestLVN, hvns, lvns, fmt);
 
     return {
       poc: +pocBucket.priceLevel.toFixed(4),
@@ -172,20 +173,20 @@ export class VolumeProfileService {
     return levels.sort((a,b) => Math.abs(a.price-price) - Math.abs(b.price-price));
   }
 
-  private buildInterpretation(price: number, poc: number, vah: number, val: number, location: string, hvn: any, lvn: any, hvns: number[], lvns: number[]): string {
+  private buildInterpretation(price: number, poc: number, vah: number, val: number, location: string, hvn: any, lvn: any, hvns: number[], lvns: number[], fmt: (price: number) => string): string {
     const parts: string[] = [];
 
     if (location === 'ABOVE_VAH')
-      parts.push(`Price ABOVE value area (${vah.toFixed(2)}). Strong bullish — institutions accepted higher prices. VAH becomes support.`);
+      parts.push(`Price ABOVE value area (${fmt(vah)}). Strong bullish — institutions accepted higher prices. VAH becomes support.`);
     else if (location === 'BELOW_VAL')
-      parts.push(`Price BELOW value area (${val.toFixed(2)}). Bearish — institutions rejected lower prices. VAL becomes resistance.`);
+      parts.push(`Price BELOW value area (${fmt(val)}). Bearish — institutions rejected lower prices. VAL becomes resistance.`);
     else
-      parts.push(`Price INSIDE value area (${val.toFixed(2)}–${vah.toFixed(2)}). Balanced market — range-bound between VAL and VAH.`);
+      parts.push(`Price INSIDE value area (${fmt(val)}–${fmt(vah)}). Balanced market — range-bound between VAL and VAH.`);
 
-    parts.push(`POC at ${poc.toFixed(2)} — highest traded price, acts as magnet.`);
+    parts.push(`POC at ${fmt(poc)} — highest traded price, acts as magnet.`);
 
-    if (hvn) parts.push(`Nearest HVN ${hvn.direction === 'ABOVE' ? 'resistance' : 'support'} at ${hvn.price.toFixed(2)} (${hvn.distance.toFixed(1)}% away).`);
-    if (lvn) parts.push(`Nearest LVN at ${lvn.price.toFixed(2)} — thin area, price moves quickly through here.`);
+    if (hvn) parts.push(`Nearest HVN ${hvn.direction === 'ABOVE' ? 'resistance' : 'support'} at ${fmt(hvn.price)} (${hvn.distance.toFixed(1)}% away).`);
+    if (lvn) parts.push(`Nearest LVN at ${fmt(lvn.price)} — thin area, price moves quickly through here.`);
 
     return parts.join(' ');
   }

@@ -262,6 +262,12 @@
     <!-- Trades -->
     <section class="sb-card" aria-labelledby="sb-trades">
       <div class="sb-card-head"><h2 id="sb-trades">Trades</h2></div>
+      @if (weeklyReport() !== null) {
+        <label class="sb-toggle-row sb-weekly">
+          <span><b>Weekly report by email</b><small>Every Saturday from 9 AM: your bots' results after charges, compared with putting the same money in NIFTY 50.</small></span>
+          <input type="checkbox" name="weeklyReport" [ngModel]="weeklyReport()" (ngModelChange)="saveWeeklyReport($event)" class="sb-toggle">
+        </label>
+      }
       <div class="sb-tiles">
         <div class="sb-tile"><span>Open</span><b>{{ v.summary.open }}</b>@if (openPnl(); as p) {<small [class.pos]="p > 0" [class.neg]="p < 0">{{ signedInr(p) }} now</small>}</div>
         <div class="sb-tile"><span>Closed</span><b>{{ v.summary.closed }}</b></div>

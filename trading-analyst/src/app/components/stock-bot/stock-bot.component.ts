@@ -5,6 +5,7 @@ import { HttpErrorResponse } from '@angular/common/http';
 import { Subscription, interval } from 'rxjs';
 import { StockBotService, StockBotSummary, StockBotTrade, StockBotView } from '../../services/stock-bot.service';
 import { LiveDataService, StockPrice } from '../../services/live-data.service';
+import { BrokerService } from '../../services/broker.service';
 import { MarketHoursService } from '../../services/market-hours.service';
 
 /**
@@ -21,6 +22,7 @@ import { MarketHoursService } from '../../services/market-hours.service';
 export class StockBotComponent implements OnInit, OnDestroy {
   private api = inject(StockBotService);
   private data = inject(LiveDataService);
+  private broker = inject(BrokerService);
   private hours = inject(MarketHoursService);
   private refresh?: Subscription;
   private priceTimer?: Subscription;
@@ -81,8 +83,15 @@ export class StockBotComponent implements OnInit, OnDestroy {
   liveOtp = '';
   codeSent = signal(false);
 
+  /** Null until the saved choice is known, so the switch never shows a guess. */
+  weeklyReport = signal<boolean | null>(null);
+
   ngOnInit() {
     this.load();
+    this.broker.profile().subscribe({
+      next: r => this.weeklyReport.set(!!r?.data?.weeklyReportEmail),
+      error: () => { /* the switch stays hidden */ },
+    });
     // Follow the bot while the page is open; it acts every 5 minutes.
     this.refresh = interval(60_000).subscribe(() => { if (!this.busy()) this.load(false); });
     this.priceTimer = interval(15_000).subscribe(() => { if (this.nseOpen() && !document.hidden) this.loadPrices(); });
@@ -223,6 +232,17 @@ export class StockBotComponent implements OnInit, OnDestroy {
     this.api.disconnect().subscribe({
       next: r => { this.done(r.message); this.apply(r.data); this.testResult.set(null); },
       error: e => this.fail(e),
+    });
+  }
+
+  saveWeeklyReport(enabled: boolean) {
+    this.weeklyReport.set(enabled);
+    this.broker.saveWeeklyReport(enabled).subscribe({
+      next: r => {
+        if (!r.success) this.weeklyReport.set(!enabled);
+        this.flash(r.success ? 'ok' : 'error', r.message);
+      },
+      error: e => { this.weeklyReport.set(!enabled); this.fail(e); },
     });
   }
 

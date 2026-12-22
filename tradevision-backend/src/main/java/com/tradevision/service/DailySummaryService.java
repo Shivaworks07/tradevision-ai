@@ -134,15 +134,15 @@ public class DailySummaryService {
         return out.toString();
     }
 
-    private static LocalDateTime serverTime(LocalDate istDay) {
+    static LocalDateTime serverTime(LocalDate istDay) {
         return istDay.atStartOfDay(IST).withZoneSameInstant(ZoneId.systemDefault()).toLocalDateTime();
     }
 
-    private static String plain(BigDecimal v) {
+    static String plain(BigDecimal v) {
         return new DecimalFormat("#,##0.00").format(v);
     }
 
-    private static String signed(BigDecimal v) {
+    static String signed(BigDecimal v) {
         return (v.signum() > 0 ? "+" : "") + plain(v);
     }
 }

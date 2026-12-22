@@ -130,6 +130,7 @@ export class BrokerSettingsComponent implements OnInit {
   // Alert webhook
   alertWebhookUrl = '';
   dailySummaryEmail = false;
+  weeklyReportEmail = false;
 
   ngOnInit() {
     this.refreshList();
@@ -137,6 +138,7 @@ export class BrokerSettingsComponent implements OnInit {
       next: (r: any) => {
         this.alertWebhookUrl = r?.data?.alertWebhookUrl || '';
         this.dailySummaryEmail = !!r?.data?.dailySummaryEmail;
+        this.weeklyReportEmail = !!r?.data?.weeklyReportEmail;
       },
       error: () => { /* the field stays empty; saving still works */ }
     });
@@ -564,6 +566,19 @@ export class BrokerSettingsComponent implements OnInit {
     this.broker.saveAlertWebhook(this.alertWebhookUrl.trim()).subscribe({
       next: (r: any) => this.show(r.success ? 'ok' : 'error', r.message),
       error: (e) => this.show('error', e?.error?.message || 'Could not save the webhook.')
+    });
+  }
+
+  saveWeeklyReport(enabled: boolean) {
+    this.broker.saveWeeklyReport(enabled).subscribe({
+      next: (r: any) => {
+        if (!r.success) this.weeklyReportEmail = !enabled;
+        this.show(r.success ? 'ok' : 'error', r.message);
+      },
+      error: (e) => {
+        this.weeklyReportEmail = !enabled;
+        this.show('error', e?.error?.message || 'Could not change the weekly report.');
+      }
     });
   }
 

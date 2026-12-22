@@ -111,6 +111,7 @@
 .pos { color:var(--tv-green); }
 .neg { color:var(--tv-red); }
 
+label.sb-weekly { display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:16px; }
 .sb-live-note { margin:0;font-size:12px;line-height:1.5;color:var(--tv-text-2); }
 .sb-live-dot { display:inline-block;width:8px;height:8px;margin-right:5px;border-radius:50%;background:var(--tv-text-2);
   &.on { background:var(--tv-green); } }

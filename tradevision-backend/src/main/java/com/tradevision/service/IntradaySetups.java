@@ -14,8 +14,8 @@ import java.util.OptionalDouble;
 /**
  * The intraday stock bot's opening-range breakout and its two market checks, worked out from
  * finished 5- or 15-minute candles. Replayed over 51 past trading days of Nifty 100 15-minute
- * candles, these rules made a little before Angel One's charges and still lost after them, though
- * far less than the signal engine's calls did. Paper trading only.
+ * candles, these rules came out close to zero after Angel One's charges, where the signal engine's
+ * calls lost clearly. Too few trades to call it an edge. Paper trading only.
  * <ul>
  *   <li>Opening range: the high and low of the candles from 9:15 to 9:30 AM.</li>
  *   <li>Breakout: the newest finished candle closes above that high on 1.5x or more of the

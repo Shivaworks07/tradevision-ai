@@ -227,6 +227,14 @@ class StockBotIntradayTest {
     }
 
     @Test
+    void intradayBrokerageIsATenthOfAPercentBetween5And20Rupees() {
+        // Angel One's published rate: lower of ₹20 or 0.1% per order, minimum ₹5; plus 18% GST, STT and exchange fees.
+        assertThat(StockBotCharges.intradayBuy(1_000)).isBetween(5.9, 6.1);
+        assertThat(StockBotCharges.intradayBuy(5_000) + StockBotCharges.intradaySell(5_000)).isBetween(13.0, 14.5);
+        assertThat(StockBotCharges.intradayBuy(100_000)).isBetween(23.6, 31.0);   // brokerage capped at ₹20
+    }
+
+    @Test
     void theDailyLossLimitCountsIntradayChargesAtIntradayRates() {
         assertThat(StockBotCharges.intradayBuy(10_000) + StockBotCharges.intradaySell(10_000))
             .isLessThan(StockBotCharges.buy(10_000) + StockBotCharges.sell(10_000));

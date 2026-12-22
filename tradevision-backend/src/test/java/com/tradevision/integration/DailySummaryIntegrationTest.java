@@ -55,6 +55,7 @@ class DailySummaryIntegrationTest {
     }
 
     @Autowired DailySummaryService service;
+    @Autowired com.tradevision.service.WeeklyReportService weekly;
     @Autowired UserRepository users;
     @Autowired BrokerCredentialRepository credentials;
     @Autowired PositionRepository positions;
@@ -159,5 +160,29 @@ class DailySummaryIntegrationTest {
         service.sendDue();
         verify(email, times(2)).sendAlert(eq("trader@example.com"), any(), any());
         assertThat(users.findById(userId).orElseThrow().getDailySummarySentOn()).isEqualTo(LocalDate.of(2026, 12, 18));
+    }
+
+    @Test
+    @DisplayName("The weekly report goes out once for a weekend, only to people who turned it on, and a failed send is retried")
+    void weeklyReportOncePerWeek() {
+        ReflectionTestUtils.setField(weekly, "clock", Clock.fixed(ZonedDateTime.of(2026, 12, 19, 9, 5, 0, 0, IST).toInstant(), ZoneId.of("UTC")));
+        weekly.sendDue();
+        verify(email, never()).sendAlert(any(), any(), any());   // daily is on, weekly is not
+
+        User user = users.findById(userId).orElseThrow();
+        user.setWeeklyReportEmail(true);
+        users.save(user);
+        when(email.sendAlert(any(), any(), any())).thenReturn(false, true);
+        weekly.sendDue();
+        assertThat(users.findById(userId).orElseThrow().getWeeklyReportSentFor()).isNull();
+        weekly.sendDue();
+        weekly.sendDue();
+
+        var body = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(email, times(2)).sendAlert(eq("trader@example.com"), eq("Your TradeVision 360 bots: week of 12 Dec to 18 Dec 2026"), body.capture());
+        assertThat(body.getValue()).contains("CRYPTO BOT (paper, paper)")
+            .contains("That week: 4 trades closed (3 won, 1 lost), +650.50 USDT.")
+            .contains("Too early to judge");
+        assertThat(users.findById(userId).orElseThrow().getWeeklyReportSentFor()).isEqualTo(LocalDate.of(2026, 12, 19));
     }
 }

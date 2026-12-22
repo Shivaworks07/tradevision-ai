@@ -18,5 +18,6 @@ public class UserDto {
     // account's current value.
     private String alertWebhookUrl;
     private boolean dailySummaryEmail;
+    private boolean weeklyReportEmail;
     private String role;
 }

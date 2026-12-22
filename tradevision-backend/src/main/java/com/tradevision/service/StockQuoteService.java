@@ -90,6 +90,11 @@ public class StockQuoteService {
         return fetch(chartUri(yahooSymbol, range), label);
     }
 
+    /** Two years of hourly NIFTY 50 candles: what the index was worth at the time of any recent trade. */
+    public Optional<Quote> niftyHourly() {
+        return fetch(chartUri("^NSEI", "2y", "60m"), "NIFTY 50");
+    }
+
     private Optional<Quote> fetch(java.net.URI uri, String label) {
         if (yahoo.isBlocked()) {
             log.debug("[StockBot] {}: skipped, Yahoo is limiting this server for {}s more", label, yahoo.blockedSecondsLeft());

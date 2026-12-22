@@ -1,3 +1,4 @@
+import { Router } from '@angular/router';
 import { cssColor, chartTheme, ThemeService } from '../../services/theme.service';
 import { Component, Input, OnChanges, SimpleChanges, ViewChild, ElementRef, AfterViewInit, OnDestroy, inject, effect, ChangeDetectionStrategy } from '@angular/core';
 
@@ -26,6 +27,9 @@ export interface ChartTradeLevels {
   direction?: 'LONG' | 'SHORT' | 'WAIT';
 }
 
+const STOCK_TF_KEY = 'tv_stock_chart_tf';
+const STOCK_TF_KEYS = ['1m', '5m', '15m', '30m', '1h', '1mo', '3mo', '6mo', '1y'];
+
 @Component({
     selector: 'app-stock-chart',
     imports: [],
@@ -47,6 +51,7 @@ export interface ChartTradeLevels {
             <button [class.active]="activeTf===r.key" (click)="setTimeframe(r.key)">{{r.label}}</button>
           }
         </div>
+        <button class="sc-alert" (click)="setAlert()" [disabled]="!candles.length" title="Get told when it reaches a price" aria-label="Set a price alert">🔔</button>
         <button class="sc-close" (click)="close()">✕</button>
       </div>
       @if (loading) {
@@ -92,6 +97,8 @@ export interface ChartTradeLevels {
     .sc-live { margin-left:8px; color:var(--tv-green); font-size:11px; font-weight:700; animation:blink 1.6s ease-in-out infinite; }
     .sc-closed { margin-left:8px; color:var(--tv-text-3); font-size:11px; font-weight:500; }
     @keyframes blink { 50% { opacity:.4; } }
+    .sc-alert { background:none; border:1px solid var(--tv-line); border-radius:6px; color:var(--tv-text-2); cursor:pointer; font-size:13px; min-width:30px; min-height:28px;
+      &:hover:not(:disabled) { border-color:var(--tv-cyan); } &:disabled { opacity:.4; cursor:default; } }
     .sc-close { background:none; border:none; color:var(--tv-text-3); cursor:pointer; font-size:14px; &:hover { color:var(--tv-red); } }
     .sc-loading { display:flex; align-items:center; gap:8px; padding:20px; color:var(--tv-text-2); font-size:12px; }
     .sc-spin { width:14px; height:14px; border:2px solid var(--tv-line); border-top-color:var(--tv-orange); border-radius:50%; animation:spin 0.8s linear infinite; }
@@ -140,7 +147,8 @@ export class StockChartComponent implements OnChanges, AfterViewInit, OnDestroy 
     { key: '1y',  label: '1Y', range: '1y',  interval: '1d' },
   ];
 
-  activeTf = '15m';
+  /** The timeframe last picked on any stock chart, so the next chart opens on it. */
+  activeTf = StockChartComponent.savedTf();
   loading = false;
   error   = '';
 
@@ -179,14 +187,34 @@ export class StockChartComponent implements OnChanges, AfterViewInit, OnDestroy 
   intervalLabel(): string { return this.intradayTfs.find(t => t.key === this.activeTf)?.label ?? ''; }
   rangeLabel(): string { return this.dailyRanges.find(r => r.key === this.activeTf)?.label ?? '3M'; }
 
-  setTimeframe(key: string) { this.activeTf = key; this.loadData(); }
+  setTimeframe(key: string) {
+    this.activeTf = key;
+    try { localStorage.setItem(STOCK_TF_KEY, key); } catch {}
+    this.loadData();
+  }
+
+  private static savedTf(): string {
+    try {
+      const k = localStorage.getItem(STOCK_TF_KEY);
+      return k && STOCK_TF_KEYS.includes(k) ? k : '15m';
+    } catch { return '15m'; }
+  }
   close() { this.stopLive(); this.chart?.remove(); this.chart=null; }
+
+  private router = inject(Router);
+  /** Opens Alerts with this stock (or index) and its last price filled in. */
+  setAlert() {
+    const last = this.candles[this.candles.length - 1]?.close;
+    const symbol = this.symbol.replace(/\.NS$/, '');
+    this.router.navigate(['/app/alerts'], { queryParams: { market: 'STOCK', symbol, name: this.name(),
+      ...(last ? { price: +last.toFixed(2) } : {}) } });
+  }
 
   // ── Live updates: while NSE is open the newest candles are read again every few seconds
   // and merged in, so the forming candle moves and a new one starts on time. ──
   readonly hours = inject(MarketHoursService);
   live = false;
-  private candles: { time: number; open: number; high: number; low: number; close: number }[] = [];
+  candles: { time: number; open: number; high: number; low: number; close: number }[] = [];
   private liveTimer?: ReturnType<typeof setInterval>;
   private liveSub?: Subscription;
   /** Bumped on every full load, so a slow answer for an earlier timeframe is dropped. */

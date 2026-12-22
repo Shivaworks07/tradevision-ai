@@ -168,7 +168,7 @@ export class LiveDataService {
     {sym:'CEATLTD.NS',    name:'CEAT',                   sector:'Auto Ancil'},
     {sym:'PERSISTENT.NS', name:'Persistent Systems',     sector:'IT'},
     {sym:'MPHASIS.NS',    name:'Mphasis',                sector:'IT'},
-    {sym:'LTIM.NS',       name:'LTIMindtree',            sector:'IT'},
+    {sym:'LTM.NS',        name:'LTIMindtree',            sector:'IT'},
     {sym:'COFORGE.NS',    name:'Coforge',                sector:'IT'},
     {sym:'KPITTECH.NS',   name:'KPIT Technologies',      sector:'IT'},
     {sym:'TATAELXSI.NS',  name:'Tata Elxsi',             sector:'IT'},

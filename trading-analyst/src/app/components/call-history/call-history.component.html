@@ -40,11 +40,11 @@
                   }
                 </div>
                 <div class="cr-levels">
-                  <span class="cl-item entry">E: {{c.entryPrice | number:'1.2-4'}}</span>
-                  <span class="cl-item sl">SL: {{c.stopLoss | number:'1.2-4'}}</span>
-                  <span class="cl-item t1">T1: {{c.target1 | number:'1.2-4'}}</span>
-                  <span class="cl-item t2">T2: {{c.target2 | number:'1.2-4'}}</span>
-                  <span class="cl-item t3">T3: {{c.target3 | number:'1.2-4'}}</span>
+                  <span class="cl-item entry">E: {{price(c.entryPrice)}}</span>
+                  <span class="cl-item sl">SL: {{price(c.stopLoss)}}</span>
+                  <span class="cl-item t1">T1: {{price(c.target1)}}</span>
+                  <span class="cl-item t2">T2: {{price(c.target2)}}</span>
+                  <span class="cl-item t3">T3: {{price(c.target3)}}</span>
                 </div>
                 <!-- Signal Timeline -->
                 @if (c.result !== 'PENDING') {

@@ -1,5 +1,6 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
+import { CurrencyService } from '../../services/currency.service';
 import { WatchlistComponent } from './watchlist.component';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { RouterTestingModule } from '@angular/router/testing';
@@ -33,6 +34,16 @@ describe('WatchlistComponent', () => {
     expect(component.items[0].changed).toBeFalse();
     component.refreshSignals();
     expect(component.items[0].changed).toBeTrue();
+  });
+
+  it('shows crypto prices in the chosen currency and stocks in rupees', () => {
+    const currency = TestBed.inject(CurrencyService);
+    currency.usdToInr.set(90);
+    currency.currency.set('INR');
+    expect(component.priceStr(0.15, 'CRYPTO')).toBe('₹13.5000');
+    expect(component.priceStr(1262.4, 'STOCK')).toBe('₹1,262.4');
+    currency.currency.set('USD');
+    expect(component.priceStr(0.15, 'CRYPTO')).toBe('$0.150000');
   });
 
   it('should show empty state when not logged in', () => {

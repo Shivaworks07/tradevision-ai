@@ -56,6 +56,11 @@ describe('RiskEngineService', () => {
     expect(after.riskAmount).toBeGreaterThan(before.riskAmount);
   });
 
+  it('the stop tip gives the real distance as a percentage, true in any currency', () => {
+    expect(service.calculateRisk(100, 95, 105, 110, 120, 2, 75, 55).recommendations).toContain('SL: 5.00% below entry — DO NOT widen after entry');
+    expect(service.calculateRisk(100, 104, 94, 88, 80, 2, 75, 55).recommendations).toContain('SL: 4.00% above entry — DO NOT widen after entry');
+  });
+
   it('calculateRisk: LONG direction and basic RR/position-size sanity', () => {
     const risk = service.calculateRisk(100, 95, 105, 110, 120, 2, 75, 55);
 

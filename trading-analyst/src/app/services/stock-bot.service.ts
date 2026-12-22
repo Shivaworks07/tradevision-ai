@@ -25,6 +25,8 @@ export interface StockBotTrade {
   status: 'PENDING' | 'OPEN' | 'CLOSING' | 'CLOSED' | 'FAILED';
   requestedQuantity?: number;
   soldQuantity?: number;
+  /** What the shares sold so far brought in, when a sale filled in parts. */
+  soldValue?: number;
   /** True when the exit price is the stop price, because Angel One's fill price could not be found. */
   exitPriceEstimated?: boolean;
   /** Set when the bot could not tell what happened at Angel One and stopped acting on this trade. */

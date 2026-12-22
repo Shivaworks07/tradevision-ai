@@ -307,6 +307,35 @@ export class BrokerSettingsComponent implements OnInit {
     });
   }
 
+  /** An order's state in plain words. */
+  orderStatusText(o: ExecutedOrder): string {
+    switch (o.status) {
+      case 'ACKNOWLEDGED': return o.orderRole === 'OCO_EXIT' ? 'Waiting for target or stop' : 'Waiting to fill';
+      case 'PARTIALLY_FILLED': return 'Partly filled';
+      case 'FILLED': return 'Filled';
+      case 'CREATED': case 'RISK_ACCEPTED': case 'SUBMITTING': return 'Sending';
+      case 'RISK_REJECTED': return 'Blocked by your limits';
+      case 'SUBMISSION_FAILED': return 'Not sent';
+      case 'UNKNOWN': case 'RECONCILIATION_REQUIRED': return 'Checking with Binance';
+      case 'CANCEL_PENDING': return 'Cancelling';
+      case 'CANCELLED': return 'Cancelled';
+      case 'EXPIRED': return 'Expired';
+      case 'REJECTED': return 'Rejected by Binance';
+      default: return o.status;
+    }
+  }
+
+  orderFailed(o: ExecutedOrder): boolean {
+    return ['REJECTED', 'RISK_REJECTED', 'SUBMISSION_FAILED'].includes(o.status);
+  }
+
+  /** What placed the order. Exit orders are saved as MANUAL although the bot places them, so their role comes first. */
+  orderSourceText(o: ExecutedOrder): string {
+    if (o.orderRole === 'OCO_EXIT') return 'Target and stop';
+    if (o.orderRole === 'FLATTEN') return 'Position closed';
+    return o.triggerSource === 'MANUAL' ? 'Placed by you' : 'Bot signal';
+  }
+
   loadHistory(page = 0) {
     this.broker.history(page).subscribe({ next: (r: any) => {
       this.orders.set(r.data?.items || []);

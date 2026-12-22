@@ -22,9 +22,11 @@ export interface AssetBalance { asset: string; free: string; locked: string; }
 
 export interface ExecutedOrder {
   id: string; symbol: string; side: string; type: string;
-  quantity: number; fillPrice: number; brokerOrderId: string;
-  status: string; errorMessage: string; triggerSource: string;
-  stopLossPrice: number; takeProfitPrice: number; placedAt: string;
+  requestedQuantity: number; filledQuantity: number; averageFillPrice: number | null; brokerOrderId: string;
+  status: string; failureReason: string | null; triggerSource: string;
+  /** ENTRY, OCO_EXIT (a position's target and stop pair) or FLATTEN (closing a position); null on old orders. */
+  orderRole?: string | null;
+  createdAt: string;
 }
 
 export interface RiskProfile {

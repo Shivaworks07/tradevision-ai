@@ -85,6 +85,16 @@ describe('BrokerSettingsComponent', () => {
     expect(alerts[0].textContent).toContain('Connect a new key above, or remove this one.');
   });
 
+  it('recent orders: shows amount, time and plain words, and no raw status codes', () => {
+    const o = (over: object) => ({ id: '1', symbol: 'ETHUSDT', side: 'SELL', type: 'OCO', requestedQuantity: 0.1342, filledQuantity: 0,
+      averageFillPrice: null, status: 'ACKNOWLEDGED', orderRole: 'OCO_EXIT', triggerSource: 'MANUAL', createdAt: '2026-12-22T06:02:04.623Z', ...over }) as any;
+    const waiting = o({}), entry = o({ side: 'BUY', type: 'MARKET', orderRole: 'ENTRY', status: 'FILLED', triggerSource: 'SIGNAL', filledQuantity: 0.13, averageFillPrice: 1458.45 });
+    expect([component.orderStatusText(waiting), component.orderSourceText(waiting)]).toEqual(['Waiting for target or stop', 'Target and stop']);
+    expect([component.orderStatusText(entry), component.orderSourceText(entry)]).toEqual(['Filled', 'Bot signal']);
+    expect(component.orderSourceText(o({ orderRole: 'ENTRY' }))).toBe('Placed by you');
+    expect(component.orderFailed(o({ status: 'REJECTED' }))).toBeTrue();
+  });
+
   it('should create', () => {
     fixture.detectChanges();
     http.expectOne(`${environment.apiUrl}/broker/list`).flush({ success: true, data: [] });

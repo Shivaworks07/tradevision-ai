@@ -1,13 +1,19 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { of, throwError } from 'rxjs';
+import { Observable, of, throwError } from 'rxjs';
 import { StockBotComponent } from './stock-bot.component';
 import { StockBotService, StockBotView } from '../../services/stock-bot.service';
+import { LiveDataService, StockPrice } from '../../services/live-data.service';
+import { MarketHoursService } from '../../services/market-hours.service';
 
 describe('StockBotComponent', () => {
   let fixture: ComponentFixture<StockBotComponent>;
   let comp: StockBotComponent;
   let api: jasmine.SpyObj<StockBotService>;
+  let stockPrices: jasmine.Spy<(symbols: string[]) => Observable<Record<string, StockPrice>>>;
+  let nseOpen = true;
+
+  beforeEach(() => { nseOpen = true; stockPrices = jasmine.createSpy('stockPrices').and.returnValue(of({})); });
 
   const baseView = (over: Partial<StockBotView> = {}): StockBotView => ({
     broker: 'ANGEL_ONE', connected: false, live: false, botEnabled: false,
@@ -20,7 +26,9 @@ describe('StockBotComponent', () => {
     api.view.and.returnValue(of(view));
     TestBed.configureTestingModule({
       imports: [StockBotComponent],
-      providers: [provideRouter([]), { provide: StockBotService, useValue: api }],
+      providers: [provideRouter([]), { provide: StockBotService, useValue: api },
+        { provide: LiveDataService, useValue: { stockPrices } },
+        { provide: MarketHoursService, useValue: { nse: () => ({ open: nseOpen }) } }],
     });
     fixture = TestBed.createComponent(StockBotComponent);
     comp = fixture.componentInstance;
@@ -221,9 +229,9 @@ describe('StockBotComponent', () => {
       ],
     }));
     const rows = fixture.nativeElement.querySelectorAll('tbody tr');
-    expect(rows[0].textContent).toContain('Intraday 15m');
-    expect(rows[0].textContent).toContain('Sold before close');
-    expect(rows[1].textContent).toContain('Swing');
+    expect(rows[0].textContent).toContain('Swing');   // the open trade is listed first
+    expect(rows[1].textContent).toContain('Intraday 15m');
+    expect(rows[1].textContent).toContain('Sold before close');
     expect(fixture.nativeElement.querySelector('.sb-by-style').textContent).toContain('Intraday');
   });
 
@@ -240,9 +248,9 @@ describe('StockBotComponent', () => {
     }));
     const rows = fixture.nativeElement.querySelectorAll('tbody tr');
     expect(rows.length).toBe(2);
-    expect(rows[0].textContent).toContain('Target hit');
-    expect(rows[0].textContent).toContain('+₹105');
-    expect(rows[1].textContent).toContain('Sell now');
+    expect(rows[0].textContent).toContain('Sell now');   // the open trade is listed first
+    expect(rows[1].textContent).toContain('Target hit');
+    expect(rows[1].textContent).toContain('+₹105');
     expect(comp.statusLabel({ ...comp.view()!.trades[0], status: 'OPEN', entryConfirmed: false })).toBe('Buying');
   });
 
@@ -279,5 +287,75 @@ describe('StockBotComponent', () => {
     expect(el.querySelector('.sb-chip.halt')?.textContent).toContain('Halted');
     expect(el.textContent).toContain('makes no new buys');
     expect(el.querySelector('.sb-est')).not.toBeNull();
+  });
+
+  describe('live prices', () => {
+    const trade = (over: object) => ({ id: 'a', live: false, symbol: 'INFY', quantity: 4, entryPrice: 1000, entryConfirmed: true,
+      stopLoss: 950, target: 1100, confidence: 80, signal: 'BUY', status: 'OPEN', openedAt: '2026-12-21T05:30:00Z', ...over }) as any;
+    const price = (p: number, changePct: number | null = 1.5) => ({ price: p, changePct, time: Date.parse('2026-12-22T10:00:00Z') });
+    const cells = (row = 0) => Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('.sb-table tbody tr')[row].querySelectorAll('td'))
+      .map(c => Array.from(c.childNodes).filter(n => n.nodeType !== Node.COMMENT_NODE).map(n => (n.textContent ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' '));
+    const tile = () => (fixture.nativeElement as HTMLElement).querySelector('.sb-tile')!.textContent!.replace(/\s+/g, ' ').trim();
+
+    it('lists open trades first with the live price, the distance to stop and target, and the profit so far', () => {
+      stockPrices.and.returnValue(of({ INFY: price(1020) }));
+      create(baseView({ trades: [trade({ id: 'b', symbol: 'TCS', status: 'CLOSED', quantity: 0, soldQuantity: 4, exitPrice: 1100, pnl: 400 }), trade({})],
+        summary: { open: 1, closed: 1, wins: 1, pnl: 400, winRate: 100 } }));
+      expect(stockPrices).toHaveBeenCalledOnceWith(['INFY']);
+      const c = cells();
+      expect(c[3]).toBe('₹1,020 +1.50% today');
+      expect(c[4]).toBe('₹950 6.9% away');
+      expect(c[5]).toBe('₹1,100 7.8% away');
+      expect(c[6]).toBe('+₹80 +2.00% so far');
+      expect(cells(1)[1]).toBe('4');   // 0 are still held, but 4 were traded
+      expect(cells(1)[3]).toBe('₹1,100 sold');
+      expect(cells(1)[6]).toBe('+₹400');
+      expect(tile()).toBe('Open1+₹80 now');
+    });
+
+    it('says when a level is reached, and shows no total while a price is missing', () => {
+      stockPrices.and.returnValue(of({ INFY: price(940, null) }));
+      create(baseView({ trades: [trade({}), trade({ id: 'b', symbol: 'TCS' })], summary: { open: 2, closed: 0, wins: 0, pnl: 0, winRate: null } }));
+      expect(cells()[3]).toBe('₹940');
+      expect(cells()[4]).toBe('₹950 reached');
+      expect(cells()[6]).toBe('−₹240 −6.00% so far');
+      expect(cells(1)[3]).toBe('—');
+      expect(tile()).toBe('Open2');
+    });
+
+    it('counts the part of a position that is already sold', () => {
+      stockPrices.and.returnValue(of({ INFY: price(1020) }));
+      create(baseView({ trades: [trade({ quantity: 3, soldQuantity: 1, soldValue: 1010 })] }));
+      expect(comp.livePnl(comp.view()!.trades[0])).toBe(70);
+    });
+
+    it('updates every 15 seconds while NSE is open and keeps the last price when a request fails', () => {
+      jasmine.clock().install();
+      try {
+        stockPrices.and.returnValue(of({ INFY: price(1020) }));
+        create(baseView({ trades: [trade({})] }));
+        stockPrices.and.returnValue(of({ INFY: price(1030) }));
+        jasmine.clock().tick(15_000); fixture.detectChanges();
+        expect(cells()[3]).toContain('₹1,030');
+        stockPrices.and.returnValue(of({}));
+        jasmine.clock().tick(15_000); fixture.detectChanges();
+        expect(cells()[3]).toContain('₹1,030');
+        expect(stockPrices).toHaveBeenCalledTimes(3);
+      } finally { fixture.destroy(); jasmine.clock().uninstall(); }
+    });
+
+    it('loads the last price once while NSE is closed and says so', () => {
+      nseOpen = false;
+      jasmine.clock().install();
+      try {
+        stockPrices.and.returnValue(of({ INFY: price(1020) }));
+        create(baseView({ trades: [trade({})] }));
+        jasmine.clock().tick(45_000);
+        expect(stockPrices).toHaveBeenCalledTimes(1);
+        const text = (fixture.nativeElement as HTMLElement).textContent!;
+        expect(text).toContain('Last / exit price');
+        expect(text).toContain('NSE is closed. Showing the last prices, from 22 Dec');
+      } finally { fixture.destroy(); jasmine.clock().uninstall(); }
+    });
   });
 });

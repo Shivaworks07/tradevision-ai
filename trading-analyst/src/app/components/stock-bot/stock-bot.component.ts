@@ -1,9 +1,11 @@
-import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnDestroy, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Subscription, interval } from 'rxjs';
 import { StockBotService, StockBotSummary, StockBotTrade, StockBotView } from '../../services/stock-bot.service';
+import { LiveDataService, StockPrice } from '../../services/live-data.service';
+import { MarketHoursService } from '../../services/market-hours.service';
 
 /**
  * The stock bot: connect Angel One, choose paper or live, set the limits, and follow the
@@ -18,7 +20,26 @@ import { StockBotService, StockBotSummary, StockBotTrade, StockBotView } from '.
 })
 export class StockBotComponent implements OnInit, OnDestroy {
   private api = inject(StockBotService);
+  private data = inject(LiveDataService);
+  private hours = inject(MarketHoursService);
   private refresh?: Subscription;
+  private priceTimer?: Subscription;
+  private priceRequest?: Subscription;
+
+  /** Latest prices of the shares the bot holds, by symbol. The last good price stays if a request fails. */
+  prices = signal<Record<string, StockPrice>>({});
+  nseOpen = computed(() => this.hours.nse().open);
+  /** Open trades' profit or loss at the latest prices, before charges; null until every one has a price. */
+  openPnl = computed(() => {
+    const open = (this.view()?.trades ?? []).filter(t => t.status === 'OPEN' && this.isHeld(t)).map(t => this.livePnl(t));
+    return open.length && open.every(p => p !== null) ? open.reduce((a, b) => a! + b!, 0) : null;
+  });
+  /** Trades still running first, then finished ones; newest first in each group, as the server sends them. */
+  trades = computed(() => {
+    const done = (t: StockBotTrade) => t.status === 'CLOSED' || t.status === 'FAILED' ? 1 : 0;
+    return [...(this.view()?.trades ?? [])].sort((a, b) => done(a) - done(b));
+  });
+  pricesAt = computed(() => Math.max(0, ...this.held().map(s => this.prices()[s]?.time ?? 0)) || null);
 
   view = signal<StockBotView | null>(null);
   loading = signal(true);
@@ -64,9 +85,24 @@ export class StockBotComponent implements OnInit, OnDestroy {
     this.load();
     // Follow the bot while the page is open; it acts every 5 minutes.
     this.refresh = interval(60_000).subscribe(() => { if (!this.busy()) this.load(false); });
+    this.priceTimer = interval(15_000).subscribe(() => { if (this.nseOpen() && !document.hidden) this.loadPrices(); });
   }
 
-  ngOnDestroy() { this.refresh?.unsubscribe(); }
+  ngOnDestroy() { this.refresh?.unsubscribe(); this.priceTimer?.unsubscribe(); this.priceRequest?.unsubscribe(); }
+
+  /** Symbols of trades whose shares are held now. */
+  private held(): string[] {
+    return [...new Set((this.view()?.trades ?? []).filter(t => this.isHeld(t)).map(t => t.symbol))];
+  }
+
+  isHeld(t: StockBotTrade): boolean { return (t.status === 'OPEN' || t.status === 'CLOSING') && t.entryConfirmed !== false; }
+
+  private loadPrices() {
+    const held = this.held();
+    if (!held.length) return;
+    this.priceRequest?.unsubscribe();
+    this.priceRequest = this.data.stockPrices(held).subscribe(p => this.prices.update(old => ({ ...old, ...p })));
+  }
 
   load(resetForm = true) {
     this.api.view().subscribe({
@@ -77,6 +113,7 @@ export class StockBotComponent implements OnInit, OnDestroy {
 
   private apply(v: StockBotView, resetForm = true) {
     this.view.set(v);
+    if (this.held().some(s => !this.prices()[s])) this.loadPrices();
     if (!resetForm) return;
     this.botEnabled = v.botEnabled;
     this.mode = v.live ? 'LIVE' : 'PAPER';
@@ -231,11 +268,40 @@ export class StockBotComponent implements OnInit, OnDestroy {
     return (v > 0 ? '+' : v < 0 ? '−' : '') + this.inr(Math.abs(v));
   }
 
-  when(iso?: string): string {
+  when(iso?: string | number): string {
     if (!iso) return '—';
     const d = new Date(iso);
     if (isNaN(d.getTime())) return '—';
     return d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  }
+
+  /** All the shares the trade was for: `quantity` is only what is still held, so sold ones are added back. */
+  shares(t: StockBotTrade): number { return t.quantity + (t.soldQuantity || 0); }
+
+  livePrice(t: StockBotTrade): StockPrice | null {
+    return this.isHeld(t) ? this.prices()[t.symbol] ?? null : null;
+  }
+
+  /** An open trade's profit or loss at the latest price, before charges, counting any part already sold. */
+  livePnl(t: StockBotTrade): number | null {
+    const p = t.status === 'OPEN' ? this.livePrice(t) : null;
+    return p ? (t.soldValue || 0) + p.price * t.quantity - t.entryPrice * this.shares(t) : null;
+  }
+
+  livePnlPct(t: StockBotTrade): number {
+    return (this.livePnl(t) ?? 0) / (t.entryPrice * this.shares(t)) * 100;
+  }
+
+  /** How far the latest price is from the stop or target: "3.6% away", or "reached". Empty without a price. */
+  distance(t: StockBotTrade, level: 'stop' | 'target'): string {
+    const p = this.livePrice(t)?.price;
+    if (!p) return '';
+    const gap = (level === 'stop' ? p - t.stopLoss : t.target - p) / p * 100;
+    return gap > 0 ? `${gap.toFixed(1)}% away` : 'reached';
+  }
+
+  signedPct(v: number): string {
+    return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2) + '%';
   }
 
   /** A closed trade's P&L after its estimated charges; null while open or when the server sent no charges. */

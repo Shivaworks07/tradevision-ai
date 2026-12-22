@@ -90,7 +90,7 @@
             <div class="ipo-sym">{{ipo.symbol}} · {{ipo.exchange}}</div>
             <!-- GMP Badge — real value from live source, or honest "not available" -->
             @if (ipo.gmp !== null && ipo.gmpPct !== null) {
-              <div class="gmp-bar">
+              <div class="gmp-bar" [attr.title]="'Grey-market premium from ' + (ipo.gmpSource || ipo.source || 'the source') + ' — unofficial'">
                 <span class="gmp-label">GMP</span>
                 <span class="gmp-val" [style.color]="gmpColor(ipo.gmpPct)">
                   {{ipo.gmp! >= 0 ? '+' : ''}}₹{{ipo.gmp}}
@@ -99,7 +99,7 @@
               </div>
             }
             @if (ipo.gmp === null || ipo.gmpPct === null) {
-              <div class="gmp-na" title="Our IPO data source no longer publishes grey-market premiums, so none is shown rather than a guess.">GMP: not published by source</div>
+              <div class="gmp-na" title="No grey-market premium is published for this IPO yet, so none is shown rather than a guess.">GMP: not published yet</div>
             }
             @if (estListing(ipo); as est) {
               <div class="ipo-est">Est. listing {{formatPrice(est)}} · {{lotGain(ipo)! >= 0 ? '+' : ''}}{{formatPrice(lotGain(ipo)!)}} per lot</div>
@@ -181,10 +181,10 @@
             <div class="im-stat"><div class="ims-l">Min Investment</div><div class="ims-v">{{formatPrice(selectedIpo.priceMax * selectedIpo.lotSize)}}</div></div>
             <div class="im-stat"><div class="ims-l">Issue Size</div><div class="ims-v">{{selectedIpo.issueSize || '—'}}</div></div>
             @if (selectedIpo.gmp !== null) {
-              <div class="im-stat"><div class="ims-l">GMP</div><div class="ims-v" [style.color]="gmpColor(selectedIpo.gmpPct)">{{selectedIpo.gmp! >= 0 ? '+' : ''}}₹{{selectedIpo.gmp}} ({{selectedIpo.gmpPct}}%)</div></div>
+              <div class="im-stat"><div class="ims-l">GMP</div><div class="ims-v" [style.color]="gmpColor(selectedIpo.gmpPct)">{{selectedIpo.gmp! >= 0 ? '+' : ''}}₹{{selectedIpo.gmp}}@if (selectedIpo.gmpPct !== null) { ({{selectedIpo.gmpPct}}%)}@if (selectedIpo.gmpSource) {<span class="ims-src"> · {{selectedIpo.gmpSource}}</span>}</div></div>
             }
             @if (selectedIpo.gmp === null) {
-              <div class="im-stat"><div class="ims-l">GMP</div><div class="ims-v" style="color:var(--tv-text-3)">Not published by source</div></div>
+              <div class="im-stat"><div class="ims-l">GMP</div><div class="ims-v" style="color:var(--tv-text-3)">Not published yet</div></div>
             }
             @if (estListing(selectedIpo); as est) {
               <div class="im-stat"><div class="ims-l">Est. listing price</div><div class="ims-v">{{formatPrice(est)}}</div></div>

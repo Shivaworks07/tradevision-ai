@@ -16,6 +16,7 @@ public class IpoItem {
     private int    lotSize;
     private Double gmp;           // nullable — unofficial grey market premium
     private Double gmpPct;
+    private String gmpSource;     // who published the GMP, when it is not the main source
     private String status;        // OPEN | UPCOMING | CLOSED | LISTED — computed from dates
     private String category;
     private String issueSize;

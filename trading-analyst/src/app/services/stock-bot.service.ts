@@ -18,6 +18,8 @@ export interface StockBotTrade {
   target: number;
   confidence: number;
   signal: string;
+  /** How an intraday trade was chosen: an opening-range BREAKOUT (no confidence score) or the signal engine's buy call. */
+  setup?: 'BREAKOUT' | 'SIGNAL';
   source?: 'STARRED' | 'NIFTY100';
   /** PENDING: buy sent, waiting for Angel One. CLOSING: sell sent, waiting for Angel One. */
   status: 'PENDING' | 'OPEN' | 'CLOSING' | 'CLOSED' | 'FAILED';
@@ -59,6 +61,15 @@ export interface StockBotView {
   intradayMaxPerTradeInr?: number;
   intradayMaxOpenTrades?: number;
   intradayMinConfidence?: number;
+  /** BREAKOUT: buys today's first close above the 9:15 to 9:30 AM range, until breakoutLastBuy. SIGNAL: confident buy calls. */
+  intradayEntry?: 'BREAKOUT' | 'SIGNAL';
+  /** Intraday buys only while 60% of the Nifty 100 trade above their opening price. */
+  intradayBreadthFilter?: boolean;
+  /** Intraday buys only above today's VWAP. */
+  intradayVwapFilter?: boolean;
+  /** Intraday buys only when 1-hour candles also make a buy call. */
+  intradayHourTrendFilter?: boolean;
+  breakoutLastBuy?: string;
   /** IST times: no new intraday buys from intradayLastBuy; every intraday trade is sold from squareOffAt. */
   intradayLastBuy?: string;
   squareOffAt?: string;
@@ -85,11 +96,17 @@ export interface StockBotView {
   lastRunChecks?: { level: 'BLOCK' | 'SKIP' | 'INFO'; text: string }[];
   marketOpen: boolean;
   trades: StockBotTrade[];
+  /** Estimated Angel One charges on each closed trade, by trade id. */
+  tradeCharges?: Record<string, number>;
   summary: StockBotSummary;
   summaryByStyle?: { SWING: StockBotSummary; INTRADAY: StockBotSummary };
 }
 
-export interface StockBotSummary { open: number; closed: number; wins: number; pnl: number; winRate: number | null }
+export interface StockBotSummary {
+  open: number; closed: number; wins: number; pnl: number; winRate: number | null;
+  /** Estimated charges on the closed trades, the P&L after them, and the trades that made money after them. */
+  charges?: number; netPnl?: number; netWins?: number;
+}
 
 export interface StockBotSettings {
   botEnabled?: boolean;
@@ -104,6 +121,10 @@ export interface StockBotSettings {
   intradayMaxPerTradeInr?: number;
   intradayMaxOpenTrades?: number;
   intradayMinConfidence?: number;
+  intradayEntry?: 'BREAKOUT' | 'SIGNAL';
+  intradayBreadthFilter?: boolean;
+  intradayVwapFilter?: boolean;
+  intradayHourTrendFilter?: boolean;
   watchList?: 'STARRED' | 'STARRED_NIFTY100';
   niftyTrendFilter?: boolean;
   strengthFilter?: boolean;

@@ -2,7 +2,7 @@
   <header class="sb-header">
     <div>
       <h1>Stock bot</h1>
-      <p>Buys your starred NSE stocks (and, if you choose, the Nifty 100) on confident BUY calls and sells at the stop-loss, the first target, or when the call turns to SELL. Two styles, each with its own switch: <b>swing</b> trades on daily candles are held for days; <b>intraday</b> trades on 5- or 15-minute candles are always sold the same day. Buys only. It runs on the server every 5 minutes while NSE is open.</p>
+      <p>Buys your starred NSE stocks (and, if you choose, the Nifty 100) on confident BUY calls and sells at the stop-loss, the first target, or when the call turns to SELL. Two styles, each with its own switch: <b>swing</b> trades on daily candles are held for days; <b>intraday</b> trades on 5- or 15-minute candles buy opening-range breakouts (or confident buy calls, if you choose) and are always sold the same day. Buys only. It runs on the server every 5 minutes while NSE is open.</p>
     </div>
     @if (view(); as v) {
       <div class="sb-chips">
@@ -139,7 +139,7 @@
         <fieldset class="sb-style full">
           <legend>
             <label class="sb-toggle-row">
-              <span><b>Intraday trades</b><small>Short candles. Bought from 9:30 AM to {{ clock(v.intradayLastBuy) || '2:45 PM' }}, always sold from {{ clock(v.squareOffAt) || '3:15 PM' }}, never held overnight. Paper mode only for now.</small></span>
+              <span><b>Intraday trades</b><small>Short candles. Bought from 9:30 AM to {{ intradayEntry === 'BREAKOUT' ? (clock(v.breakoutLastBuy) || '11:15 AM') : (clock(v.intradayLastBuy) || '2:45 PM') }}, always sold from {{ clock(v.squareOffAt) || '3:15 PM' }}, never held overnight. Paper mode only for now.</small></span>
               <input type="checkbox" name="intradayEnabled" [(ngModel)]="intradayEnabled" class="sb-toggle" aria-label="Intraday trades">
             </label>
           </legend>
@@ -148,6 +148,19 @@
               <p class="sb-warn" role="note">Intraday runs in paper mode only for now. While live is on, the bot makes no intraday buys.</p>
             }
             <div class="sb-style-fields">
+              <label class="full">How it picks buys
+                <select name="intradayEntry" [(ngModel)]="intradayEntry">
+                  <option value="BREAKOUT">Opening-range breakouts (lost least in testing)</option>
+                  <option value="SIGNAL">Confident buy calls</option>
+                </select>
+                <small class="sb-sub">
+                  @if (intradayEntry === 'BREAKOUT') {
+                    Buys a stock's first candle that closes above its 9:15 to 9:30 AM high on 1.5× its usual volume, until {{ clock(v.breakoutLastBuy) || '11:15 AM' }}. Stop at the low of 9:15 to 9:30, target 2× the risk; sell calls don't close it. Each stock is traded once a day at most.
+                  } @else {
+                    Buys buy calls at or over the minimum confidence, until {{ clock(v.intradayLastBuy) || '2:45 PM' }}, and sells when the call turns to a confident sell.
+                  }
+                </small>
+              </label>
               <label>Candle size
                 <select name="intradayInterval" [(ngModel)]="intradayInterval">
                   <option value="15m">15 minutes (fewer, steadier calls)</option>
@@ -160,9 +173,26 @@
               <label>Most open trades
                 <input name="intradayMaxOpenTrades" type="number" min="1" [max]="v.maxOpenTradesLimit || 15" [(ngModel)]="intradayMaxOpenTrades">
               </label>
-              <label>Minimum confidence (%)
-                <input name="intradayMinConfidence" type="number" min="55" max="95" [(ngModel)]="intradayMinConfidence">
+              @if (intradayEntry === 'SIGNAL') {
+                <label>Minimum confidence (%)
+                  <input name="intradayMinConfidence" type="number" min="55" max="95" [(ngModel)]="intradayMinConfidence">
+                </label>
+              }
+            </div>
+            <div class="sb-intraday-checks">
+              <label class="sb-toggle-row">
+                <span><b>Most stocks rising</b><small>Buys only while 60% or more of the Nifty 100 trade above today's opening price.</small></span>
+                <input type="checkbox" name="intradayBreadthFilter" [(ngModel)]="intradayBreadthFilter" class="sb-toggle">
               </label>
+              <label class="sb-toggle-row">
+                <span><b>Above VWAP</b><small>Buys only stocks trading above today's volume-weighted average price.</small></span>
+                <input type="checkbox" name="intradayVwapFilter" [(ngModel)]="intradayVwapFilter" class="sb-toggle">
+              </label>
+              <label class="sb-toggle-row">
+                <span><b>1-hour trend agrees</b><small>Buys only when the stock's 1-hour candles also make a buy call. Fewer trades.</small></span>
+                <input type="checkbox" name="intradayHourTrendFilter" [(ngModel)]="intradayHourTrendFilter" class="sb-toggle">
+              </label>
+              <p class="sb-sub">Neither way of picking made money after charges on 51 past trading days (October to December 2026), so treat intraday as practice. A ₹5,000 trade costs about ₹28 in charges; brokerage is capped at ₹20 an order, so bigger trades lose a smaller share to them.</p>
             </div>
           }
         </fieldset>
@@ -237,12 +267,16 @@
         <div class="sb-tile"><span>Closed</span><b>{{ v.summary.closed }}</b></div>
         <div class="sb-tile"><span>Win rate</span><b>{{ v.summary.winRate === null ? '—' : v.summary.winRate + '%' }}</b></div>
         <div class="sb-tile"><span>P&amp;L before charges</span><b [class.pos]="v.summary.pnl > 0" [class.neg]="v.summary.pnl < 0">{{ signedInr(v.summary.pnl) }}</b></div>
+        @if (v.summary.netPnl !== undefined) {
+          <div class="sb-tile"><span>Charges (est.)</span><b>{{ v.summary.charges ? '−' + inr(v.summary.charges) : inr(0) }}</b></div>
+          <div class="sb-tile"><span>P&amp;L after charges</span><b [class.pos]="v.summary.netPnl > 0" [class.neg]="v.summary.netPnl < 0">{{ signedInr(v.summary.netPnl) }}</b></div>
+        }
       </div>
       @if (v.summaryByStyle; as by) {
         @if (by.INTRADAY.open + by.INTRADAY.closed > 0) {
           <ul class="sb-by-style" aria-label="Results by style">
-            <li><b>Swing</b> {{ by.SWING.open }} open · {{ by.SWING.closed }} closed · win rate {{ by.SWING.winRate === null ? '—' : by.SWING.winRate + '%' }} · <span [class.pos]="by.SWING.pnl > 0" [class.neg]="by.SWING.pnl < 0">{{ signedInr(by.SWING.pnl) }}</span></li>
-            <li><b>Intraday</b> {{ by.INTRADAY.open }} open · {{ by.INTRADAY.closed }} closed · win rate {{ by.INTRADAY.winRate === null ? '—' : by.INTRADAY.winRate + '%' }} · <span [class.pos]="by.INTRADAY.pnl > 0" [class.neg]="by.INTRADAY.pnl < 0">{{ signedInr(by.INTRADAY.pnl) }}</span></li>
+            <li><b>Swing</b> {{ by.SWING.open }} open · {{ by.SWING.closed }} closed · win rate {{ by.SWING.winRate === null ? '—' : by.SWING.winRate + '%' }} · <span [class.pos]="net(by.SWING) > 0" [class.neg]="net(by.SWING) < 0">{{ signedInr(net(by.SWING)) }}</span>@if (by.SWING.netPnl !== undefined) { <small class="sb-sub-inline">after charges</small> }</li>
+            <li><b>Intraday</b> {{ by.INTRADAY.open }} open · {{ by.INTRADAY.closed }} closed · win rate {{ by.INTRADAY.winRate === null ? '—' : by.INTRADAY.winRate + '%' }} · <span [class.pos]="net(by.INTRADAY) > 0" [class.neg]="net(by.INTRADAY) < 0">{{ signedInr(net(by.INTRADAY)) }}</span>@if (by.INTRADAY.netPnl !== undefined) { <small class="sb-sub-inline">after charges</small> }</li>
           </ul>
         }
       }
@@ -263,14 +297,14 @@
                     <span class="sb-tag" [class.live]="t.live">{{ t.live ? 'Live' : 'Paper' }}</span>
                     <span class="sb-tag" [class.intraday]="t.style === 'INTRADAY'">{{ styleLabel(t) }}</span>
                     @if (t.source === 'NIFTY100') { <span class="sb-tag scan" title="Found by the Nifty 100 scan">Scan</span> }
-                    <small class="sb-sub">{{ when(t.openedAt) }} · {{ t.signal }} {{ t.confidence }}%</small>
+                    <small class="sb-sub">{{ when(t.openedAt) }} · {{ callLabel(t) }}</small>
                   </td>
                   <td>{{ t.quantity }}</td>
                   <td>{{ inr(t.entryPrice) }}</td>
                   <td>{{ inr(t.stopLoss) }}</td>
                   <td>{{ inr(t.target) }}</td>
                   <td>{{ t.status === 'CLOSED' ? inr(t.exitPrice) : '—' }}@if (t.status === 'CLOSED' && t.exitPriceEstimated) {<span class="sb-est" title="Angel One's fill price was not found; this is the stop price">≈</span>}</td>
-                  <td [class.pos]="(t.pnl || 0) > 0" [class.neg]="(t.pnl || 0) < 0">{{ t.status === 'CLOSED' ? signedInr(t.pnl) : '—' }}</td>
+                  <td [class.pos]="(t.pnl || 0) > 0" [class.neg]="(t.pnl || 0) < 0">{{ t.status === 'CLOSED' ? signedInr(t.pnl) : '—' }}@if (netPnl(t); as n) {<small class="sb-sub" [class.pos]="n > 0" [class.neg]="n < 0" title="After estimated Angel One charges">{{ signedInr(n) }} after charges</small>}</td>
                   <td>
                     <span class="sb-status" [attr.data-s]="t.needsReview && t.status !== 'CLOSED' && t.status !== 'FAILED' ? 'REVIEW' : t.status">{{ statusLabel(t) }}</span>
                     @if (t.note) { <small class="sb-sub">{{ t.note }}</small> }

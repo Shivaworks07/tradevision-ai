@@ -1,7 +1,8 @@
 import { environment } from '../../environments/environment';
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable, interval, of, forkJoin, timer } from 'rxjs';
+import { Observable, interval, of, forkJoin, timer, from, throwError, mergeMap, reduce, retry } from 'rxjs';
+import { OHLCV } from './ta-engine.service';
 import { retryWhen, delayWhen, take, tap } from 'rxjs/operators';
 import { switchMap, startWith, map, catchError } from 'rxjs/operators';
 import { currentNseSymbol, yahooStockTicker } from '../shared/symbols';
@@ -586,6 +587,34 @@ export class LiveDataService {
         })))
       );
   }
+
+  /**
+   * Every closed candle from fromMs to now, however many requests that takes (Binance gives 1000 at a time).
+   * Fails if any part cannot be downloaded: a silent hole would make a replay wrong.
+   */
+  getCryptoKlinesSince(symbol: string, tf: string, fromMs: number, onProgress?: (pct: number) => void): Observable<OHLCV[]> {
+    const step = LiveDataService.TF_MS[tf];
+    if (!step) return throwError(() => new Error(`Unknown timeframe ${tf}`));
+    const end = Math.floor(Date.now() / step) * step;   // the candle still forming is left out
+    const starts: number[] = [];
+    for (let t = Math.ceil(fromMs / step) * step; t < end; t += step * 1000) starts.push(t);
+    let done = 0;
+    return from(starts).pipe(
+      // Both ends are given, so pages from before a coin was listed come back empty instead of repeating.
+      mergeMap(t => this.http.get<any[]>(`${environment.binanceUrl}/api/v3/klines?symbol=${symbol}&interval=${tf}`
+        + `&startTime=${t}&endTime=${Math.min(t + step * 1000, end) - 1}&limit=1000`).pipe(
+          retry({ count: 2, delay: 1000 }),
+          tap(() => onProgress?.(Math.round(++done / starts.length * 100))),
+        ), 4),
+      reduce((all, page) => all.concat(page), [] as any[]),
+      map(raw => raw.sort((a, b) => a[0] - b[0]).map(k => ({
+        time: Math.floor(k[0] / 1000), open: parseFloat(k[1]), high: parseFloat(k[2]),
+        low: parseFloat(k[3]), close: parseFloat(k[4]), volume: parseFloat(k[5]),
+      }))),
+    );
+  }
+  private static readonly TF_MS: Record<string, number> =
+    { '15m': 900_000, '30m': 1_800_000, '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000 };
 
   // ── FOREX: all pairs with search ──────────────────────────
   getForexLive(): Observable<LiveQuote[]> {

@@ -115,9 +115,10 @@
           <span>▶ Load & Start Replay</span>
         }
         @if (loading) {
-          <span><span class="mini-spin"></span> Loading…</span>
+          <span><span class="mini-spin"></span> Loading… {{loadPct ? loadPct + '%' : ''}}</span>
         }
       </button>
+      @if (loadError) { <div class="load-error" role="alert">{{loadError}}</div> }
     </div>
     <!-- Fills the space beside the form before a replay is loaded -->
     <aside class="rp-howto">
@@ -141,9 +142,10 @@
       <div class="rp-controls">
         <button class="ctrl-btn" (click)="reset()" title="Reset (R)">⏮</button>
         <button class="ctrl-btn" (click)="stepBack()" title="Previous candle (←)">◀</button>
-        <button class="ctrl-btn play" (click)="play()" [disabled]="playing">▶ Play</button>
-        <button class="ctrl-btn" (click)="stop()" [disabled]="!playing">⏸ Pause</button>
+        <button class="ctrl-btn play" (click)="play()" [disabled]="playing || skipping">▶ Play</button>
+        <button class="ctrl-btn" (click)="stop()" [disabled]="!playing && !skipping">⏸ Pause</button>
         <button class="ctrl-btn" (click)="step()" title="Next candle (→)">▶ Step</button>
+        <button class="ctrl-btn" (click)="skipToEnd()" [disabled]="skipping || currentIdx >= allCandles.length" title="Skip the animation and show the final result">{{skipping ? 'Working…' : '⏭ Show result'}}</button>
         <div class="speed-presets">
           @for (s of SPEED_PRESETS; track s; let i = $index) {
             <button
@@ -153,7 +155,7 @@
         <span class="kbd-hint">Space=Play/Pause · ←→=Step · R=Reset</span>
         <div class="rp-progress">
           <div class="rpp-bar"><div class="rpp-fill" [style.width.%]="progress"></div></div>
-          <span class="rpp-label">{{currentIdx}} / {{allCandles.length}} candles</span>
+          <span class="rpp-label">{{currentIdx | number}} / {{allCandles.length | number}} candles</span>
         </div>
         <button class="change-btn" (click)="loaded=false; stop()">Change Symbol</button>
       </div>
@@ -209,13 +211,14 @@
       }
       <!-- Stats row -->
       <div class="rp-stats">
-        <div class="rps-card"><div class="rpsc-label">Signals</div><div class="rpsc-val">{{wins+losses}}</div></div>
+        <div class="rps-card"><div class="rpsc-label">Trades</div><div class="rpsc-val">{{wins+losses}}</div></div>
         <div class="rps-card win"><div class="rpsc-label">Wins</div><div class="rpsc-val">{{wins}}</div></div>
         <div class="rps-card loss"><div class="rpsc-label">Losses</div><div class="rpsc-val">{{losses}}</div></div>
         <div class="rps-card"><div class="rpsc-label">Win Rate</div><div class="rpsc-val" [style.color]="winRate>=60?'var(--tv-green)':winRate>=50?'var(--tv-gold)':'var(--tv-red)'">{{winRate}}%</div></div>
         <div class="rps-card"><div class="rpsc-label">Avg P&L</div><div class="rpsc-val" [style.color]="avgPnl>=0?'var(--tv-green)':'var(--tv-red)'">{{avgPnl>=0?'+':''}}{{avgPnl}}%</div></div>
         <div class="rps-card"><div class="rpsc-label">Total P&L</div><div class="rpsc-val" [style.color]="totalPnl>=0?'var(--tv-green)':'var(--tv-red)'">{{totalPnl>=0?'+':''}}{{totalPnl | number:'1.1-1'}}%</div></div>
       </div>
+      <p class="rp-note">{{periodLabel}} · Results are after {{costPct}}% fees and slippage per trade. The total puts all the money in every trade. Short (sell) trades are counted here, but a spot account can only buy.</p>
       <!-- Comparison + Export -->
       @if (wins+losses > 0) {
         <div class="rp-comparison">
@@ -224,7 +227,7 @@
             <div class="rpc-col ai">
               <div class="rpc-label">AI Strategy</div>
               <div class="rpc-val" [style.color]="totalPnl>=0?'var(--tv-green)':'var(--tv-red)'">{{totalPnl>=0?'+':''}}{{totalPnl | number:'1.1-1'}}%</div>
-              <div class="rpc-sub">{{wins}} wins · {{winRate}}% WR</div>
+              <div class="rpc-sub">{{wins}} {{wins === 1 ? 'win' : 'wins'}} · {{winRate}}% win rate</div>
             </div>
             <div class="rpc-vs">VS</div>
             <div class="rpc-col bh">
@@ -239,10 +242,10 @@
       <!-- Signal history -->
       @if (history.length) {
         <div class="rp-history">
-          <div class="rph-title">Signal History</div>
-          @for (h of history; track h) {
-            <div class="rph-row" [class]="h.result.startsWith('HIT_T')?'win':'loss'">
-              <span class="rph-idx">Bar {{h.idx}}</span>
+          <div class="rph-title">Signal History @if (history.length > HISTORY_SHOWN) { <span>· latest {{HISTORY_SHOWN}} of {{history.length}}, all in the CSV</span> }</div>
+          @for (h of history.slice(0, HISTORY_SHOWN); track h) {
+            <div class="rph-row" [class]="h.pnlPct>0?'win':'loss'">
+              <span class="rph-idx">{{h.time * 1000 | date:'d MMM yy, h:mm a'}}</span>
               <span class="rph-dir" [class.long]="h.call.direction==='LONG'" [class.short]="h.call.direction==='SHORT'">
                 {{h.call.direction==='LONG'?'▲':'▼'}} {{h.call.signal}}
               </span>

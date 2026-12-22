@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { LiveDataService } from './live-data.service';
+import { LiveDataService, dayChange } from './live-data.service';
 
 /**
  * When Binance limits our server, /binance-spot answers 503 with a readable reason. The crypto
@@ -42,5 +42,36 @@ describe('LiveDataService crypto candles', () => {
     expect(out?.length).toBe(1);
     expect(out?.[0].close).toBe(1.5);
     expect(service.binanceLimitedMessage).toBeNull();
+  });
+});
+
+describe('LiveDataService stock prices', () => {
+  let service: LiveDataService;
+  let http: HttpTestingController;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withXhr()), provideHttpClientTesting()] });
+    service = TestBed.inject(LiveDataService);
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  // NIFTY 50 on 22 Dec 2026: NSE published 25,465.20, down 97.35 from 25,562.55.
+  it("uses the feed's own day change, not the close before the requested range", () => {
+    const meta = { regularMarketPrice: 25465.2, chartPreviousClose: 25728.6, regularMarketChangePercent: -0.381, fulldayChange: -97.352 };
+    expect(dayChange(meta)).toBe(-97.352);
+    expect(dayChange({ ...meta, fulldayChange: undefined })).toBeCloseTo(-97.4, 0);
+    expect(dayChange({ regularMarketPrice: 105, chartPreviousClose: 100 })).toBe(5);
+    expect(dayChange({ regularMarketPrice: 105 })).toBe(0);
+  });
+
+  it('shows the real day change on a stock quote', () => {
+    let q: any;
+    service.fetchStockQuote({ sym: 'SBIN.NS', name: 'SBI', sector: '' }).subscribe(r => q = r);
+    http.expectOne(r => r.url.includes('/chart/SBIN.NS'))
+      .flush({ chart: { result: [{ meta: { regularMarketPrice: 1086.2, chartPreviousClose: 1074, fulldayChange: 3.2 } }] } });
+    expect(q.change).toBe(3.2);
+    expect(q.changePct).toBe(0.3);
   });
 });

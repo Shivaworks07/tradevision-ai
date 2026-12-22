@@ -6,6 +6,19 @@ import { retryWhen, delayWhen, take, tap } from 'rxjs/operators';
 import { switchMap, startWith, map, catchError } from 'rxjs/operators';
 import { currentNseSymbol, yahooStockTicker } from '../shared/symbols';
 
+/**
+ * The change since the previous trading day's close. Yahoo's `chartPreviousClose` is the close
+ * before the requested range (and a day behind for the indices), so its own day change comes first.
+ */
+export function dayChange(meta: any): number {
+  const price = meta?.regularMarketPrice;
+  if (Number.isFinite(meta?.fulldayChange)) return meta.fulldayChange;
+  const pct = meta?.regularMarketChangePercent;
+  if (Number.isFinite(pct) && pct > -100) return price - price / (1 + pct / 100);
+  const prev = meta?.previousClose || meta?.chartPreviousClose;
+  return prev ? price - prev : 0;
+}
+
 export interface LiveQuote {
   symbol: string; name: string; price: number;
   change: number; changePct: number;
@@ -332,13 +345,13 @@ export class LiveDataService {
   // ── Fetch single stock quote ──────────────────────────────
   fetchStockQuote(s: { sym: string; name: string; sector: string }): Observable<LiveQuote | null> {
     // Every caller is an NSE stock; renamed symbols (TATAMOTORS → TMPV) still find their prices.
-    return this.yfChart(yahooStockTicker(currentNseSymbol(s.sym)), 'range=5d&interval=1d&includePrePost=false&events=div%7Csplit&lang=en-US&region=US').pipe(
+    return this.yfChart(yahooStockTicker(currentNseSymbol(s.sym)), 'range=1d&interval=1d&includePrePost=false&events=div%7Csplit&lang=en-US&region=US').pipe(
       map(data => {
         const meta = data?.chart?.result?.[0]?.meta;
         if (!meta?.regularMarketPrice) return null;
-        const prev = meta.chartPreviousClose || meta.previousClose || meta.regularMarketPrice;
         const price = meta.regularMarketPrice;
-        const chg = price - prev;
+        const chg = dayChange(meta);
+        const prev = price - chg;
         const pct = prev > 0 ? (chg / prev) * 100 : 0;
         return {
           symbol: s.sym.replace('.NS',''), name: s.name, sector: s.sector, exchange: s.sym.endsWith('.BO') ? 'BSE' : 'NSE',
@@ -427,8 +440,8 @@ export class LiveDataService {
         const fmt = (data: any) => {
           const m = data?.chart?.result?.[0]?.meta;
           if (m?.regularMarketPrice) {
-            const prev = m.chartPreviousClose || m.regularMarketPrice;
-            const chg = m.regularMarketPrice - prev;
+            const chg = dayChange(m);
+            const prev = m.regularMarketPrice - chg;
             const pct = prev > 0 ? (chg/prev)*100 : 0;
             return { value: m.regularMarketPrice.toLocaleString('en-IN',{maximumFractionDigits:2}), change:(chg>=0?'+':'')+chg.toFixed(2), pct:(pct>=0?'+':'')+pct.toFixed(2), up:chg>=0, stale: false, lastTradeTime: m.regularMarketTime as number | undefined,
               // Raw numbers, for opening the index's chart and trade call.

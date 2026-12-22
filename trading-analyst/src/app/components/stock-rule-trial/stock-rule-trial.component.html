@@ -1,0 +1,68 @@
+<section class="pt" aria-labelledby="srt-title">
+  <h3 id="srt-title">Monthly stock rules <span class="tag">Paper only</span></h3>
+  <p>Two rules being tried on new prices with no money. Once a month each picks 20 of NSE's 300 most traded companies. <b>12-month winners</b> takes the ones that rose most over the past year. The <b>trained model</b> learned from 13 years of prices. Your bots don't use them.</p>
+  @switch (state()) {
+    @case ('loading') { <p class="msg">Loading…</p> }
+    @case ('error') { <p class="msg">The trial's results couldn't be loaded. Please try again later.</p> }
+    @default {
+      @let t = trial();
+      @if (t?.problem) { <p class="msg" role="alert">{{ t!.problem }}</p> }
+      @if (!t || !t.startedOn) {
+        <p class="msg">The first picks are made after the market closes, once NSE publishes the day's prices (about 7 PM). They will show here.</p>
+      } @else {
+        <p class="msg" role="status"><b>{{ verdict(t) }}</b> First picks made on {{ day(t.startedOn) }}; prices up to {{ day(t.updatedOn!) }}. Next picks in {{ t.nextPickIn }} trading {{ t.nextPickIn === 1 ? 'day' : 'days' }}.</p>
+        <div class="tbl compare" role="table" aria-label="Both rules next to a NIFTY 50 fund">
+          <div class="row th" role="row"><span role="columnheader">₹{{ t.startMoney | number:'1.0-0' }} put in</span><span role="columnheader">Worth now</span><span role="columnheader">Result</span><span role="columnheader">Worst fall</span><span role="columnheader">Holds</span><span role="columnheader">Sold at a profit</span></div>
+          @for (r of t.results; track r.key) {
+            <div class="row" role="row">
+              <b role="cell">{{ name(r.key) }}</b>
+              <span role="cell" class="num"><i>Worth </i>₹{{ r.value | number:'1.0-0' }}</span>
+              <span role="cell" class="num" [class.up]="r.pct > 0" [class.down]="r.pct < 0"><i>Result </i>{{ pct(r.pct) }}</span>
+              <span role="cell" class="num"><i>Worst fall </i>{{ r.worstFallPct ? pct(r.worstFallPct) : '0%' }}</span>
+              <span role="cell" class="num"><i>Holds </i>{{ r.held ?? '–' }}</span>
+              <span role="cell" class="num"><i>Sold at a profit </i>{{ r.wonPct == null ? '–' : r.wonPct + '% of ' + r.sold }}</span>
+            </div>
+          }
+        </div>
+        <p class="note">The two rules pay delivery charges and 0.1% slippage on every order; the fund and the average don't. Before tax and dividends.</p>
+
+        @for (r of t.rules; track r.key) {
+          <details class="held">
+            <summary>{{ name(r.key) }} <span>· {{ r.holdings.length ? 'holds ' + r.holdings.length + ' stocks' : 'buys at the next open' }}</span></summary>
+            @if (r.buying.length) { <p>Buying at the next open: {{ r.buying.join(', ') }}</p> }
+            @if (r.holdings.length) {
+              <div class="tbl stocks" role="table" [attr.aria-label]="'Stocks held by ' + name(r.key)">
+                <div class="row th" role="row"><span role="columnheader">Stock</span><span role="columnheader">Shares</span><span role="columnheader">Bought at</span><span role="columnheader">Last close</span><span role="columnheader">Result</span></div>
+                @for (h of r.holdings; track h.symbol) {
+                  <div class="row" role="row">
+                    <span role="cell"><b>{{ h.symbol }}</b><small>{{ day(h.boughtOn) }}{{ h.leaving ? ' · selling at the next open' : '' }}</small></span>
+                    <span role="cell" class="num"><i>Shares </i>{{ h.shares | number:'1.0-0' }}</span>
+                    <span role="cell" class="num"><i>Bought </i>₹{{ h.entry | number:'1.2-2' }}</span>
+                    <span role="cell" class="num"><i>Close </i>₹{{ h.price | number:'1.2-2' }}</span>
+                    <span role="cell" class="num" [class.up]="h.resultPct > 0" [class.down]="h.resultPct < 0"><i>Result </i>{{ pct(h.resultPct) }}</span>
+                  </div>
+                }
+              </div>
+            }
+            @if (r.latest.length) {
+              <h4>Latest sales</h4>
+              <div class="tbl stocks" role="table" [attr.aria-label]="'Latest sales by ' + name(r.key)">
+                <div class="row th" role="row"><span role="columnheader">Stock</span><span role="columnheader">Profit</span><span role="columnheader">Bought at</span><span role="columnheader">Sold at</span><span role="columnheader">Result</span></div>
+                @for (x of r.latest; track x.symbol + x.soldOn) {
+                  <div class="row" role="row">
+                    <span role="cell"><b>{{ x.symbol }}</b><small>{{ day(x.soldOn) }}</small></span>
+                    <span role="cell" class="num"><i>Profit </i>{{ x.profit < 0 ? '-' : '' }}₹{{ (x.profit < 0 ? -x.profit : x.profit) | number:'1.0-0' }}</span>
+                    <span role="cell" class="num"><i>Bought </i>₹{{ x.entry | number:'1.2-2' }}</span>
+                    <span role="cell" class="num"><i>Sold </i>₹{{ x.exit | number:'1.2-2' }}</span>
+                    <span role="cell" class="num" [class.up]="x.resultPct > 0" [class.down]="x.resultPct < 0"><i>Result </i>{{ pct(x.resultPct) }}</span>
+                  </div>
+                }
+              </div>
+            }
+          </details>
+        }
+        <p class="note">On past prices both rules beat the NIFTY 50 fund after charges, but with falls of 25% to 45% on the way and years when they did worse than the average stock. That is why they run on paper first.</p>
+      }
+    }
+  }
+</section>

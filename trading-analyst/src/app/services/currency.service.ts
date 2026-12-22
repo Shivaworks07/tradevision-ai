@@ -59,10 +59,15 @@ export class CurrencyService {
       if (p >= 100000)   return `${sym}${(p/100000).toFixed(2)}L`;
       if (p >= 1000)     return `${sym}${p.toLocaleString('en-IN', {maximumFractionDigits:2})}`;
       if (p >= 1)        return `${sym}${p.toFixed(4)}`;
-      return `${sym}${p.toFixed(6)}`;
+      return `${sym}${p.toFixed(this.smallDecimals(p))}`;
     }
     if (p >= 10000) return `${sym}${p.toLocaleString('en-US', {maximumFractionDigits:2})}`;
     if (p >= 1)     return `${sym}${p.toFixed(4)}`;
-    return `${sym}${p.toFixed(6)}`;
+    return `${sym}${p.toFixed(this.smallDecimals(p))}`;
+  }
+
+  /** Six decimals, or more for a tiny price like PEPE's, whose entry and stop would read the same. */
+  private smallDecimals(p: number): number {
+    return p > 0 && p < 0.01 ? Math.min(12, 3 - Math.floor(Math.log10(p))) : 6;
   }
 }

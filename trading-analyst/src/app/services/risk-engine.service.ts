@@ -118,7 +118,7 @@ export class RiskEngineService {
     // Risk assessment
     const { rating, color } = this.assessRisk(slDistPct, rewardT2/riskAmount, confidence, winRate);
     const warnings       = this.buildWarnings(slDistPct, confidence, winRate, regimeMultiplier);
-    const recommendations= this.buildRecommendations(direction, slDistPct, atr, confidence, kelly, regimeMultiplier);
+    const recommendations= this.buildRecommendations(direction, slDistPct, confidence, kelly, regimeMultiplier);
 
     const positionSizePct = (positionSize / this.params.accountSize) * 100;
 
@@ -181,10 +181,10 @@ export class RiskEngineService {
     return w;
   }
 
-  private buildRecommendations(dir: string, slPct: number, atr: number, conf: number, kelly: number, regimeMult: number): string[] {
+  private buildRecommendations(dir: string, slPct: number, conf: number, kelly: number, regimeMult: number): string[] {
     const r: string[] = [];
     r.push(`Entry: ${dir === 'LONG' ? 'Limit buy at entry or market on confirmation' : 'Limit sell at entry or market on confirmation'}`);
-    r.push(`SL: Place at 1.5×ATR (${(atr*1.5).toFixed(4)}) below/above entry — DO NOT widen after entry`);
+    r.push(`SL: ${slPct.toFixed(2)}% ${dir === 'LONG' ? 'below' : 'above'} entry — DO NOT widen after entry`);
     r.push(`T1: the bot sells the whole position here`);
     r.push(`T2 and T3: further levels, for manual trading only`);
     if (kelly > 0) r.push(`Kelly suggests ${kelly.toFixed(1)}% account size — using safer half-Kelly`);

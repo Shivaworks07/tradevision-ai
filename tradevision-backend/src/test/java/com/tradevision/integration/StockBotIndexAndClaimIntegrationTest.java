@@ -79,7 +79,8 @@ class StockBotIndexAndClaimIntegrationTest {
         assertThat(keys(StockBotTrade.class)).contains(
             new Document("userId", 1).append("status", 1).append("closedAt", 1),
             new Document("userId", 1).append("openedAt", -1),
-            new Document("status", 1), new Document("buyOrderId", 1), new Document("sellOrderId", 1));
+            new Document("status", 1), new Document("buyOrderId", 1), new Document("sellOrderId", 1),
+            new Document("stopOrderId", 1), new Document("gttRuleId", 1));
         assertThat(keys(BrokerCredential.class)).contains(new Document("userId", 1));
         assertThat(keys(TradeCallRecord.class)).contains(
             new Document("userId", 1).append("calledAt", -1),
@@ -127,5 +128,73 @@ class StockBotIndexAndClaimIntegrationTest {
         assertThat(after.getStatus()).isEqualTo(StockBotTrade.CLOSING);
         assertThat(after.getStatusChangedAt()).isNotNull();
         assertThat(trades.transition(id, StockBotTrade.OPEN, StockBotTrade.CLOSING)).isFalse();
+    }
+
+    @Test
+    void aSaveFromAnOutOfDateReadOrAnOlderRunIsRefused() {
+        StockBotTrade t = new StockBotTrade();
+        t.setUserId("fence-user");
+        t.setSymbol("SBIN");
+        t.getFills().add(new StockBotTrade.Fill("O1", StockBotTrade.Fill.BUY, 3, 800, false, java.time.Instant.now()));
+        String id = trades.save(t).getId();
+        // As saved before these fields existed.
+        mongoTemplate.getCollection("stock_bot_trades").updateOne(new Document("_id", new org.bson.types.ObjectId(id)),
+            new Document("$unset", new Document("rev", "").append("fence", "").append("pastGttRuleIds", "")));
+
+        StockBotTrade first = trades.findById(id).orElseThrow();
+        StockBotTrade second = trades.findById(id).orElseThrow();
+        assertThat(first.getPastGttRuleIds()).isEmpty();
+        first.setFence(5);
+        first.setNote("first");
+        assertThat(trades.saveFenced(first)).isTrue();
+        assertThat(first.getRev()).isEqualTo(1);
+
+        second.setFence(5);
+        second.setNote("second");
+        assertThat(trades.saveFenced(second)).as("read before the first save").isFalse();
+        assertThat(second.getRev()).isZero();
+
+        StockBotTrade older = trades.findById(id).orElseThrow();
+        older.setFence(4);
+        assertThat(trades.saveFenced(older)).as("an older run").isFalse();
+
+        StockBotTrade read = trades.findById(id).orElseThrow();
+        assertThat(read.getNote()).isEqualTo("first");
+        assertThat(read.ownedByFills()).isEqualTo(3);
+        assertThat(trades.transition(id, StockBotTrade.OPEN, StockBotTrade.CLOSING)).isTrue();
+        assertThat(trades.saveFenced(read)).as("read before the claim").isFalse();
+        assertThat(trades.findById(id).orElseThrow().getStatus()).isEqualTo(StockBotTrade.CLOSING);
+        assertThat(mongoTemplate.count(new org.springframework.data.mongodb.core.query.Query(
+            org.springframework.data.mongodb.core.query.Criteria.where("userId").is("fence-user")), StockBotTrade.class)).isEqualTo(1);
+    }
+
+    @Autowired private com.tradevision.repository.StockBotAccountRepository accounts;
+
+    @Test
+    void savingARunDoesNotUndoAKillSwitchPressedMeanwhile() {
+        StockBotAccount a = new StockBotAccount();
+        a.setUserId("halt-user");
+        a.setBotEnabled(true);
+        accounts.save(a);
+        StockBotAccount run = accounts.findByUserId("halt-user").orElseThrow();
+
+        StockBotAccount user = accounts.findByUserId("halt-user").orElseThrow();
+        user.setBotEnabled(false);
+        user.setHaltReason("Stop");
+        accounts.save(user);
+        run.setLastRunNote("Checked 100 stocks");
+        run.setLastRunChecks(List.of(new StockBotAccount.RunCheck("INFO", "ok")));
+        accounts.saveRun(run);
+
+        StockBotAccount after = accounts.findByUserId("halt-user").orElseThrow();
+        assertThat(after.isBotEnabled()).isFalse();
+        assertThat(after.getHaltReason()).isEqualTo("Stop");
+        assertThat(after.getLastRunNote()).isEqualTo("Checked 100 stocks");
+        assertThat(after.getLastRunChecks()).extracting(StockBotAccount.RunCheck::getText).containsExactly("ok");
+
+        after.setBotEnabled(true);
+        accounts.save(after);
+        accounts.pause(after.getId());
+        assertThat(accounts.findByUserId("halt-user").orElseThrow().isBotEnabled()).isFalse();
     }
 }

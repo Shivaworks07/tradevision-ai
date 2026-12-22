@@ -144,4 +144,20 @@ class DistributedLockServiceIntegrationTest {
         boolean currentGenerationRenews = lockService.renew(credentialId, "instance-A", secondLease.generation(), Duration.ofSeconds(90));
         assertThat(currentGenerationRenews).isTrue();
     }
+
+    @Test
+    @DisplayName("release: a caller whose lease expired must not drop the lock the same process has since taken again")
+    void releaseWithStaleGeneration_sameInstanceId_realMongo_keepsTheNewLock() throws InterruptedException {
+        String id = "integration-test-lock-release-" + System.currentTimeMillis();
+        var first = lockService.tryAcquireWithDiagnosis(id, "instance-A", Duration.ofMillis(200));
+        Thread.sleep(400);
+        var second = lockService.tryAcquireWithDiagnosis(id, "instance-A", Duration.ofSeconds(90));
+        assertThat(second.acquired()).isTrue();
+
+        lockService.release(id, "instance-A", first.generation());
+        assertThat(lockService.renew(id, "instance-A", second.generation(), Duration.ofSeconds(90))).isTrue();
+
+        lockService.release(id, "instance-A", second.generation());
+        assertThat(lockService.tryAcquire(id, "instance-B", Duration.ofSeconds(90))).isTrue();
+    }
 }

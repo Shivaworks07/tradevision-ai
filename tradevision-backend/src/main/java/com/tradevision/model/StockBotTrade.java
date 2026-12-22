@@ -7,6 +7,7 @@ import org.springframework.data.mongodb.core.index.CompoundIndex;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -75,7 +76,7 @@ public class StockBotTrade {
     public boolean isBreakout() { return com.tradevision.model.StockBotAccount.ENTRY_BREAKOUT.equals(setup); }
     /** Why the bot looked at this stock: STARRED or NIFTY100 (found by the scan). */
     private String source;
-    /** Shares of this stock already held before the bot bought: never sold by the bot. */
+    /** Shares of this stock held just before the bot bought: only used to tell whether a lost buy added any. */
     private int heldBefore;
 
     private String status = OPEN;
@@ -100,10 +101,40 @@ public class StockBotTrade {
     private String sellOrderId;
     /** The ordertag sent with the latest sell attempt. */
     private String sellOrderTag;
+    /** Sells sent so far; only goes up, so no two sells of a trade ever share a tag. */
+    private int sellsSent;
     /** Shares asked for in the outstanding sell order. */
     private int sellRequestedQuantity;
     private Instant sellRequestedAt;
     private String gttRuleId;
+    /**
+     * Set just before a stop-loss is asked for, cleared once Angel One clearly said yes or no.
+     * While it is set, a stop-loss may exist that the bot has no id for: Angel One's GTT list is
+     * checked before another is placed or the shares are sold.
+     */
+    private Instant gttRequestedAt;
+    /** The latest stop-loss rule exactly as it was asked for: how the bot recognises the rule and its order. */
+    private int gttQuantity;
+    private double gttTrigger;
+    private double gttLimit;
+    /** Earlier rules of this trade (cancelled or used up), so an old one is never taken for the current one. */
+    private List<String> pastGttRuleIds = new ArrayList<>();
+    /** When Angel One last reported the current rule as still waiting for its trigger. */
+    private Instant gttSeenWaitingAt;
+    /** The order the stop-loss rule sent when it fired. */
+    private String stopOrderId;
+    /** Every buy and sell of the bot's own shares in this trade. {@code quantity} is always bought less sold here. */
+    private List<Fill> fills = new ArrayList<>();
+    /** Shares of this stock in the whole account when the bot last checked and everything added up. */
+    private Integer lastHeld;
+    /** Since when Angel One's numbers have not matched the bot's record; null while they do. */
+    private Instant mismatchSince;
+    /** The day (IST) the user was last alerted that this flagged trade is below its stop-loss. */
+    private String stopAlertOn;
+    /** The run-lock generation that last saved this trade: a run that lost its lock can never save over a newer one. */
+    private long fence;
+    /** Goes up with every live save and every claim, so a save based on an out-of-date read is refused. */
+    private long rev;
     /** Failed attempts to exit in a row; after a few the trade is flagged for review. */
     private int exitAttempts;
     /** Set when Angel One's state could not be worked out safely: a person must look before the bot acts on it again. */
@@ -112,4 +143,17 @@ public class StockBotTrade {
 
     private Instant openedAt = Instant.now();
     private Instant closedAt;
+
+    /** One buy or sell of the bot's own shares. {@code kind}: BUY, SELL (the bot's order), STOP (its stop-loss) or HAND (sold by the user). */
+    public record Fill(String orderId, String kind, int shares, double price, boolean estimated, Instant at) {
+        public static final String BUY = "BUY";
+        public static final String SELL = "SELL";
+        public static final String STOP = "STOP";
+        public static final String HAND = "HAND";
+    }
+
+    /** The bot's own shares by its record of fills: bought less sold. */
+    public int ownedByFills() {
+        return fills == null ? 0 : fills.stream().mapToInt(f -> Fill.BUY.equals(f.kind()) ? f.shares() : -f.shares()).sum();
+    }
 }

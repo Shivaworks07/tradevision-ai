@@ -15,6 +15,8 @@ public interface StockBotTradeRepository extends MongoRepository<StockBotTrade, 
     List<StockBotTrade> findByUserIdOrderByOpenedAtDesc(String userId, Pageable page);
     List<StockBotTrade> findByUserIdAndStatusAndClosedAtAfter(String userId, String status, Instant after);
     boolean existsByBuyOrderIdOrSellOrderId(String buyOrderId, String sellOrderId);
+    boolean existsByStopOrderId(String stopOrderId);
+    boolean existsByGttRuleId(String gttRuleId);
     long countByLiveTrueAndStatusIn(java.util.Collection<String> statuses);
     long countByLiveTrueAndNeedsReviewTrueAndStatusIn(java.util.Collection<String> statuses);
     boolean existsByUserIdAndLiveTrueAndStatusIn(String userId, Collection<String> statuses);

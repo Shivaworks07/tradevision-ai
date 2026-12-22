@@ -38,6 +38,10 @@ class StockBotIntradayTest {
         account.setIntradayEnabled(true);
         account.setIntradayMaxPerTradeInr(3000);
         account.setIntradayMinConfidence(65);
+        // These tests cover the signal-chosen intraday trades; StockBotBreakoutTest covers breakouts and the market checks.
+        account.setIntradayEntry(StockBotAccount.ENTRY_SIGNAL);
+        account.setIntradayBreadthFilter(false);
+        account.setIntradayVwapFilter(false);
     }
 
     /** Moves the bot's clock (and so the quotes' last-trade time) to an IST time on Monday 21 Dec. */

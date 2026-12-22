@@ -1,8 +1,8 @@
 package com.tradevision.service;
 
 /**
- * An estimate of what an NSE equity delivery trade costs at Angel One, used only to keep the
- * daily loss limit honest (SB-08); trade P&L stays "before charges" as shown on the screen. It
+ * An estimate of what an NSE equity delivery trade costs at Angel One, used for the daily loss
+ * limit (SB-08) and the "after charges" figures on the screen; a trade's stored P&L is before charges. It
  * errs on the high side so the limit trips no later than it should:
  * <ul>
  *   <li>brokerage: ₹20 or 0.1% of the order value per executed order, whichever is lower;</li>

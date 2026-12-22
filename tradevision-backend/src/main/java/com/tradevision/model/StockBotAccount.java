@@ -52,6 +52,23 @@ public class StockBotAccount {
     private double intradayMaxPerTradeInr = 5000;
     private int intradayMaxOpenTrades = 3;
     private int intradayMinConfidence = 65;
+    /**
+     * How intraday buys are chosen: BREAKOUT (the default) buys today's first close above the
+     * 9:15 to 9:30 AM range on strong volume, until 11:15 AM; SIGNAL buys the signal engine's
+     * confident buy calls on the intraday candles, until 2:45 PM.
+     */
+    private String intradayEntry = ENTRY_BREAKOUT;
+    /** Intraday buys only while 60% or more of the Nifty 100 trade above today's opening price. */
+    private boolean intradayBreadthFilter = true;
+    /** Intraday buys only of stocks trading above today's VWAP. */
+    private boolean intradayVwapFilter = true;
+    /** Intraday buys only of stocks whose 1-hour candles also make a buy call. */
+    private boolean intradayHourTrendFilter = false;
+
+    public static final String ENTRY_BREAKOUT = "BREAKOUT";
+    public static final String ENTRY_SIGNAL = "SIGNAL";
+
+    public boolean intradayBuysBreakouts() { return !ENTRY_SIGNAL.equals(intradayEntry); }
     /** When the last intraday Nifty 100 scan ran; at most every 15 minutes, like the swing scan. */
     private Instant lastIntradayScanAt;
 

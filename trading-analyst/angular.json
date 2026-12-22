@@ -53,6 +53,8 @@
               "src/robots.txt",
               "src/sitemap.xml",
               "src/google6325008604934bcf.html",
+              "src/manifest.json",
+              "src/sw.js",
               {
                 "glob": "**/*",
                 "input": "src/environments",

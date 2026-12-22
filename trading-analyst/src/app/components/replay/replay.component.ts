@@ -8,7 +8,7 @@ import { OHLCV, TaEngineService, TradeCall } from '../../services/ta-engine.serv
 import { SmcEngineService } from '../../services/smc-engine.service';
 import { MarketRegimeService } from '../../services/market-regime.service';
 import { CurrencyService } from '../../services/currency.service';
-import { catchError, of } from 'rxjs';
+import { Subscription } from 'rxjs';
 import { binancePair, currentNseSymbol } from '../../shared/symbols';
 
 type Market = 'CRYPTO' | 'STOCK' | 'FOREX';
@@ -16,9 +16,10 @@ type ResultType = 'HIT_T1' | 'HIT_T2' | 'HIT_T3' | 'HIT_SL' | 'EXPIRED';
 
 interface ReplayCall {
   idx:    number;
+  time:   number;   // start of the candle the call was made on, in seconds
   call:   TradeCall;
   result: ResultType;
-  pnlPct: number;
+  pnlPct: number;   // after fees and slippage
 }
 
 @Component({
@@ -106,17 +107,25 @@ export class ReplayComponent implements OnInit, OnDestroy, AfterViewInit {
   activeSpeedIdx = 0;
 
   // ── Date range ────────────────────────────────────────────
-  dateRange = '6m';
+  dateRange = '6mo';
   readonly DATE_RANGES = [
-    { label:'1M',  value:'1mo',  limit:30  },
-    { label:'3M',  value:'3mo',  limit:90  },
-    { label:'6M',  value:'6mo',  limit:180 },
-    { label:'1Y',  value:'1y',   limit:365 },
-    { label:'2Y',  value:'2y',   limit:500 },
+    { label:'1M',  value:'1mo',  days:30  },
+    { label:'3M',  value:'3mo',  days:90  },
+    { label:'6M',  value:'6mo',  days:180 },
+    { label:'1Y',  value:'1y',   days:365 },
+    { label:'2Y',  value:'2y',   days:730 },
   ];
 
-  // ── Buy & Hold comparison ─────────────────────────────────
-  buyHoldReturn = 0;
+  /** Same costs as the Backtest page: 0.10% fee and 0.05% slippage, on the way in and on the way out. */
+  static readonly COST_PCT = 0.3;
+  readonly costPct = ReplayComponent.COST_PCT;
+  /** Candles loaded before the chosen period, so its first call already has the 200-candle average. */
+  private static readonly WARMUP = 200;
+  /** Candles each decision looks at. Enough for every indicator, and keeps a 2-year replay quick. */
+  private static readonly ANALYSIS_WINDOW = 500;
+  private static readonly CHART_WINDOW = 1000;
+  /** Trades listed on screen; the CSV always has all of them. */
+  readonly HISTORY_SHOWN = 50;
 
   // ── State ─────────────────────────────────────────────────
   allCandles:   OHLCV[] = [];
@@ -125,6 +134,11 @@ export class ReplayComponent implements OnInit, OnDestroy, AfterViewInit {
   speed         = 500;
   loading       = false;
   loaded        = false;
+  loadPct       = 0;
+  loadError     = '';
+  skipping      = false;   // running straight to the end
+  private startIdx = 0;    // first candle of the chosen period
+  private loadSub?: Subscription;
 
   history:      ReplayCall[] = [];
   currentCall:  TradeCall | null = null;
@@ -132,7 +146,9 @@ export class ReplayComponent implements OnInit, OnDestroy, AfterViewInit {
 
   wins    = 0;
   losses  = 0;
-  totalPnl = 0;
+  totalPnl = 0;            // % of the starting money, putting all of it in every trade
+  private pnlSum = 0;
+  private equity = 1;
 
   private chart:     IChartApi | null = null;
   private candleSer: ISeriesApi<'Candlestick', Time> | null = null;
@@ -145,7 +161,7 @@ export class ReplayComponent implements OnInit, OnDestroy, AfterViewInit {
 
   ngOnInit()        {}
   ngAfterViewInit() {}
-  ngOnDestroy()     { this.stop(); this.chart?.remove(); }
+  ngOnDestroy()     { this.loadSub?.unsubscribe(); this.stop(); this.chart?.remove(); }
 
   @HostListener('document:keydown', ['$event'])
   onKey(e: KeyboardEvent) {
@@ -164,6 +180,9 @@ export class ReplayComponent implements OnInit, OnDestroy, AfterViewInit {
   setMarket(m: Market) {
     this.activeMarket = m;
     this.loaded       = false;
+    this.loadSub?.unsubscribe();
+    this.loading      = false;
+    this.loadError    = '';
     this.stop();
     if (m === 'STOCK')  { this.timeframe = '1d'; }
     if (m === 'FOREX')  { this.timeframe = '1d'; }
@@ -188,32 +207,45 @@ export class ReplayComponent implements OnInit, OnDestroy, AfterViewInit {
 
   // ── Load data ─────────────────────────────────────────────
   load() {
-    this.loading = true;
+    this.loading   = true;
+    this.loadPct   = 0;
+    this.loadError = '';
     this.reset(false);
+    this.loadSub?.unsubscribe();
+    const done = {
+      next:  (c: OHLCV[]) => this.onCandlesLoaded(c),
+      error: () => { this.loading = false; this.loadError = 'Could not download all the prices. Please try again.'; },
+    };
 
     if (this.activeMarket === 'CRYPTO') {
-      this.liveData.getCryptoKlinesOnce(binancePair(this.cryptoSymbol), this.timeframe, this.selectedRange.limit)
-        .subscribe(c => this.onCandlesLoaded(c));
+      const from = Date.now() - this.selectedRange.days * 86_400_000;
+      const warmup = ReplayComponent.WARMUP * ReplayComponent.TF_MS[this.timeframe];
+      this.loadSub = this.liveData.getCryptoKlinesSince(binancePair(this.cryptoSymbol), this.timeframe, from - warmup, p => this.loadPct = p)
+        .subscribe({ ...done, next: c => this.onCandlesLoaded(c, from / 1000) });
 
     } else if (this.activeMarket === 'STOCK') {
       const nse = currentNseSymbol(this.stockInput) + '.NS';
       const range = this.selectedRange.value; const interval = this.timeframe === '1wk' ? '1wk' : '1d';
-      this.liveData.getIndianKlinesOnce(nse, range, interval)
-        .subscribe(c => this.onCandlesLoaded(c));
+      this.loadSub = this.liveData.getIndianKlinesOnce(nse, range, interval).subscribe(done);
 
     } else { // FOREX
-      this.liveData.getForexKlines(this.forexBase, this.forexQuote)
-        .subscribe(c => this.onCandlesLoaded(c));
+      this.loadSub = this.liveData.getForexKlines(this.forexBase, this.forexQuote).subscribe(done);
     }
   }
+  private static readonly TF_MS: Record<string, number> =
+    { '15m': 900_000, '30m': 1_800_000, '1h': 3_600_000, '4h': 14_400_000, '1d': 86_400_000 };
 
-  private onCandlesLoaded(candles: OHLCV[]) {
-    if (!candles?.length) { this.loading = false; return; }
-    this.allCandles = candles.filter(c => c.close > 0);
-    this.currentIdx = Math.min(80, Math.floor(this.allCandles.length * 0.15));
-    this.loading    = false;
+  private onCandlesLoaded(candles: OHLCV[], periodStart?: number) {
+    this.loading = false;
+    this.allCandles = (candles ?? []).filter(c => c.close > 0);
+    const n = this.allCandles.length;
+    if (n < 2) { this.loadError = `No prices found for ${this.displaySymbol}.`; return; }
+    // A coin listed after the period began has no earlier candles, so it starts once there are 60 to look at.
+    this.startIdx = periodStart === undefined
+      ? Math.min(80, Math.floor(n * 0.15))
+      : Math.min(Math.max(60, this.allCandles.findIndex(c => c.time >= periodStart)), n - 1);
+    this.currentIdx = this.startIdx;
     this.loaded     = true;
-    this.calcBuyHold();
     setTimeout(() => this.initChart(), 50);
   }
 
@@ -234,6 +266,7 @@ export class ReplayComponent implements OnInit, OnDestroy, AfterViewInit {
       upColor:'#00FF88', downColor:'#FF3B5C',
       borderUpColor:'#00FF88', borderDownColor:'#FF3B5C',
       wickUpColor:'#00FF88', wickDownColor:'#FF3B5C',
+      priceFormat: this.priceFormat(),
     });
     this.ema20S  = this.chart.addSeries(LineSeries, { color:'#00D4FF', lineWidth:1 as any, priceLineVisible:false, lastValueVisible:false });
     this.ema50S  = this.chart.addSeries(LineSeries, { color:'#FF9900', lineWidth:1 as any, priceLineVisible:false, lastValueVisible:false });
@@ -247,20 +280,33 @@ export class ReplayComponent implements OnInit, OnDestroy, AfterViewInit {
     setTimeout(() => {
       if (this.chart) {
         this.chart.timeScale().fitContent();
-        this.chart.timeScale().scrollToPosition(this.currentIdx + 10, false);
+        this.chart.timeScale().scrollToPosition(Math.min(this.currentIdx, ReplayComponent.CHART_WINDOW) + 10, false);
       }
     }, 80);
     this.play();
   }
 
+  /** Two decimals make every level of a coin under $1 read the same. */
+  private priceFormat() {
+    const p = this.allCandles[this.allCandles.length - 1]?.close || 1;
+    const precision = p >= 100 ? 2 : Math.min(10, Math.max(2, 3 - Math.floor(Math.log10(p))));
+    return { type: 'price' as const, precision, minMove: +(10 ** -precision).toFixed(precision) };
+  }
+
+  /** The chart prints times as UTC, so they are shifted to the user's own time, like the signal history. */
+  private chartTime(t: number): Time {
+    const daily = this.timeframe === '1d' || this.timeframe === '1wk';
+    return (daily ? t : t - new Date(t * 1000).getTimezoneOffset() * 60) as Time;
+  }
+
   renderChart() {
     if (!this.chart || !this.candleSer) return;
-    const visible = this.allCandles.slice(0, this.currentIdx);
-    this.candleSer.setData(visible.map(c => ({ time: c.time as Time, open:c.open, high:c.high, low:c.low, close:c.close })));
+    const visible = this.allCandles.slice(Math.max(0, this.currentIdx - ReplayComponent.CHART_WINDOW), this.currentIdx);
+    this.candleSer.setData(visible.map(c => ({ time: this.chartTime(c.time), open:c.open, high:c.high, low:c.low, close:c.close })));
     const ema = (d: number[], p: number) => {
       if (d.length < p) return [];
       const k = 2/(p+1); let v = d.slice(0,p).reduce((a,b)=>a+b,0)/p;
-      return d.slice(p).map((val, i) => { v = val*k + v*(1-k); return { time: visible[p+i].time as Time, value: v }; });
+      return d.slice(p).map((val, i) => { v = val*k + v*(1-k); return { time: this.chartTime(visible[p+i].time), value: v }; });
     };
     const cls = visible.map(c => c.close);
     this.ema20S?.setData(ema(cls, 20));
@@ -272,7 +318,7 @@ export class ReplayComponent implements OnInit, OnDestroy, AfterViewInit {
 
   // ── Core analysis — HIGH CONVICTION ONLY ─────────────────
   analyzeCurrentBar() {
-    const candles = this.allCandles.slice(0, this.currentIdx);
+    const candles = this.allCandles.slice(Math.max(0, this.currentIdx - ReplayComponent.ANALYSIS_WINDOW), this.currentIdx);
     if (candles.length < 60) return;
 
     // Cooldown: don't signal on consecutive candles
@@ -283,11 +329,12 @@ export class ReplayComponent implements OnInit, OnDestroy, AfterViewInit {
       const { call, entryIdx } = this.pendingCall;
       const result = this.checkResolved(call, entryIdx, this.currentIdx);
       if (result) {
-        const pnlPct = this.calcPnl(call, result);
-        this.history.unshift({ idx: entryIdx, call, result, pnlPct });
-        if (this.history.length > 30) this.history.pop();
-        if (result.startsWith('HIT_T')) { this.wins++; this.totalPnl += pnlPct; }
-        else if (result === 'HIT_SL')  { this.losses++; this.totalPnl += pnlPct; }
+        const pnlPct = this.calcPnl(call, result, this.allCandles[this.currentIdx - 1].close);
+        this.history.unshift({ idx: entryIdx, time: this.allCandles[entryIdx - 1].time, call, result, pnlPct });
+        if (pnlPct > 0) this.wins++; else this.losses++;
+        this.pnlSum  += pnlPct;
+        this.equity  *= 1 + pnlPct / 100;
+        this.totalPnl = (this.equity - 1) * 100;
         this.lastResult   = result;
         this.pendingCall  = null;
         this.scanCooldown = 20; // 20-candle cooldown after a resolved call
@@ -328,6 +375,7 @@ export class ReplayComponent implements OnInit, OnDestroy, AfterViewInit {
         this.scanCooldown = 3;
       } else if (isDirectional && call.confidence >= 55) {
         this.currentCall = call;
+        this.lastResult  = null;   // that result belongs to an earlier call
       }
     } catch {}
   }
@@ -352,37 +400,56 @@ export class ReplayComponent implements OnInit, OnDestroy, AfterViewInit {
     return null;
   }
 
-  private calcPnl(call: TradeCall, result: ResultType): number {
+  /** Profit or loss in %, after costs. A trade that ran out of time is sold at the price then. */
+  private calcPnl(call: TradeCall, result: ResultType, lastClose: number): number {
     const isLong = call.direction === 'LONG';
     const entry  = call.entry;
-    let exit = entry;
+    let exit = lastClose;
     if (result === 'HIT_T1') exit = call.target1;
     if (result === 'HIT_T2') exit = call.target2;
     if (result === 'HIT_T3') exit = call.target3;
     if (result === 'HIT_SL') exit = call.stopLoss;
-    return isLong ? +((exit - entry) / entry * 100).toFixed(2) : +((entry - exit) / entry * 100).toFixed(2);
+    return +((isLong ? exit - entry : entry - exit) / entry * 100 - ReplayComponent.COST_PCT).toFixed(2);
   }
 
   // ── Playback ──────────────────────────────────────────────
   step() {
-    if (this.currentIdx >= this.allCandles.length - 1) { this.stop(); return; }
+    if (this.currentIdx >= this.allCandles.length) { this.stop(); return; }
     this.currentIdx++;
     this.renderChart();
     this.analyzeCurrentBar();
   }
 
   play()  { if (this.playing) return; this.playing = true; this.timer = setInterval(() => this.step(), this.speed); }
-  stop()  { this.playing = false; clearInterval(this.timer); }
+  stop()  { this.playing = false; this.skipping = false; clearInterval(this.timer); clearTimeout(this.timer); }
+
+  /** Runs the rest of the period without drawing each candle. Works in short bursts so the page stays usable. */
+  skipToEnd() {
+    this.stop();
+    this.skipping = true;
+    const burst = () => {
+      const until = performance.now() + 40;
+      while (this.currentIdx < this.allCandles.length && performance.now() < until) {
+        this.currentIdx++;
+        this.analyzeCurrentBar();
+      }
+      if (this.currentIdx < this.allCandles.length) { this.timer = setTimeout(burst); return; }
+      this.stop();
+      this.renderChart();
+    };
+    burst();
+  }
 
   reset(rerender = true) {
     this.stop();
-    this.currentIdx   = Math.min(80, this.allCandles.length > 0 ? Math.floor(this.allCandles.length * 0.15) : 80);
+    this.currentIdx   = this.startIdx;
     this.history      = [];
     this.currentCall  = null;
     this.lastResult   = null;
     this.pendingCall  = null;
     this.scanCooldown = 0;
-    this.wins = this.losses = this.totalPnl = 0;
+    this.wins = this.losses = this.totalPnl = this.pnlSum = 0;
+    this.equity = 1;
     if (rerender) this.renderChart();
   }
 
@@ -399,19 +466,19 @@ export class ReplayComponent implements OnInit, OnDestroy, AfterViewInit {
     this.renderChart();
   }
 
-  private calcBuyHold() {
-    if (!this.allCandles.length) return;
-    const first = this.allCandles[Math.floor(this.allCandles.length * 0.15)]?.close || 1;
-    const last  = this.allCandles[this.allCandles.length - 1]?.close || 1;
-    this.buyHoldReturn = +((last - first) / first * 100).toFixed(1);
+  /** Bought when the replay started and sold at the candle it has reached, with the same costs. */
+  get buyHoldReturn(): number {
+    const first = this.allCandles[this.startIdx - 1]?.close;
+    const last  = this.allCandles[this.currentIdx - 1]?.close;
+    return first && last ? +((last - first) / first * 100 - ReplayComponent.COST_PCT).toFixed(1) : 0;
   }
 
   exportCSV() {
     if (!this.history.length) return;
-    const rows = ['Bar,Symbol,Direction,Signal,Confidence,Entry,SL,T1,T2,Result,PnL%'];
+    const rows = ['Bar,Time (UTC),Symbol,Direction,Signal,Confidence,Entry,SL,T1,T2,Result,PnL% after costs'];
     this.history.forEach(h => {
       rows.push([
-        h.idx, this.displaySymbol, h.call.direction, h.call.signal, h.call.confidence,
+        h.idx, new Date(h.time * 1000).toISOString().slice(0, 16).replace('T', ' '), this.displaySymbol, h.call.direction, h.call.signal, h.call.confidence,
         h.call.entry, h.call.stopLoss, h.call.target1, h.call.target2,
         h.result, h.pnlPct
       ].join(','));
@@ -429,11 +496,15 @@ export class ReplayComponent implements OnInit, OnDestroy, AfterViewInit {
     return this.cryptoSymbol;
   }
 
+  get periodLabel(): string {
+    const day = (i: number) => new Date(this.allCandles[i].time * 1000).toLocaleDateString('en-IN', { day:'numeric', month:'short', year:'numeric' });
+    return this.allCandles.length && this.currentIdx > 0 ? `${day(this.startIdx)} – ${day(this.currentIdx - 1)}` : '';
+  }
   get selectedRange() { return this.DATE_RANGES.find(r => r.value === this.dateRange) || this.DATE_RANGES[2]; }
   get pendingCallActive(): boolean { return !!this.pendingCall; }
   get progress(): number { return this.allCandles.length ? (this.currentIdx / this.allCandles.length) * 100 : 0; }
   get winRate():  number { const t = this.wins + this.losses; return t > 0 ? Math.round(this.wins / t * 100) : 0; }
-  get avgPnl():   number { const t = this.wins + this.losses; return t > 0 ? +(this.totalPnl / t).toFixed(2) : 0; }
+  get avgPnl():   number { const t = this.wins + this.losses; return t > 0 ? +(this.pnlSum / t).toFixed(2) : 0; }
 
   onSpeedChange() { if (this.playing) { this.stop(); this.play(); } }
 

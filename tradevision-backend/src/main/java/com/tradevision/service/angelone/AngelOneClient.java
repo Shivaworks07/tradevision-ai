@@ -45,6 +45,11 @@ public class AngelOneClient {
     static final String POSITIONS    = "/rest/secure/angelbroking/order/v1/getPosition";
     static final String GTT_CREATE   = "/gtt-service/rest/secure/angelbroking/gtt/v1/createRule";
     static final String GTT_CANCEL   = "/gtt-service/rest/secure/angelbroking/gtt/v1/cancelRule";
+    /** Read-only GTT lookups, as in the SmartAPI docs and smartapi-python (note: no /gtt-service prefix). */
+    static final String GTT_DETAILS  = "/rest/secure/angelbroking/gtt/v1/ruleDetails";
+    static final String GTT_LIST     = "/rest/secure/angelbroking/gtt/v1/ruleList";
+    static final int GTT_PAGE = 50;
+    static final int GTT_MAX_PAGES = 20;
     static final String CANCEL_ORDER = "/rest/secure/angelbroking/order/v1/cancelOrder";
     /** Last traded price (smartapi-python's ltpData: exchange, tradingsymbol, symboltoken). */
     static final String LTP          = "/rest/secure/angelbroking/order/v1/getLtpData";
@@ -166,7 +171,7 @@ public class AngelOneClient {
         if (orderTag != null) body.put("ordertag", orderTag);
         JsonNode data = call(HttpMethod.POST, PLACE_ORDER, s.apiKey(), s.jwtToken(), body);
         String id = text(data, "orderid");
-        if (id.isEmpty()) throw new AngelOneException("Angel One did not return an order id", "", false);
+        if (id.isEmpty()) throw new AngelOneException("Angel One did not return an order id", "", false, true);   // it said yes: the order may exist
         return id;
     }
 
@@ -188,7 +193,7 @@ public class AngelOneClient {
         body.put("timeperiod", 365);
         JsonNode data = call(HttpMethod.POST, GTT_CREATE, s.apiKey(), s.jwtToken(), body);
         String id = text(data, "id");
-        if (id.isEmpty()) throw new AngelOneException("Angel One did not return a GTT rule id", "", false);
+        if (id.isEmpty()) throw new AngelOneException("Angel One did not return a GTT rule id", "", false, true);   // it said yes: the rule may exist
         return id;
     }
 
@@ -198,6 +203,61 @@ public class AngelOneClient {
         body.put("symboltoken", symbolToken);
         body.put("exchange", "NSE");
         call(HttpMethod.POST, GTT_CANCEL, s.apiKey(), s.jwtToken(), body);
+    }
+
+    /**
+     * A GTT rule as Angel One reports it. {@code status} is upper case: NEW and ACTIVE rules wait
+     * for their trigger, SENTTOEXCHANGE means the rule fired and its order was sent, CANCELLED is
+     * gone. The documented replies carry no rule id, so {@code id} is "" when Angel One sent none.
+     */
+    public record GttRule(String id, String status, String tradingSymbol, String side, String productType,
+                          int quantity, double triggerPrice, double price, String createdDate, String updatedDate) {
+        public boolean isWaiting() { return "NEW".equals(status) || "ACTIVE".equals(status); }
+        public boolean isFired() { return "SENTTOEXCHANGE".equals(status); }
+        public boolean isCancelled() { return "CANCELLED".equals(status); }
+    }
+
+    /** One GTT rule by its id. Throws when Angel One gives no readable answer: never guess a rule's state. */
+    public GttRule gttRule(Session s, String ruleId) {
+        ObjectNode body = mapper.createObjectNode();
+        body.put("id", ruleId);
+        JsonNode data = call(HttpMethod.POST, GTT_DETAILS, s.apiKey(), s.jwtToken(), body);
+        if (data != null && data.isArray()) data = data.path(0);
+        GttRule r = gtt(data);
+        if (r.status().isEmpty()) throw new AngelOneException("Angel One gave no status for the stop-loss", "", false, true);
+        return new GttRule(ruleId, r.status(), r.tradingSymbol(), r.side(), r.productType(), r.quantity(),
+            r.triggerPrice(), r.price(), r.createdDate(), r.updatedDate());
+    }
+
+    /**
+     * Every GTT rule on the account, in any status. All pages are read, because a missing rule is
+     * taken to mean "it was never created": an incomplete list throws instead.
+     */
+    public List<GttRule> gttRules(Session s) {
+        List<GttRule> out = new ArrayList<>();
+        for (int page = 1; page <= GTT_MAX_PAGES; page++) {
+            ObjectNode body = mapper.createObjectNode();
+            for (String st : List.of("NEW", "CANCELLED", "ACTIVE", "SENTTOEXCHANGE", "FORALL")) body.withArray("status").add(st);
+            body.put("page", page);
+            body.put("count", GTT_PAGE);
+            JsonNode data = call(HttpMethod.POST, GTT_LIST, s.apiKey(), s.jwtToken(), body);
+            int rows = 0;
+            if (data != null && data.isArray()) {
+                for (JsonNode r : data) { out.add(gtt(r)); rows++; }
+            } else if (data != null && data.isObject() && !data.isEmpty()) {
+                out.add(gtt(data));   // the docs show a single rule as an object
+                rows = 1;
+            }
+            if (rows < GTT_PAGE) return out;
+        }
+        throw new AngelOneException("The GTT list is too long to check fully", "", false, true);
+    }
+
+    private static GttRule gtt(JsonNode r) {
+        return new GttRule(text(r, "id"), text(r, "status").toUpperCase(Locale.ROOT), text(r, "tradingsymbol"),
+            text(r, "transactiontype").toUpperCase(Locale.ROOT), text(r, "producttype").toUpperCase(Locale.ROOT),
+            r == null ? 0 : r.path("qty").asInt(0), r == null ? 0 : r.path("triggerprice").asDouble(0),
+            r == null ? 0 : r.path("price").asDouble(0), text(r, "createddate"), text(r, "updateddate"));
     }
 
     /** Today's positions; an empty array when there are none. */
@@ -237,7 +297,8 @@ public class AngelOneClient {
                 text(o, "tradingsymbol"), text(o, "transactiontype").toUpperCase(Locale.ROOT),
                 text(o, "producttype").toUpperCase(Locale.ROOT), text(o, "ordertype").toUpperCase(Locale.ROOT),
                 o.path("quantity").asInt(0), o.path("filledshares").asInt(0), o.path("unfilledshares").asInt(0),
-                o.path("averageprice").asDouble(0), text(o, "text"), text(o, "variety"), text(o, "ordertag")));
+                o.path("averageprice").asDouble(0), text(o, "text"), text(o, "variety"), text(o, "ordertag"),
+                o.path("price").asDouble(0)));
         }
         return out;
     }
@@ -257,7 +318,8 @@ public class AngelOneClient {
      */
     public record OrderInfo(String orderId, String status, String tradingSymbol, String side, String productType,
                             String orderType, int quantity, int filledShares, int unfilledShares,
-                            double averagePrice, String reason, String variety, String orderTag) {
+                            double averagePrice, String reason, String variety, String orderTag,
+                            double limitPrice) {
         public boolean isFinal() {
             return "complete".equals(status) || "rejected".equals(status) || "cancelled".equals(status);
         }

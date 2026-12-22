@@ -12,6 +12,7 @@ import com.tradevision.repository.UserRepository;
 import com.tradevision.service.angelone.AngelOneClient;
 import com.tradevision.service.angelone.AngelOneClient.Session;
 import com.tradevision.service.angelone.AngelOneException;
+import com.tradevision.service.StockBotOrders.Lease;
 import com.tradevision.util.Totp;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -43,7 +44,6 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 
 /**
@@ -434,12 +434,13 @@ public class StockBotService {
         if (found.isLive() && !inSession(now())) throw new IllegalStateException("NSE is closed. A live trade can be sold while the market is open.");
 
         String key = lockKey(userId);
-        DistributedLockService.LockLease lease = locks.tryAcquireWithDiagnosis(key, instanceId, Duration.ofMinutes(2));
+        DistributedLockService.LockLease lease = locks.tryAcquireWithDiagnosis(key, instanceId, LOCK_LEASE);
         if (!lease.acquired()) {
             throw new IllegalStateException(lease.result() == DistributedLockService.AcquireResult.INFRASTRUCTURE_FAILURE
                 ? "Could not sell right now (database unavailable). Try again shortly."
                 : "The bot is checking your trades right now. Try again in a minute.");
         }
+        Lease hold = hold(key, lease);
         try {
             if (!trades.transition(tradeId, StockBotTrade.OPEN, StockBotTrade.CLOSING)) {
                 throw new IllegalStateException("This trade is already being sold.");
@@ -447,7 +448,7 @@ public class StockBotService {
             StockBotTrade t = trades.findById(tradeId).orElseThrow();
             if (t.isLive()) {
                 StockBotAccount a = account(userId);
-                if (!a.hasCredentials()) { reopenClaim(t, "Connect Angel One again to sell this trade."); throw new IllegalStateException(t.getNote()); }
+                if (!a.hasCredentials()) { reopenClaim(t, "Connect Angel One again to sell this trade.", hold); throw new IllegalStateException(t.getNote()); }
                 try {
                     withSession(a, sess -> {
                         // A retry after a session refresh claims again if the first try put the trade back to OPEN.
@@ -455,36 +456,38 @@ public class StockBotService {
                                 && !trades.transition(t.getId(), StockBotTrade.OPEN, StockBotTrade.CLOSING)) {
                             throw new IllegalStateException("This trade is already being sold.");
                         }
+                        if (StockBotTrade.OPEN.equals(t.getStatus())) t.setRev(t.getRev() + 1);
                         if (StockBotTrade.OPEN.equals(t.getStatus()) || StockBotTrade.CLOSING.equals(t.getStatus())) {
-                            orders.exit(sess, t, "MANUAL");
+                            orders.exit(sess, t, "MANUAL", hold);
                         }
                         return null;
                     });
                 } catch (AngelOneException e) {
                     if (StockBotTrade.CLOSING.equals(t.getStatus()) && t.getSellRequestedAt() == null) {
-                        reopenClaim(t, "The sell was not sent: " + e.getMessage());
+                        reopenClaim(t, "The sell was not sent: " + e.getMessage(), hold);
                     }
                     throw new IllegalStateException("Angel One: " + e.getMessage());
+                } catch (StockBotOrders.LostLeaseException e) {
+                    throw new IllegalStateException("The sale was interrupted; the bot follows it up on its next run. Check again in a few minutes.");
                 }
                 return t;
             }
             double price = quotes.quote(t.getSymbol()).map(StockQuoteService.Quote::price).orElse(0.0);
             if (price <= 0) {
-                reopenClaim(t, null);
+                reopenClaim(t, null, hold);
                 throw new IllegalStateException("No price for " + t.getSymbol() + " right now. Try again shortly.");
             }
             closePaper(t, "MANUAL", price);
             return t;
         } finally {
-            try { locks.release(key, instanceId); } catch (Exception e) { log.info("[StockBot] lock release failed (it expires): {}", e.getMessage()); }
+            try { locks.release(key, instanceId, lease.generation()); } catch (Exception e) { log.info("[StockBot] lock release failed (it expires): {}", e.getMessage()); }
         }
     }
 
     /** Gives a claimed trade back (CLOSING → OPEN) when the exit never sent a sell. */
-    private void reopenClaim(StockBotTrade t, String note) {
+    private void reopenClaim(StockBotTrade t, String note, Lease hold) {
         t.setStatus(StockBotTrade.OPEN);
-        if (note != null) t.setNote(note);
-        trades.save(t);
+        orders.note(t, note != null ? note : t.getNote(), hold);
     }
 
     /**
@@ -511,12 +514,22 @@ public class StockBotService {
     }
 
     public StockBotTrade markChecked(String userId, String tradeId) {
-        StockBotTrade t = trades.findById(tradeId).filter(x -> userId.equals(x.getUserId()))
-            .orElseThrow(() -> new IllegalArgumentException("No such trade."));
-        t.setNeedsReview(false);
-        t.setExitAttempts(0);
-        t.setNote("Checked by you; the bot follows it up again.");
-        return trades.save(t);
+        // Under the run lock: a run saving the same trade at the same moment must not undo this, or be undone by it.
+        String key = lockKey(userId);
+        DistributedLockService.LockLease lease = locks.tryAcquireWithDiagnosis(key, instanceId, LOCK_LEASE);
+        if (!lease.acquired()) throw new IllegalStateException("The bot is checking your trades right now. Try again in a minute.");
+        try {
+            StockBotTrade t = trades.findById(tradeId).filter(x -> userId.equals(x.getUserId()))
+                .orElseThrow(() -> new IllegalArgumentException("No such trade."));
+            t.setNeedsReview(false);
+            t.setExitAttempts(0);
+            t.setMismatchSince(null);
+            t.setStopAlertOn(null);
+            orders.note(t, "Checked by you; the bot follows it up again.", hold(key, lease));
+            return t;
+        } finally {
+            locks.release(key, instanceId, lease.generation());
+        }
     }
 
     // ── The bot ─────────────────────────────────────────────
@@ -524,6 +537,14 @@ public class StockBotService {
     /** The distributed lock for one user's stock bot: one runner at a time, across instances. */
     static String lockKey(String userId) { return "stockbot:" + userId; }
     static final Duration LOCK_LEASE = Duration.ofMinutes(5);
+
+    /**
+     * This caller's hold on the lock, renewed by its generation: two callers in one process share
+     * an instanceId, so only the generation tells an expired hold from the one that replaced it.
+     */
+    private Lease hold(String key, DistributedLockService.LockLease lease) {
+        return new Lease(() -> locks.renew(key, instanceId, lease.generation(), LOCK_LEASE), lease.generation());
+    }
 
     @Scheduled(fixedDelay = 300_000, initialDelay = 120_000, scheduler = "maintenanceScheduler")
     public void runScheduled() {
@@ -556,32 +577,35 @@ public class StockBotService {
     public boolean marketOpen() { return inSession(now()); }
 
     /** Runs one user's bot under the distributed lock; skips it when another runner holds the lock. */
-    void runLocked(StockBotAccount a, ZonedDateTime now, Map<String, Optional<StockQuoteService.Quote>> shared) {
-        String key = lockKey(a.getUserId());
+    void runLocked(StockBotAccount due, ZonedDateTime now, Map<String, Optional<StockQuoteService.Quote>> shared) {
+        String key = lockKey(due.getUserId());
         DistributedLockService.LockLease lease = locks.tryAcquireWithDiagnosis(key, instanceId, LOCK_LEASE);
         if (!lease.acquired()) {
             if (lease.result() == DistributedLockService.AcquireResult.INFRASTRUCTURE_FAILURE) {
-                log.warn("[StockBot] skipped user {}: could not take the run lock (database unavailable?)", a.getUserId());
+                log.warn("[StockBot] skipped user {}: could not take the run lock (database unavailable?)", due.getUserId());
             }
             return;
         }
+        StockBotAccount a = due;
         try {
-            runFor(a, now, shared, () -> locks.renew(key, instanceId, LOCK_LEASE));
+            // Read again: other users' bots ran since the list was made, and settings may have changed.
+            a = accounts.findByUserId(due.getUserId()).orElse(due);
+            runFor(a, now, shared, hold(key, lease));
         } catch (Exception e) {
             runErrors.incrementAndGet();
             log.warn("[StockBot] run failed for user {}: {}", a.getUserId(), e.getMessage());
             try {
                 a.setLastError(e.getMessage());
                 a.setLastErrorAt(clock.instant());
-                accounts.save(a);
+                accounts.saveRun(a);
             } catch (Exception ignored) { /* the database may be the problem */ }
         } finally {
-            try { locks.release(key, instanceId); } catch (Exception e) { log.info("[StockBot] lock release failed (it expires): {}", e.getMessage()); }
+            try { locks.release(key, instanceId, lease.generation()); } catch (Exception e) { log.info("[StockBot] lock release failed (it expires): {}", e.getMessage()); }
         }
     }
 
     void runFor(StockBotAccount a, ZonedDateTime now) {
-        runFor(a, now, new HashMap<>(), () -> true);
+        runFor(a, now, new HashMap<>(), new Lease(() -> true, 0));
     }
 
     /**
@@ -666,15 +690,16 @@ public class StockBotService {
     }
 
     void runFor(StockBotAccount a, ZonedDateTime now, Map<String, Optional<StockQuoteService.Quote>> cache) {
-        runFor(a, now, cache, () -> true);
+        runFor(a, now, cache, new Lease(() -> true, 0));
     }
 
     /**
-     * One run for one user. {@code stillOwner} renews the run lock; when it fails (another
-     * instance took over, or the database is unreachable) the run stops before any new order.
+     * One run for one user. {@code lease} renews the run lock before each trade is looked at and
+     * before every request that changes something at Angel One. When that fails (another instance
+     * took over, or the database is unreachable) the run stops there and saves no trade again.
      */
     void runFor(StockBotAccount a, ZonedDateTime now, Map<String, Optional<StockQuoteService.Quote>> cache,
-                BooleanSupplier stillOwner) {
+                Lease lease) {
         Function<String, Optional<StockQuoteService.Quote>> quote =
             sym -> cache.computeIfAbsent(sym, quotes::quote).filter(q -> fresh(q, now));
         RunNotes notes = new RunNotes();
@@ -686,19 +711,21 @@ public class StockBotService {
             needSession = false;
         }
 
-        if (needSession) {
-            try {
-                withSession(a, s -> { manageAndEnter(a, s, quote, cache, now, notes, stillOwner); return null; });
-            } catch (AngelOneException e) {
-                notes.block("Angel One: " + e.getMessage());
+        try {
+            if (needSession) {
+                withSession(a, s -> { manageAndEnter(a, s, quote, cache, now, notes, lease); return null; });
+            } else {
+                manageAndEnter(a, null, quote, cache, now, notes, lease);
             }
-        } else {
-            manageAndEnter(a, null, quote, cache, now, notes, stillOwner);
+        } catch (AngelOneException e) {
+            notes.block("Angel One: " + e.getMessage());
+        } catch (StockBotOrders.LostLeaseException e) {
+            notes.add("Stopped: another run took over.");
         }
         a.setLastRunAt(clock.instant());
         a.setLastRunNote(String.join(" ", notes));
         a.setLastRunChecks(notes.checks);
-        accounts.save(a);
+        accounts.saveRun(a);
     }
 
     /**
@@ -740,17 +767,22 @@ public class StockBotService {
     private void manageAndEnter(StockBotAccount a, Session s,
                                 Function<String, Optional<StockQuoteService.Quote>> quote,
                                 Map<String, Optional<StockQuoteService.Quote>> cache,
-                                ZonedDateTime now, RunNotes notes, BooleanSupplier stillOwner) {
+                                ZonedDateTime now, RunNotes notes, Lease lease) {
         Map<String, Double> marks = new HashMap<>();   // trade id → the price the bot judged it on this run
         for (StockBotTrade t : trades.findByUserIdAndStatusIn(a.getUserId(), StockBotTrade.ACTIVE)) {
             if (t.isLive() && s == null) continue;
-            if (t.isNeedsReview()) { notes.block(t.getSymbol() + " needs your check before the bot acts on it."); continue; }
+            lease.require();
             try {
-                manage(a, s, t, quote, cache, now, marks);
+                if (t.isNeedsReview()) {
+                    notes.block(t.getSymbol() + " needs your check before the bot acts on it.");
+                    if (t.isLive()) orders.watchFlagged(s, t, lease);
+                    continue;
+                }
+                manage(a, s, t, quote, cache, now, marks, lease);
             } catch (AngelOneException e) {
                 if (e.isSessionExpired()) throw e;
-                t.setNote("Could not check with Angel One (" + e.getMessage() + "); trying again on the next run.");
-                trades.save(t);
+                if (t.isNeedsReview()) continue;   // its note says what to check: keep it
+                orders.note(t, "Could not check with Angel One (" + e.getMessage() + "); trying again on the next run.", lease);
             }
         }
         if (!a.isBotEnabled()) {
@@ -768,7 +800,7 @@ public class StockBotService {
             notes.block("Live buys paused: the database could not confirm one bot account per user. Ask the admin to check the logs.");
             return;
         }
-        if (!stillOwner.getAsBoolean()) { notes.add("Stopped: another run took over."); return; }
+        lease.require();
 
         List<StockBotTrade> stillActive = trades.findByUserIdAndStatusIn(a.getUserId(), StockBotTrade.ACTIVE);
         double today = todayResult(a, now, stillActive, marks);
@@ -798,9 +830,24 @@ public class StockBotService {
             f.forEach(sym -> starred.add(sym.trim().toUpperCase().replaceAll("\\.NS$", ""))));
         List<StockBotTrade> held = new ArrayList<>(stillActive);
         for (Style st : styles) {
-            if (!stillOwner.getAsBoolean()) { notes.add("Stopped: another run took over."); return; }
-            enter(a, s, st, starred, held, nifty, quote, cache, now, notes, stillOwner);
+            lease.require();
+            if (stoppedMeanwhile(a, notes)) return;
+            enter(a, s, st, starred, held, nifty, quote, cache, now, notes, lease);
         }
+    }
+
+    /**
+     * Whether the user has stopped the bot, or switched between live and paper, since this run read
+     * the account. Checked before every buy: a run takes minutes, and a kill switch must not wait for it.
+     */
+    private boolean stoppedMeanwhile(StockBotAccount a, RunNotes notes) {
+        StockBotAccount latest = accounts.findByUserId(a.getUserId()).orElse(a);
+        String why = !latest.isBotEnabled()
+            ? (latest.getHaltedAt() != null ? "Halted by the kill switch: no new buys." : "The bot is off: no new buys.")
+            : latest.isLive() != a.isLive() ? "Live trading was switched during this run: no new buys until the next one." : null;
+        if (why == null) return false;
+        if (!notes.contains(why)) notes.block(why);
+        return true;
     }
 
     /** New buys for one style, up to its own limits. {@code held} gains each trade bought, so no stock is bought twice. */
@@ -808,7 +855,7 @@ public class StockBotService {
                        Optional<MarketContextService.Trend> nifty,
                        Function<String, Optional<StockQuoteService.Quote>> daily,
                        Map<String, Optional<StockQuoteService.Quote>> cache,
-                       ZonedDateTime now, RunNotes notes, BooleanSupplier stillOwner) {
+                       ZonedDateTime now, RunNotes notes, Lease lease) {
         String pre = st.prefix();
         if (st.intraday()) {
             if (a.isLive()) { notes.block(pre + "runs in paper mode only for now; turn live trading off to use it."); return; }
@@ -954,12 +1001,13 @@ public class StockBotService {
         int bought = 0;
         for (Pick p : picks) {
             if (openInStyle >= st.maxOpenTrades()) break;
+            if (stoppedMeanwhile(a, notes)) break;
             // Every buy needs the lock still held: a run that lost it must not send orders.
-            if (!stillOwner.getAsBoolean()) { notes.add("Stopped: another run took over."); break; }
+            lease.require();
             int qty = (int) Math.floor(st.maxPerTradeInr() / p.price());
             try {
                 StockBotTrade t = buy(a, s, st, p.sym(), p.source(), qty, p.price(), p.stop(), p.target(),
-                    p.confidence(), p.label(), p.setup(), notes);
+                    p.confidence(), p.label(), p.setup(), notes, lease);
                 if (t == null) continue;   // skipped before any order: Angel One's price did not allow it
                 held.add(t);
                 openInStyle++;
@@ -977,7 +1025,7 @@ public class StockBotService {
     }
 
     private StockBotTrade buy(StockBotAccount a, Session s, Style st, String sym, String source, int qty, double price,
-                              double stop, double target, int confidence, String label, String setup, RunNotes notes) {
+                              double stop, double target, int confidence, String label, String setup, RunNotes notes, Lease lease) {
         StockBotTrade t = new StockBotTrade();
         t.setUserId(a.getUserId());
         t.setLive(a.isLive());
@@ -998,7 +1046,7 @@ public class StockBotService {
             t.setEntryConfirmed(true);
             return trades.save(t);
         }
-        String skipped = orders.submitBuy(s, t, st.maxPerTradeInr());
+        String skipped = orders.submitBuy(s, t, st.maxPerTradeInr(), lease);
         if (skipped != null) { notes.skip(sym + ": " + skipped + "."); return null; }
         return t;
     }
@@ -1113,31 +1161,25 @@ public class StockBotService {
 
     private void manage(StockBotAccount a, Session s, StockBotTrade t,
                         Function<String, Optional<StockQuoteService.Quote>> quote,
-                        Map<String, Optional<StockQuoteService.Quote>> cache, ZonedDateTime now, Map<String, Double> marks) {
+                        Map<String, Optional<StockQuoteService.Quote>> cache, ZonedDateTime now, Map<String, Double> marks, Lease lease) {
         if (t.isIntraday() && !t.isLive()) { manageIntraday(a, t, quote, cache, now, marks); return; }
         if (t.isLive()) {
-            if (StockBotTrade.PENDING.equals(t.getStatus())) { orders.resolveBuy(s, t); return; }
-            if (StockBotTrade.CLOSING.equals(t.getStatus())) { orders.resolveExit(s, t); return; }
+            if (StockBotTrade.PENDING.equals(t.getStatus())) { orders.resolveBuy(s, t, lease); return; }
+            if (StockBotTrade.CLOSING.equals(t.getStatus())) { orders.resolveExit(s, t, lease); return; }
             if (!t.isEntryConfirmed()) {
                 // A trade saved before PENDING existed: an OPEN trade whose buy was never confirmed.
                 t.setStatus(StockBotTrade.PENDING);
                 if (t.getRequestedQuantity() == 0) t.setRequestedQuantity(t.getQuantity());
-                orders.resolveBuy(s, t);
+                orders.resolveBuy(s, t, lease);
                 return;
             }
-            int held = orders.botHeld(s, t);
-            if (held < t.getQuantity()) {
-                // Some or all of the bot's shares were sold at Angel One: the GTT fired, or the user sold them.
-                orders.brokerSold(s, t, t.getQuantity() - held);
-                if (!StockBotTrade.OPEN.equals(t.getStatus())) return;
-            }
-            orders.protect(s, t);
+            if (!orders.reconcile(s, t, lease)) return;
         }
         if (!StockBotTrade.OPEN.equals(t.getStatus())) return;
         Optional<StockQuoteService.Quote> q = quote.apply(t.getSymbol());
         // A live trade's stop and target are judged on Angel One's own price (SB-09). Without one
         // this run, only the signal is checked; the GTT at Angel One still guards the stop.
-        double price = t.isLive() ? orders.livePrice(s, t) : q.map(StockQuoteService.Quote::price).orElse(0.0);
+        double price = t.isLive() ? livePriceOrNone(s, t) : q.map(StockQuoteService.Quote::price).orElse(0.0);
         if (price > 0) marks.put(t.getId(), price);
         String reason = null;
         if (price > 0 && price <= t.getStopLoss()) reason = "STOP";
@@ -1146,11 +1188,26 @@ public class StockBotService {
             ServerSignalEngine.Signal sig = engine.analyze(q.get().daily());
             if ("SHORT".equals(sig.direction()) && sig.confidence() >= a.getMinConfidence()) reason = "SIGNAL";
         }
-        if (reason == null) return;
+        if (reason == null) {
+            if (t.isLive()) orders.protect(s, t, lease);
+            return;
+        }
         // Only the caller that moves the trade OPEN → CLOSING may sell it.
+        lease.require();
         if (!trades.transition(t.getId(), StockBotTrade.OPEN, StockBotTrade.CLOSING)) return;
-        if (t.isLive()) orders.exit(s, t, reason);
+        t.setRev(t.getRev() + 1);   // the claim's own change; any other since the read stops exit() at its first save
+        if (t.isLive()) orders.exit(s, t, reason, lease);
         else closePaper(t, reason, price);
+    }
+
+    /** Angel One's price, or 0 when it cannot be read: a missing price must not keep the stop-loss from being placed. */
+    private double livePriceOrNone(Session s, StockBotTrade t) {
+        try {
+            return orders.livePrice(s, t);
+        } catch (AngelOneException e) {
+            if (e.isSessionExpired()) throw e;
+            return 0;
+        }
     }
 
     /**
@@ -1224,8 +1281,9 @@ public class StockBotService {
                 // A wrong PIN or code repeated every 5 minutes could get the account locked.
                 a.setBotEnabled(false);
                 a.setLastError(a.getLastError() + " The bot was paused; check the details and turn it on again.");
+                accounts.pause(a.getId());
             }
-            accounts.save(a);
+            accounts.saveRun(a);
             throw new AngelOneException(a.getLastError(), e.getErrorCode(), false);
         }
     }

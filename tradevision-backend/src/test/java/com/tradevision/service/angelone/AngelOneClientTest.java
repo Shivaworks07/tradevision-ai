@@ -240,4 +240,67 @@ class AngelOneClientTest {
         client.cancelOrder(session, "NORMAL", "O3");
         server.verify();
     }
+
+    @Test
+    void readsOneStopLossRuleByItsId() {
+        // The documented reply, which carries no id of its own.
+        server.expect(requestTo(BASE + AngelOneClient.GTT_DETAILS))
+            .andExpect(jsonPath("$.id").value("77"))
+            .andRespond(withSuccess(ok("{\"status\":\"SENTTOEXCHANGE\",\"createddate\":\"2026-12-20T09:19:51Z\",\"updateddate\":\"2026-12-21T10:28:01Z\","
+                + "\"tradingsymbol\":\"SBIN-EQ\",\"symboltoken\":\"3045\",\"exchange\":\"NSE\",\"transactiontype\":\"SELL\","
+                + "\"producttype\":\"DELIVERY\",\"price\":\"772.2\",\"qty\":\"3\",\"triggerprice\":\"780\",\"disclosedqty\":\"3\"}"), MediaType.APPLICATION_JSON));
+
+        AngelOneClient.GttRule r = client.gttRule(session, "77");
+
+        assertThat(r.id()).isEqualTo("77");
+        assertThat(r.isFired()).isTrue();
+        assertThat(r.quantity()).isEqualTo(3);
+        assertThat(r.triggerPrice()).isEqualTo(780);
+        assertThat(r.price()).isEqualTo(772.2);
+        assertThat(r.updatedDate()).startsWith("2026-12-21");
+    }
+
+    @Test
+    void aRuleWithNoStatusIsNoAnswer() {
+        server.expect(requestTo(BASE + AngelOneClient.GTT_DETAILS)).andRespond(withSuccess(ok("null"), MediaType.APPLICATION_JSON));
+        assertThatThrownBy(() -> client.gttRule(session, "77"))
+            .isInstanceOfSatisfying(AngelOneException.class, e -> assertThat(e.isOutcomeUnknown()).isTrue());
+    }
+
+    @Test
+    void readsEveryPageOfTheStopLossList() {
+        String row = "{\"id\":%d,\"status\":\"NEW\",\"tradingsymbol\":\"SBIN-EQ\",\"transactiontype\":\"SELL\",\"producttype\":\"DELIVERY\",\"qty\":1}";
+        StringBuilder full = new StringBuilder("[");
+        for (int i = 0; i < AngelOneClient.GTT_PAGE; i++) full.append(i == 0 ? "" : ",").append(row.formatted(i));
+        server.expect(requestTo(BASE + AngelOneClient.GTT_LIST)).andExpect(jsonPath("$.page").value(1)).andExpect(jsonPath("$.status[0]").value("NEW"))
+            .andRespond(withSuccess(ok(full + "]"), MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE + AngelOneClient.GTT_LIST)).andExpect(jsonPath("$.page").value(2))
+            .andRespond(withSuccess(ok("[" + row.formatted(99) + "]"), MediaType.APPLICATION_JSON));
+
+        var rules = client.gttRules(session);
+
+        assertThat(rules).hasSize(AngelOneClient.GTT_PAGE + 1);
+        assertThat(rules.get(AngelOneClient.GTT_PAGE).id()).isEqualTo("99");
+        server.verify();
+    }
+
+    @Test
+    void anUnreadableSecondPageFailsTheWholeList() {
+        String row = "{\"id\":1,\"status\":\"NEW\"}";
+        server.expect(requestTo(BASE + AngelOneClient.GTT_LIST))
+            .andRespond(withSuccess(ok("[" + String.join(",", java.util.Collections.nCopies(AngelOneClient.GTT_PAGE, row)) + "]"), MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE + AngelOneClient.GTT_LIST)).andRespond(withSuccess("<html>", MediaType.TEXT_HTML));
+        assertThatThrownBy(() -> client.gttRules(session)).isInstanceOf(AngelOneException.class);   // never a short list
+    }
+
+    @Test
+    void aYesWithNoIdIsAnUnknownOutcomeNotARefusal() {
+        AngelOneClient.Scrip sbin = new AngelOneClient.Scrip("SBIN-EQ", "3045");
+        server.expect(requestTo(BASE + AngelOneClient.PLACE_ORDER)).andRespond(withSuccess(ok("{}"), MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE + AngelOneClient.GTT_CREATE)).andRespond(withSuccess(ok("{}"), MediaType.APPLICATION_JSON));
+        assertThatThrownBy(() -> client.placeDeliveryLimitOrder(session, sbin, "BUY", 3, BigDecimal.TEN, "T1"))
+            .isInstanceOfSatisfying(AngelOneException.class, e -> assertThat(e.isOutcomeUnknown()).isTrue());
+        assertThatThrownBy(() -> client.createStopLossGtt(session, sbin, 3, BigDecimal.TEN, BigDecimal.ONE))
+            .isInstanceOfSatisfying(AngelOneException.class, e -> assertThat(e.isOutcomeUnknown()).isTrue());
+    }
 }

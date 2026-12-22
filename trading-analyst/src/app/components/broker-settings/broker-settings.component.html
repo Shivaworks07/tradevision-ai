@@ -104,11 +104,16 @@
       </div>
     </div>
     <div class="bs-section">
-      <div class="ss-title">Daily results email</div>
-      <div class="ss-desc">Each morning from 8:00 IST: the trades your bot closed the day before, its totals so far, open positions and anything that needs your attention. Sent to the email you sign in with.</div>
+      <div class="ss-title">Results by email</div>
+      <div class="ss-desc">Every morning from 8:00 IST: the trades your bot closed the day before, its totals so far, open positions and anything that needs your attention. Sent to the email you sign in with.</div>
       <label class="bs-check">
         <input type="checkbox" [(ngModel)]="dailySummaryEmail" (ngModelChange)="saveDailySummary($event)" />
         Email me my results every morning
+      </label>
+      <div class="ss-desc">Every Saturday from 9:00 IST: how your crypto and stock bots did that week and since the start, and how the stock bot compares with putting the same money in NIFTY 50.</div>
+      <label class="bs-check">
+        <input type="checkbox" [(ngModel)]="weeklyReportEmail" (ngModelChange)="saveWeeklyReport($event)" />
+        Email me a weekly bot report
       </label>
     </div>
     <div class="bs-section danger">

@@ -54,4 +54,12 @@ public class UserController {
         @RequestBody java.util.Map<String, Boolean> body) {
         return ResponseEntity.ok(authService.setDailySummaryEmail(userId, Boolean.TRUE.equals(body.get("enabled"))));
     }
+
+    /** Turns the weekly bot report on or off. Accepts {"enabled": true|false}. */
+    @PutMapping("/weekly-report")
+    public ResponseEntity<?> setWeeklyReport(
+        @AuthenticationPrincipal String userId,
+        @RequestBody java.util.Map<String, Boolean> body) {
+        return ResponseEntity.ok(authService.setWeeklyReportEmail(userId, Boolean.TRUE.equals(body.get("enabled"))));
+    }
 }

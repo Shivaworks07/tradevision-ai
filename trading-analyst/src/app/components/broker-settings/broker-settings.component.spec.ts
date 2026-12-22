@@ -157,6 +157,19 @@ describe('BrokerSettingsComponent', () => {
     expect(component.dailySummaryEmail).toBeTrue(); // a refused change is undone on screen
   });
 
+  it('weekly report: shows the saved choice and saves a change', () => {
+    fixture.detectChanges();
+    http.expectOne(`${environment.apiUrl}/broker/list`).flush({ success: true, data: [] });
+    http.expectOne(`${environment.apiUrl}/user/profile`).flush({ success: true, data: { weeklyReportEmail: true } });
+    expect(component.weeklyReportEmail).toBeTrue();
+    component.weeklyReportEmail = false;
+    component.saveWeeklyReport(false);
+    const req = http.expectOne(`${environment.apiUrl}/user/weekly-report`);
+    expect(req.request.body).toEqual({ enabled: false });
+    req.flush(null, { status: 500, statusText: 'Server Error' });
+    expect(component.weeklyReportEmail).toBeTrue(); // a refused change is undone on screen
+  });
+
   it('connect: defaults to TESTNET when the mode selector is left untouched', () => {
     fixture.detectChanges();
     http.expectOne(`${environment.apiUrl}/broker/list`).flush({ success: true, data: [] });

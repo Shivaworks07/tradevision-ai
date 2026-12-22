@@ -7,6 +7,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -90,5 +91,81 @@ class IpoServiceParseTest {
         assertThat(ipo.getGmpPct()).isNull();
         assertThat(ipo.getSubscription()).isNull();
         assertThat(ipo.getExchange()).isEqualTo("BSE SME");
+    }
+
+    // ── IPOWatch GMP ─────────────────────────────────────────
+
+    /** An IPOWatch-like page: the IPO list is JSON text split across two Next.js flight chunks. */
+    private static final String IPOWATCH_PAGE = """
+        <html><head><title>IPO Watch</title></head><body><div id="root"></div>
+        <script>self.__next_f.push([1,"5:[\\"$\\",\\"$Ld\\",null,{\\"initialIpos\\":[{\\"id\\":2522,\\"name\\":\\"Sillverton Industries\\",\\"type\\":\\"Mainboard\\",\\"issuePrice\\":72,\\"gmp\\":6,\\"gmpDisplay\\":\\"₹6.00\\"},{\\"id\\":2,\\"name\\":\\"Ecofuel Systems\\",\\"type\\":\\"NSE Emerge\\",\\"gmp\\":0,"])</script>
+        <script>self.__next_f.push([1,"\\"gmpDisplay\\":\\"₹0.00\\"},{\\"id\\":3,\\"name\\":\\"Maharaja Polyfab\\",\\"type\\":\\"BSE SME\\",\\"gmp\\":0,\\"gmpDisplay\\":\\"—\\"}],\\"initialGmpConfig\\":{\\"showGmp\\":true}}]\\n"])</script>
+        </body></html>
+        """;
+
+    @Test
+    @DisplayName("IPOWatch page: GMP per IPO from the joined flight data; a \"—\" GMP is left out, ₹0 kept")
+    void parseIpoWatchGmp_readsTheEmbeddedList() throws Exception {
+        Map<String, Double> gmps = IpoService.parseIpoWatchGmp(IPOWATCH_PAGE);
+        assertThat(gmps).containsExactly(
+            Map.entry("sillverton industries", 6.0),
+            Map.entry("ecofuel systems", 0.0));
+    }
+
+    @Test
+    @DisplayName("IPOWatch page without the list (layout changed, error page) gives no GMPs, not an error")
+    void parseIpoWatchGmp_noList() throws Exception {
+        assertThat(IpoService.parseIpoWatchGmp("<html><body>Not found</body></html>")).isEmpty();
+        assertThat(IpoService.parseIpoWatchGmp(null)).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0} -> {1}")
+    @CsvSource(delimiter = '|', value = {
+        "Sillverton Industries Ltd   | sillverton industries",
+        "NDR InvIT Trust InvIT       | ndr",
+        "NDR InvIT Trust             | ndr",
+        "Hindustan Coca-Cola IPO     | hindustan coca cola",
+        "Larsen & Toubro Limited     | larsen and toubro",
+    })
+    void nameKey_dropsPunctuationAndNoiseWords(String name, String key) {
+        assertThat(IpoService.nameKey(name)).isEqualTo(key);
+    }
+
+    @Test
+    @DisplayName("GMP is matched by name, also when one name has extra trailing words; ambiguous names get none")
+    void fillGmp_matchesByName() {
+        IpoItem silver = ipo("Sillverton Industries", 72);
+        IpoItem eco = ipo("Ecofuel Systems India", 108);
+        IpoItem unknown = ipo("Some Other Company", 100);
+        IpoItem tata = ipo("Tata", 100);
+        IpoItem known = ipo("Ujin Pharma", 153);
+        known.setGmp(4.0);
+        Map<String, Double> gmps = new LinkedHashMap<>();
+        gmps.put("sillverton industries", 6.0);
+        gmps.put("ecofuel systems", 0.0);
+        gmps.put("tata capital", 10.0);
+        gmps.put("tata motors", 20.0);
+        gmps.put("ujin pharma", 5.0);
+
+        int filled = IpoService.fillGmp(List.of(silver, eco, unknown, tata, known), gmps, "IPOWatch");
+
+        assertThat(filled).isEqualTo(2);
+        assertThat(silver.getGmp()).isEqualTo(6.0);
+        assertThat(silver.getGmpPct()).isEqualTo(8.3);
+        assertThat(silver.getGmpSource()).isEqualTo("IPOWatch");
+        assertThat(eco.getGmp()).isEqualTo(0.0);
+        assertThat(eco.getGmpPct()).isEqualTo(0.0);
+        assertThat(unknown.getGmp()).isNull();
+        assertThat(tata.getGmp()).as("two candidates: no guess").isNull();
+        assertThat(known.getGmp()).as("the main source's own GMP is kept").isEqualTo(4.0);
+        assertThat(known.getGmpSource()).isNull();
+    }
+
+    private static IpoItem ipo(String company, double price) {
+        IpoItem i = new IpoItem();
+        i.setCompany(company);
+        i.setPriceMin(price);
+        i.setPriceMax(price);
+        return i;
     }
 }

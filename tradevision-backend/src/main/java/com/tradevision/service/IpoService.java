@@ -26,6 +26,10 @@ import java.util.stream.Collectors;
  * <p>Status (OPEN/UPCOMING/CLOSED/LISTED) is always recomputed from the
  * ~Srt_Open/~Srt_Close/~Str_Listing ISO dates rather than trusted from any source text, since
  * dates can't silently go stale the way a cached status label can.
+ *
+ * <p>InvestorGain no longer publishes GMP, so GMP comes from IPOWatch's home page, which embeds
+ * its IPO list (with each issue's GMP) in the page's Next.js data. It only fills in GMP for IPOs
+ * InvestorGain lists; if IPOWatch can't be reached the list is still served, without GMP.
  */
 @Service
 public class IpoService {
@@ -40,6 +44,7 @@ public class IpoService {
     private volatile String lastError = null;
     private volatile boolean initialFetchDone = false;
 
+    private static final String GMP_URL = "https://ipowatch.in/";
     private static final String API_BASE = "https://webnodejs.investorgain.com/cloud/v2/report/data-read/331/1/7/%d/%d-%02d/0/all?search=&v=21-55";
 
     public Map<String, Object> getIpos(String statusFilter) {
@@ -56,6 +61,7 @@ public class IpoService {
     public void fetchAll() {
         try {
             List<IpoItem> fresh = fetchFromInvestorGain();
+            applyGmp(fresh);
 
             LocalDate today = LocalDate.now();
             for (IpoItem ipo : fresh) {
@@ -107,6 +113,99 @@ public class IpoService {
             if (ipo != null) items.add(ipo);
         }
         return items;
+    }
+
+    /** Fills in GMP from IPOWatch; a failure there only costs the GMP, never the list. */
+    private void applyGmp(List<IpoItem> ipos) {
+        if (ipos.isEmpty()) return;
+        try {
+            HttpHeaders headers = new HttpHeaders();
+            headers.set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36");
+            headers.set("Accept", "text/html");
+            String page = http.exchange(GMP_URL, HttpMethod.GET, new HttpEntity<>(headers), String.class).getBody();
+            Map<String, Double> gmps = parseIpoWatchGmp(page);
+            int filled = fillGmp(ipos, gmps, "IPOWatch");
+            log.info("[IPO] GMP for {} of {} IPOs from IPOWatch ({} listed there)", filled, ipos.size(), gmps.size());
+        } catch (Exception e) {
+            log.warn("[IPO] GMP fetch from IPOWatch failed: {}", e.getMessage() != null ? e.getMessage().split("\n")[0] : e.toString());
+        }
+    }
+
+    private static final Pattern FLIGHT_CHUNK = Pattern.compile("self\\.__next_f\\.push\\(\\[1,(\"(?:[^\"\\\\]++|\\\\.)*+\")\\]\\)");
+
+    /**
+     * IPO name key → GMP in rupees, from IPOWatch's home page. The page embeds its list as Next.js
+     * flight data: JSON strings pushed to {@code self.__next_f}, which joined together hold
+     * {@code "initialIpos":[{"name":…,"gmp":6,"gmpDisplay":"₹6.00",…}]}. A GMP shown as "—" is not
+     * published yet and is left out, so it reads as unknown rather than zero. Package-private for tests.
+     */
+    static Map<String, Double> parseIpoWatchGmp(String page) throws Exception {
+        Map<String, Double> out = new LinkedHashMap<>();
+        if (page == null) return out;
+        StringBuilder data = new StringBuilder();
+        Matcher m = FLIGHT_CHUNK.matcher(page);
+        while (m.find()) data.append(JSON.readValue(m.group(1), String.class));
+        String key = "\"initialIpos\":";
+        int at = data.indexOf(key);
+        if (at < 0) return out;
+        JsonNode list;
+        try (var parser = JSON.getFactory().createParser(data.substring(at + key.length()))) {
+            list = JSON.readTree(parser);
+        }
+        if (list == null || !list.isArray()) return out;
+        for (JsonNode ipo : list) {
+            String name = ipo.path("name").asText("");
+            String shown = ipo.path("gmpDisplay").asText("");
+            JsonNode gmp = ipo.path("gmp");
+            if (name.isBlank() || !gmp.isNumber() || !shown.contains("₹")) continue;
+            out.put(nameKey(name), gmp.asDouble());
+        }
+        return out;
+    }
+
+    /** Sets GMP (and its % of the price) on IPOs that have none, matched by name. Returns how many. */
+    static int fillGmp(List<IpoItem> ipos, Map<String, Double> gmps, String source) {
+        int filled = 0;
+        for (IpoItem ipo : ipos) {
+            if (ipo.getGmp() != null) continue;
+            Double gmp = matchByName(gmps, ipo.getCompany());
+            if (gmp == null) continue;
+            ipo.setGmp(gmp);
+            double price = ipo.getPriceMax();
+            ipo.setGmpPct(price > 0 ? Math.round((gmp / price) * 1000.0) / 10.0 : null);
+            ipo.setGmpSource(source);
+            filled++;
+        }
+        return filled;
+    }
+
+    private static final Set<String> NAME_NOISE = Set.of("ipo", "ltd", "limited", "the", "sme", "invit", "reit", "trust");
+
+    /** Lower-case words of a company name without punctuation or words like "Ltd", "IPO" or "InvIT". */
+    static String nameKey(String name) {
+        if (name == null) return "";
+        return Arrays.stream(name.toLowerCase(Locale.ROOT).replace("&", " and ").split("[^a-z0-9]+"))
+            .filter(w -> !w.isEmpty() && !NAME_NOISE.contains(w))
+            .collect(Collectors.joining(" "));
+    }
+
+    /**
+     * The value for this company: the same name key, or else the only key that is the other's
+     * leading words ("Ecofuel Systems" for "Ecofuel Systems India"). Two such candidates → none,
+     * rather than a guess.
+     */
+    static Double matchByName(Map<String, Double> byKey, String company) {
+        String k = nameKey(company);
+        if (k.isEmpty()) return null;
+        if (byKey.containsKey(k)) return byKey.get(k);
+        Double found = null;
+        int hits = 0;
+        for (var e : byKey.entrySet()) {
+            String o = e.getKey();
+            if (o.isEmpty()) continue;
+            if (o.startsWith(k + " ") || k.startsWith(o + " ")) { found = e.getValue(); hits++; }
+        }
+        return hits == 1 ? found : null;
     }
 
     /** One InvestorGain row (column name → raw value, often HTML) as an IPO. Package-private for tests. */

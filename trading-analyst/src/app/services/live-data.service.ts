@@ -22,6 +22,8 @@ export interface LiveQuote {
 export interface IPOItem {
   company: string; symbol: string; openDate: string|null; closeDate: string|null; listingDate: string|null;
   priceMin: number; priceMax: number; lotSize: number; gmp: number|null; gmpPct: number|null;
+  /** Who published the GMP when it isn't the main source (e.g. "IPOWatch"). */
+  gmpSource?: string | null;
   status: 'OPEN'|'UPCOMING'|'CLOSED'|'LISTED'|'UNKNOWN';
   category: string; issueSize: string; exchange: string; source: string;
   /** The source's own 1-5 rating (fire emoji); null when it gives none. */

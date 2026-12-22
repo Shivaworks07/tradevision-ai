@@ -577,16 +577,19 @@ public class StockBotService {
     public boolean marketOpen() { return inSession(now()); }
 
     /** Runs one user's bot under the distributed lock; skips it when another runner holds the lock. */
-    void runLocked(StockBotAccount a, ZonedDateTime now, Map<String, Optional<StockQuoteService.Quote>> shared) {
-        String key = lockKey(a.getUserId());
+    void runLocked(StockBotAccount due, ZonedDateTime now, Map<String, Optional<StockQuoteService.Quote>> shared) {
+        String key = lockKey(due.getUserId());
         DistributedLockService.LockLease lease = locks.tryAcquireWithDiagnosis(key, instanceId, LOCK_LEASE);
         if (!lease.acquired()) {
             if (lease.result() == DistributedLockService.AcquireResult.INFRASTRUCTURE_FAILURE) {
-                log.warn("[StockBot] skipped user {}: could not take the run lock (database unavailable?)", a.getUserId());
+                log.warn("[StockBot] skipped user {}: could not take the run lock (database unavailable?)", due.getUserId());
             }
             return;
         }
+        StockBotAccount a = due;
         try {
+            // Read again: other users' bots ran since the list was made, and settings may have changed.
+            a = accounts.findByUserId(due.getUserId()).orElse(due);
             runFor(a, now, shared, hold(key, lease));
         } catch (Exception e) {
             runErrors.incrementAndGet();
@@ -594,7 +597,7 @@ public class StockBotService {
             try {
                 a.setLastError(e.getMessage());
                 a.setLastErrorAt(clock.instant());
-                accounts.save(a);
+                accounts.saveRun(a);
             } catch (Exception ignored) { /* the database may be the problem */ }
         } finally {
             try { locks.release(key, instanceId, lease.generation()); } catch (Exception e) { log.info("[StockBot] lock release failed (it expires): {}", e.getMessage()); }
@@ -722,7 +725,7 @@ public class StockBotService {
         a.setLastRunAt(clock.instant());
         a.setLastRunNote(String.join(" ", notes));
         a.setLastRunChecks(notes.checks);
-        accounts.save(a);
+        accounts.saveRun(a);
     }
 
     /**
@@ -828,8 +831,23 @@ public class StockBotService {
         List<StockBotTrade> held = new ArrayList<>(stillActive);
         for (Style st : styles) {
             lease.require();
+            if (stoppedMeanwhile(a, notes)) return;
             enter(a, s, st, starred, held, nifty, quote, cache, now, notes, lease);
         }
+    }
+
+    /**
+     * Whether the user has stopped the bot, or switched between live and paper, since this run read
+     * the account. Checked before every buy: a run takes minutes, and a kill switch must not wait for it.
+     */
+    private boolean stoppedMeanwhile(StockBotAccount a, RunNotes notes) {
+        StockBotAccount latest = accounts.findByUserId(a.getUserId()).orElse(a);
+        String why = !latest.isBotEnabled()
+            ? (latest.getHaltedAt() != null ? "Halted by the kill switch: no new buys." : "The bot is off: no new buys.")
+            : latest.isLive() != a.isLive() ? "Live trading was switched during this run: no new buys until the next one." : null;
+        if (why == null) return false;
+        if (!notes.contains(why)) notes.block(why);
+        return true;
     }
 
     /** New buys for one style, up to its own limits. {@code held} gains each trade bought, so no stock is bought twice. */
@@ -983,6 +1001,7 @@ public class StockBotService {
         int bought = 0;
         for (Pick p : picks) {
             if (openInStyle >= st.maxOpenTrades()) break;
+            if (stoppedMeanwhile(a, notes)) break;
             // Every buy needs the lock still held: a run that lost it must not send orders.
             lease.require();
             int qty = (int) Math.floor(st.maxPerTradeInr() / p.price());
@@ -1262,8 +1281,9 @@ public class StockBotService {
                 // A wrong PIN or code repeated every 5 minutes could get the account locked.
                 a.setBotEnabled(false);
                 a.setLastError(a.getLastError() + " The bot was paused; check the details and turn it on again.");
+                accounts.pause(a.getId());
             }
-            accounts.save(a);
+            accounts.saveRun(a);
             throw new AngelOneException(a.getLastError(), e.getErrorCode(), false);
         }
     }

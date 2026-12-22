@@ -325,6 +325,38 @@ class StockBotOwnershipTest {
     }
 
     @Test
+    void sharesSoldWhileTheStopLossCannotBeReadAreNotCalledTheUsers() {
+        StockBotTrade t = kit.liveTrade();
+        price(800);
+        ZonedDateTime now = at(T0);
+        broker.fire("GTT9", "GX", "complete", 3, 779);   // the bot's 3 of 13
+        broker.gttListDown = true;
+
+        bot.runLocked(kit.account, now, new HashMap<>());
+        assertThat(t.getNote()).doesNotContain("your own");
+        broker.gttListDown = false;
+        run(T5);
+
+        assertThat(t.getStatus()).isEqualTo(StockBotTrade.CLOSED);
+        assertThat(t.getExitPrice()).isEqualTo(779);
+    }
+
+    @Test
+    void aStopLossStatusTheBotDoesNotKnowIsAskedAbout() {
+        StockBotTrade t = kit.liveTrade();
+        price(835);
+        at(T0);
+        broker.rules.put("GTT9", broker.rule("GTT9", "TRIGGERED", 3, 780, 772.2));
+
+        run(T0);
+        run(T10);
+
+        assertThat(t.isNeedsReview()).isTrue();
+        assertThat(t.getNote()).contains("TRIGGERED");
+        assertThat(changesSent()).isZero();
+    }
+
+    @Test
     void aRecordThatDoesNotAddUpStopsTheBot() {
         StockBotTrade t = kit.liveTrade();
         t.getFills().add(new Fill("O1", Fill.BUY, 5, 800, false, null));   // but quantity says 3
@@ -675,5 +707,53 @@ class StockBotOwnershipTest {
         run(T0);
 
         assertThat(t.getGttRuleId()).isNotNull();
+    }
+
+    // ── Changes the user makes while a run is under way ─────
+
+    @Test
+    void theKillSwitchPressedDuringARunStopsItsBuysAndIsNotUndoneWhenTheRunEnds() {
+        wantSbin();
+        // Pressed while the run is reading prices.
+        when(kit.engine.analyze(any(List.class))).thenAnswer(i -> {
+            bot.halt("u1", "Stop now");
+            return new ServerSignalEngine.Signal("LONG", "BUY", 80, 0, 780, 830, 846, 863, 0, 0, 0);
+        });
+        ZonedDateTime now = at(T0);
+
+        bot.runLocked(kit.account(), now, new HashMap<>());
+
+        assertThat(broker.count("BUY")).isZero();
+        assertThat(kit.account.isBotEnabled()).isFalse();
+        assertThat(kit.account.getHaltReason()).isEqualTo("Stop now");
+        assertThat(kit.account.getLastRunAt()).isNotNull();
+        assertThat(kit.account.getLastRunNote()).contains("Halted by the kill switch");
+    }
+
+    @Test
+    void settingsChangedDuringARunAreKept() {
+        price(800);
+        kit.favorites.add("SBIN");
+        when(kit.engine.analyze(any(List.class))).thenAnswer(i -> {
+            bot.updateSettings("u1", new StockBotService.SettingsRequest(null, false, 9000.0, null, null, null, null, null, null));
+            return new ServerSignalEngine.Signal("WAIT", "NEUTRAL", 45, 0, 0, 0, 0, 0, 0, 0, 0);
+        });
+        ZonedDateTime now = at(T0);
+
+        bot.runLocked(kit.account(), now, new HashMap<>());
+
+        assertThat(kit.account.getMaxPerTradeInr()).isEqualTo(9000);
+        assertThat(kit.account.isLive()).isFalse();
+    }
+
+    @Test
+    void aRefusedSignInStillPausesTheBot() {
+        wantSbin();
+        when(kit.angel.login(any(), any(), any(), any())).thenThrow(new AngelOneException("Invalid PIN", "AB1007", false));
+
+        bot.runLocked(kit.account(), at(T0), new HashMap<>());
+
+        assertThat(kit.account.isBotEnabled()).isFalse();
+        assertThat(kit.account.getLastError()).contains("Invalid PIN").contains("paused");
     }
 }

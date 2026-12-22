@@ -167,4 +167,34 @@ class StockBotIndexAndClaimIntegrationTest {
         assertThat(mongoTemplate.count(new org.springframework.data.mongodb.core.query.Query(
             org.springframework.data.mongodb.core.query.Criteria.where("userId").is("fence-user")), StockBotTrade.class)).isEqualTo(1);
     }
+
+    @Autowired private com.tradevision.repository.StockBotAccountRepository accounts;
+
+    @Test
+    void savingARunDoesNotUndoAKillSwitchPressedMeanwhile() {
+        StockBotAccount a = new StockBotAccount();
+        a.setUserId("halt-user");
+        a.setBotEnabled(true);
+        accounts.save(a);
+        StockBotAccount run = accounts.findByUserId("halt-user").orElseThrow();
+
+        StockBotAccount user = accounts.findByUserId("halt-user").orElseThrow();
+        user.setBotEnabled(false);
+        user.setHaltReason("Stop");
+        accounts.save(user);
+        run.setLastRunNote("Checked 100 stocks");
+        run.setLastRunChecks(List.of(new StockBotAccount.RunCheck("INFO", "ok")));
+        accounts.saveRun(run);
+
+        StockBotAccount after = accounts.findByUserId("halt-user").orElseThrow();
+        assertThat(after.isBotEnabled()).isFalse();
+        assertThat(after.getHaltReason()).isEqualTo("Stop");
+        assertThat(after.getLastRunNote()).isEqualTo("Checked 100 stocks");
+        assertThat(after.getLastRunChecks()).extracting(StockBotAccount.RunCheck::getText).containsExactly("ok");
+
+        after.setBotEnabled(true);
+        accounts.save(after);
+        accounts.pause(after.getId());
+        assertThat(accounts.findByUserId("halt-user").orElseThrow().isBotEnabled()).isFalse();
+    }
 }

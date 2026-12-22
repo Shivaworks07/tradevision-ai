@@ -80,10 +80,26 @@ class StockBotTestKit {
         account.setBotEnabled(true);
         account.setMaxPerTradeInr(5000);
         account.setMinConfidence(70);
-        when(accounts.findByUserId("u1")).thenAnswer(i -> Optional.of(account));
-        when(accounts.findByBotEnabledTrue()).thenAnswer(i -> account.isBotEnabled() ? List.of(account) : List.of());
-        when(accounts.save(any())).thenAnswer(i -> i.getArgument(0));
+        when(accounts.findByUserId("u1")).thenAnswer(i -> Optional.of(account()));
+        when(accounts.findByBotEnabledTrue()).thenAnswer(i -> account.isBotEnabled() ? List.of(account()) : List.of());
+        when(accounts.save(any())).thenAnswer(i -> {
+            if (i.getArgument(0) != account) org.springframework.beans.BeanUtils.copyProperties(i.getArgument(0), account);
+            return i.getArgument(0);
+        });
 
+        doAnswer(i -> {
+            StockBotAccount a = i.getArgument(0);
+            account.setLastRunAt(a.getLastRunAt());
+            account.setLastRunNote(a.getLastRunNote());
+            account.setLastRunChecks(a.getLastRunChecks());
+            account.setLastScanAt(a.getLastScanAt());
+            account.setLastIntradayScanAt(a.getLastIntradayScanAt());
+            account.setLastLoginAt(a.getLastLoginAt());
+            account.setLastError(a.getLastError());
+            account.setLastErrorAt(a.getLastErrorAt());
+            return null;
+        }).when(accounts).saveRun(any());
+        doAnswer(i -> { account.setBotEnabled(false); return null; }).when(accounts).pause(anyString());
         when(trades.saveFenced(any())).thenAnswer(i -> {
             StockBotTrade t = i.getArgument(0);
             synchronized (store) {
@@ -164,6 +180,13 @@ class StockBotTestKit {
         to.setFills(new ArrayList<>(from.getFills()));
         to.setPastGttRuleIds(new ArrayList<>(from.getPastGttRuleIds()));
         return to;
+    }
+
+    /** The account as read from the database: its own object, like {@link #copy}. */
+    StockBotAccount account() {
+        StockBotAccount a = new StockBotAccount();
+        org.springframework.beans.BeanUtils.copyProperties(account, a);
+        return a;
     }
 
     final StockBotAlerts alerts = mock(StockBotAlerts.class);

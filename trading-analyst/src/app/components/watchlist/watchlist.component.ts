@@ -8,6 +8,7 @@ import { TaEngineService, TradeCall } from '../../services/ta-engine.service';
 import { forkJoin, Subscription, interval } from 'rxjs';
 import { switchMap, startWith } from 'rxjs/operators';
 import { binancePair } from '../../shared/symbols';
+import { TestedRateComponent } from '../../shared/tested-rate.component';
 
 interface WatchItem {
   symbol:     string;
@@ -22,7 +23,7 @@ interface WatchItem {
 
 @Component({
     selector: 'app-watchlist',
-    imports: [CommonModule, RouterModule],
+    imports: [TestedRateComponent, CommonModule, RouterModule],
     templateUrl: './watchlist.component.html',
     changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./watchlist.component.scss']

@@ -53,4 +53,4 @@ export class MeasuredRecordComponent implements OnInit {
   label(market: string, tf: string): string { return `${market === 'STOCK' ? 'NSE stocks' : 'Crypto'} · ${tf}`; }
 }
 
-function tfRank(tf: string): number { return ['1h', '4h', '1d'].indexOf(tf); }
+function tfRank(tf: string): number { return ['15m', '30m', '1h', '4h', '1d'].indexOf(tf); }

@@ -61,7 +61,7 @@
           <button class="st-row" (click)="openCall.emit(h)" [attr.title]="'Open ' + h.name + ' on the ' + h.tf + ' chart'">
             <span class="st-stock"><b>{{h.symbol}}</b><small>{{h.name}}@if (h.volume24h) { · {{vol(h.volume24h)}} traded 24h }</small></span>
             <span><span [class]="'st-sig ' + sigClass(h.call.signal)">{{h.call.signal}}</span></span>
-            <span class="st-conf">{{h.call.confidence}}%</span>
+            <span class="st-conf">{{h.call.confidence}}%<app-tested-rate market="CRYPTO" [timeframe]="h.call.timeframe" [direction]="h.call.direction" [confidence]="h.call.confidence" [short]="true"></app-tested-rate></span>
             <span class="st-num" data-label="Entry">{{price(h.call.entry)}}</span>
             <span class="st-num" data-label="Stop">{{price(h.call.stopLoss)}}</span>
             <span class="st-num" data-label="Target 1">{{price(h.call.target1)}}</span>

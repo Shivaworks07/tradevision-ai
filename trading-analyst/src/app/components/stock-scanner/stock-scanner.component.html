@@ -101,7 +101,7 @@
           <button class="st-row" (click)="openCall.emit(h)" [attr.title]="'Open the full analysis for ' + h.name">
             <span class="st-stock"><b>{{h.symbol}}</b><small>{{h.name}}@if (h.sector) { · {{h.sector}}}</small></span>
             <span><span class="st-sig" [class]="'st-sig ' + sigClass(h.call.signal)">{{h.call.signal}}</span></span>
-            <span class="st-conf">{{h.call.confidence}}%</span>
+            <span class="st-conf">{{h.call.confidence}}%<app-tested-rate market="STOCK" [timeframe]="h.call.timeframe" [direction]="h.call.direction" [confidence]="h.call.confidence" [short]="true"></app-tested-rate></span>
             <span class="st-num" data-label="Entry">{{inr(h.call.entry)}}</span>
             <span class="st-num" data-label="Stop">{{inr(h.call.stopLoss)}}</span>
             <span class="st-num" data-label="Target 1">{{inr(h.call.target1)}}</span>

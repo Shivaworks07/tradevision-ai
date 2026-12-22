@@ -9,6 +9,10 @@ export interface TradeAlert {
   market?:    string;
   prevSignal?: string;
   timestamp:  number;
+  /** 'price' for a price level the user set; absent for a call change. */
+  kind?:      'price';
+  /** For a price alert: "Above ₹1,500 · breakout". */
+  note?:      string;
 }
 
 export interface NotificationPrefs {
@@ -121,29 +125,55 @@ export class NotificationService {
       alert.market === 'STOCK' ? 'NSE' : alert.market === 'CRYPTO' ? 'Crypto' : '',
     ].filter(Boolean).join(' · ');
 
-    try {
-      // One notification per symbol: a newer change replaces the older one and sounds again.
-      const n = new Notification(title, {
-        body, icon:'/favicon.svg', badge:'/favicon.svg',
-        tag: `tradevision-${alert.symbol}`,
-        renotify: true,
-        requireInteraction: alert.confidence >= 85,
-      } as NotificationOptions);
-      n.onclick = () => { window.focus(); n.close(); };
-      // While the app is on screen the bell shows it, so the pop-up can go. While the tab is
-      // in the background or the browser is minimized, it stays in the system's notification
-      // centre until the user sees it.
-      if (document.visibilityState === 'visible') setTimeout(() => n.close(), 12000);
-    } catch {}
+    // One notification per symbol: a newer change replaces the older one and sounds again.
+    this.show(title, {
+      body, tag: `tradevision-${alert.symbol}`, renotify: true,
+      requireInteraction: alert.confidence >= 85,
+      data: { url: alertUrl(alert) },
+    } as NotificationOptions, document.visibilityState === 'visible');
+  }
+
+  /** A price level the user set was reached (the server checked it). Always kept in the bell. */
+  notifyPriceAlert(alert: TradeAlert, title: string, body: string): void {
+    this.addToHistory(alert);
+    if (!this.prefs().enabled || !this.isPermitted) return;
+    this.show(title, { body, tag: `tradevision-price-${alert.symbol}`, renotify: true, data: { url: alertUrl(alert) } } as NotificationOptions, false);
+  }
+
+  /** Into the bell only, with no pop-up (the system already showed a pushed one). */
+  addToHistory(alert: TradeAlert): void {
+    this.history.unshift(alert);
+    if (this.history.length > HISTORY_MAX) this.history.length = HISTORY_MAX;
+    this.saveHistory();
+  }
+
+  /**
+   * Shows a system notification. Through the service worker when there is one: Chrome on Android
+   * refuses `new Notification()` and only shows ones a service worker makes. `autoClose`: while
+   * the app is on screen the bell already shows it, so the pop-up goes after 12 s; in the
+   * background it stays in the notification centre until the user sees it.
+   */
+  private show(title: string, opts: NotificationOptions, autoClose: boolean): void {
+    const options = { icon: '/assets/icon-192.png', badge: '/assets/icon-192.png', ...opts };
+    const sw = typeof navigator !== 'undefined' && 'serviceWorker' in navigator ? navigator.serviceWorker : null;
+    const fallback = () => {
+      try {
+        const n = new Notification(title, options);
+        n.onclick = () => { window.focus(); n.close(); };
+        if (autoClose) setTimeout(() => n.close(), 12000);
+      } catch {}
+    };
+    if (!sw?.controller) { fallback(); return; }
+    sw.ready.then(reg => reg.showNotification(title, options).then(() => {
+      if (!autoClose || !options.tag) return;
+      setTimeout(() => reg.getNotifications({ tag: options.tag }).then(ns => ns.forEach(n => n.close())).catch(() => {}), 12000);
+    })).catch(fallback);
   }
 
   /** A reminder that isn't a signal, such as closing intraday trades: the master switch still applies. */
   notifyReminder(title: string, body: string, tag: string): void {
     if (!this.prefs().enabled || !this.isPermitted) return;
-    try {
-      const n = new Notification(title, { body, icon: '/favicon.svg', badge: '/favicon.svg', tag, requireInteraction: true } as NotificationOptions);
-      n.onclick = () => { window.focus(); n.close(); };
-    } catch {}
+    this.show(title, { body, tag, requireInteraction: true, data: { url: '/app/positions' } } as NotificationOptions, false);
   }
 
   notifySignalChange(symbol: string, prevSignal: string, newSignal: string,
@@ -158,6 +188,13 @@ export class NotificationService {
       prevSignal, timestamp: Date.now(),
     });
   }
+}
+
+/** The page a tap on the alert opens: the coin's chart or the stock's card. */
+export function alertUrl(a: TradeAlert): string {
+  if (a.market === 'STOCK') return '/app/stocks?open=' + encodeURIComponent(a.symbol);
+  if (a.market === 'CRYPTO') return '/app/crypto?coin=' + encodeURIComponent(a.symbol.replace(/USDT$/, ''));
+  return '/app';
 }
 
 /** "₹2,450.50" for NSE stocks, "$64,210" for crypto, nothing when unknown. */

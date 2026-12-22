@@ -6,6 +6,8 @@
  */
 import { defineConfig, devices } from '@playwright/test';
 
+const baseURL = process.env['E2E_BASE_URL'] || 'http://localhost:4200';
+
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: true,
@@ -17,8 +19,11 @@ export default defineConfig({
     // Assumes `ng serve` (dev) or a deployed instance is already running at this URL. This
     // config does not start the Angular dev server itself via webServer, since the backend
     // it needs to talk to must also be running separately and would need its own orchestration.
-    baseURL: process.env['E2E_BASE_URL'] || 'http://localhost:4200',
+    baseURL,
     trace: 'on-first-retry',
+    // Every test starts as someone who has already seen the first-time tour, which would
+    // otherwise cover the screen under test. e2e/tour.spec.ts starts without it.
+    storageState: { cookies: [], origins: [{ origin: new URL(baseURL).origin, localStorage: [{ name: 'tv_tour_done', value: '1' }] }] },
   },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },

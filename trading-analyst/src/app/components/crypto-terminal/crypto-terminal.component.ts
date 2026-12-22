@@ -2,7 +2,7 @@ import { cssColor, chartTheme, ThemeService } from '../../services/theme.service
 import { environment } from '../../../environments/environment';
 import { Component, OnInit, OnDestroy, ViewChild, ElementRef, AfterViewInit, ChangeDetectorRef, inject, effect, ChangeDetectionStrategy } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { RouterLink, ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { HttpClient } from '@angular/common/http';
 import { Subscription, debounceTime, Subject, distinctUntilChanged, switchMap, of, catchError, forkJoin, interval, filter, timeout } from 'rxjs';
@@ -33,6 +33,9 @@ import { CryptoScanHit } from '../../services/crypto-scanner.service';
 
 interface CoinResult { id:string; symbol:string; name:string; thumb?:string; market_cap_rank?:number; }
 
+/** The coin and timeframe last open on this page. */
+const LAST_PLACE_KEY = 'tv_last_crypto';
+
 @Component({
     selector: 'app-crypto-terminal',
     imports: [CommonModule, FormsModule, RouterLink, AnalysisModalComponent, CallHistoryComponent, FearGreedComponent, CryptoScannerComponent],
@@ -62,6 +65,10 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
   risk     = inject(RiskEngineService);
   private cryptoAnalysis = inject(CryptoAnalysisService);
   private host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private route = inject(ActivatedRoute);
+  private nav = inject(Router);
+  /** Set once the charts exist; a ?coin= link after that switches the chart in place. */
+  private viewReady = false;
   regimeState: RegimeState | null = null;
   tradeRisk:   TradeRisk   | null = null;
   private of       = inject(OrderFlowService);
@@ -265,6 +272,24 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
   }
 
   ngOnInit() {
+    this.restorePlace();
+    // ?coin=BTC from an alert, the search bar or a shared link: open that coin. Later changes
+    // (searching again while on this page) switch the chart in place.
+    this.subs.push(this.route.queryParamMap.subscribe(q => {
+      if (q.has('coin')) {
+        // Used once: cleared, so opening the same one again from search still works.
+        queueMicrotask(() => this.nav.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true }));
+      }
+      const sym = (q.get('coin') || '').toUpperCase().replace(/USDT$/, '');
+      if (!/^[A-Z0-9]{1,15}$/.test(sym) || sym === this.selectedSymbol) return;
+      const known = this.liveData.ALL_CRYPTO.find(c => c.symbol.toUpperCase() === sym);
+      const coin = { id: known?.id ?? '', symbol: sym, name: known?.name ?? sym };
+      if (this.viewReady) { this.selectCoin(coin); return; }
+      this.selectedSymbol  = coin.symbol;
+      this.selectedName    = coin.name;
+      this.selectedCoinId  = coin.id;
+      this.selectedBinance = this.COIN_BINANCE_MAP[coin.symbol] || binancePair(coin.symbol);
+    }));
     // Live CoinGecko search
     this.subs.push(
       this.searchSubj.pipe(
@@ -297,6 +322,7 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
     setTimeout(() => {
       this.initCharts();
       this.loadCandles();
+      this.viewReady = true;
     }, 50);
   }
   loadMoreHistory() {
@@ -429,6 +455,34 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
   /** A coin logo that fails to load is hidden. Bound with (error): the page's CSP blocks inline onerror="...". */
   hideImage(event: Event) {
     (event.target as HTMLElement).style.display = 'none';
+  }
+
+  /** Opens Alerts with this coin and its live price filled in. */
+  setPriceAlert() {
+    const price = this.currentTickerUSD || this.candles[this.candles.length - 1]?.close || 0;
+    this.nav.navigate(['/app/alerts'], { queryParams: { market: 'CRYPTO', symbol: this.selectedSymbol, name: this.selectedName,
+      ...(price > 0 ? { price: +(+price).toPrecision(8) } : {}) } });
+  }
+
+  /** The coin and timeframe the user had open last time, so the page opens where they left it. */
+  private restorePlace() {
+    try {
+      const p = JSON.parse(localStorage.getItem(LAST_PLACE_KEY) || 'null');
+      if (!p || !/^[A-Z0-9]{1,15}$/.test(p.symbol) || !/^[A-Z0-9]{2,24}$/.test(p.binance)) return;
+      this.selectedSymbol  = p.symbol;
+      this.selectedName    = typeof p.name === 'string' ? p.name.slice(0, 60) : p.symbol;
+      this.selectedCoinId  = typeof p.id === 'string' ? p.id.slice(0, 80) : '';
+      this.selectedBinance = p.binance;
+      if (this.INTERVALS.includes(p.interval)) this.selectedInterval = p.interval;
+    } catch {}
+  }
+
+  private rememberPlace() {
+    try {
+      localStorage.setItem(LAST_PLACE_KEY, JSON.stringify({
+        symbol: this.selectedSymbol, name: this.selectedName, id: this.selectedCoinId,
+        binance: this.selectedBinance, interval: this.selectedInterval }));
+    } catch {}
   }
 
   selectCoin(coin: CoinResult) {
@@ -607,6 +661,7 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
   }
 
   loadCandles() {
+    this.rememberPlace();
     this.userHasZoomed = false;  // reset zoom on new symbol/timeframe
     this.klineSub?.unsubscribe();
     this.liveSub?.unsubscribe();

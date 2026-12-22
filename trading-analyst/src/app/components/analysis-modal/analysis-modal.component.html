@@ -158,6 +158,15 @@
               }
             </div>
           }
+          <!-- In plain words -->
+          @if (plain.length) {
+            <div class="plain-box">
+              <div class="pb-title">💬 In plain words</div>
+              <ul>
+                @for (line of plain; track $index) { <li>{{line}}</li> }
+              </ul>
+            </div>
+          }
           <!-- ROW 3: Why BUY / Why NOT -->
           <div class="reasons-row">
             <!-- Bullish reasons -->
@@ -307,8 +316,15 @@
                 <button class="act-retry" (click)="saveCall()">Retry</button>
               </div>
             }
+            <div class="act-more">
+              @if (canAlert) {
+                <button class="act-btn" (click)="setAlert()" title="Get told when the price reaches a level">🔔 Alert</button>
+              }
+              <button class="act-btn" (click)="share()" [disabled]="sharing" title="Share this call as a picture">{{ sharing ? '…' : '📤 Share' }}</button>
+            </div>
             <div class="act-disclaimer">Educational only. Not financial advice. Do your own research.</div>
           </div>
+          @if (shareMsg) { <div class="act-share-msg" role="status">{{shareMsg}}</div> }
         </div>
         }<!-- /am-body -->
       </div>

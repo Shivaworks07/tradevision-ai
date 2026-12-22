@@ -36,6 +36,8 @@ public class IncidentService {
     private final EmailService emailService;
     private final WebhookAlertService webhookAlertService;
     private final com.tradevision.repository.BrokerCredentialRepository brokerCredentialRepo;
+    /** Alerts on the user's phone or computer while the app is closed; best effort, sent in the background. */
+    private final com.tradevision.service.push.WebPushService webPush;
 
     public void raiseCritical(String userId, String credentialId, String positionId, String orderId,
                                String symbol, String type, String message) {
@@ -91,6 +93,18 @@ public class IncidentService {
             if (user == null) {
                 log.warn("Cannot alert user {} for incident type {} — user not found.", incident.getUserId(), incident.getType());
             } else {
+                // Push on the first attempt only: it is sent in the background and its result isn't
+                // known here, so it doesn't count as delivered and retries don't repeat it.
+                if (incident.getNotificationAttempts() == 1 && webPush != null) {
+                    try {
+                        webPush.sendToUser(user.getId(),
+                            ("CRITICAL".equals(incident.getSeverity()) ? "🔴 " : "⚠️ ") + incident.getType().replace("_", " ")
+                                + (incident.getSymbol() != null ? " · " + incident.getSymbol() : ""),
+                            incident.getMessage(), "/app/positions", "incident-" + incident.getId());
+                    } catch (RuntimeException e) {
+                        log.warn("Push alert for incident {} failed: {}", incident.getId(), e.getMessage());
+                    }
+                }
                 // Webhook and email are attempted independently: a missing/blank email address
                 // must not suppress webhook delivery, and a failed webhook must not suppress
                 // email. Each channel is independent.

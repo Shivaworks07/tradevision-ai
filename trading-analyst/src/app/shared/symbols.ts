@@ -23,6 +23,7 @@ export const NSE_RENAMED: Readonly<Record<string, string>> = {
   GMRINFRA: 'GMRAIRPORT',   // GMR Airports, Sep 2024
   INTERGLOBE: 'INDIGO',     // InterGlobe Aviation trades as INDIGO
   POLICYBAZAAR: 'POLICYBZR',
+  LTIM: 'LTM',              // LTIMindtree now trades as LTM
 };
 
 /** Current NSE symbol for a typed one, without the .NS suffix: 'TATAMOTORS' → 'TMPV'. */

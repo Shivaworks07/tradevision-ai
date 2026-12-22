@@ -191,10 +191,18 @@ class LearningTrialTest {
 
     @Test
     void storedPricesComeBackTheSame() {
-        Day d = day(0, bar("A", 1.5, 2.5, 1.25, 2), bar("M&M", 10, 11, 9, 10), new Bar("FUND", "INF1", false, 1, 1, 1, 1, 5e9));
+        Day d = day(0, bar("A", 1.5, 2.5, 1.25, 2), bar("M&M", 10, 11, 9, 10), new Bar("HELD", "INE8", false, 1, 1, 1, 1, 5e9), new Bar("TINY", "INE9", true, 1, 1, 1, 1, 150_000));
         Day back = NsePriceStore.unpack(D0, NsePriceStore.pack(d));
-        assertThat(back.bySymbol()).containsOnlyKeys("A", "M&M");
+        assertThat(back.bySymbol()).containsOnlyKeys("A", "M&M", "HELD");
+        assertThat(back.find("HELD", "").company()).isFalse();
         assertThat(back.find("M&M", "")).isEqualTo(d.find("M&M", ""));
+    }
+
+    /** Less than the examples were made from would show the model different facts each evening. */
+    @Test
+    void storesEveryStockNotOnlyTheMostTraded() {
+        Bar[] many = IntStream.range(0, 2_500).mapToObj(i -> new Bar("C" + i, "INE" + i, true, 1, 1, 1, 1, 200_001 + i)).toArray(Bar[]::new);
+        assertThat(NsePriceStore.unpack(D0, NsePriceStore.pack(day(0, many))).bySymbol()).hasSize(2_500);
     }
 
     // ── The daily job ───────────────────────────────────────────────────────

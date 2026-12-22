@@ -16,17 +16,21 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.time.LocalDate;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
-/** The day's 1,000 most traded companies' prices, kept in the database (about 25 KB a day). */
+/**
+ * Each day's prices, kept in the database. The learning model's past examples were made from exactly
+ * these, so leaving any out would show it slightly different facts each evening. That includes the
+ * restricted series, where a stock can spend a while.
+ */
 @Component
 @RequiredArgsConstructor
 class NsePriceStore {
 
-    private static final int KEPT = 1000;
+    /** Rupees traded in the day; below this a price means little. */
+    private static final double LEAST_VALUE = 200_000;
 
     private final StoredPriceDayRepository repository;
 
@@ -43,19 +47,19 @@ class NsePriceStore {
     void forgetBefore(LocalDate day) { repository.deleteByDayLessThan(day.toString()); }
 
     static byte[] pack(Day day) {
-        List<Bar> bars = day.bySymbol().values().stream().filter(Bar::company)
-            .sorted(Comparator.comparingDouble(Bar::value).reversed()).limit(KEPT).toList();
+        List<Bar> bars = day.bySymbol().values().stream().filter(b -> b.value() > LEAST_VALUE).toList();
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         try (DataOutputStream out = new DataOutputStream(new GZIPOutputStream(bytes))) {
             out.writeInt(bars.size());
             for (Bar b : bars) {
                 out.writeUTF(b.symbol());
                 out.writeUTF(b.isin());
+                out.writeBoolean(b.company());
                 out.writeFloat(b.open());
                 out.writeFloat(b.high());
                 out.writeFloat(b.low());
                 out.writeFloat(b.close());
-                out.writeFloat((float) b.value());
+                out.writeDouble(b.value());
             }
         } catch (IOException e) {
             throw new UncheckedIOException(e);
@@ -67,7 +71,7 @@ class NsePriceStore {
         try (DataInputStream in = new DataInputStream(new GZIPInputStream(new ByteArrayInputStream(data)))) {
             List<Bar> bars = new ArrayList<>();
             for (int n = in.readInt(); n > 0; n--) {
-                bars.add(new Bar(in.readUTF().intern(), in.readUTF().intern(), true, in.readFloat(), in.readFloat(), in.readFloat(), in.readFloat(), in.readFloat()));
+                bars.add(new Bar(in.readUTF().intern(), in.readUTF().intern(), in.readBoolean(), in.readFloat(), in.readFloat(), in.readFloat(), in.readFloat(), in.readDouble()));
             }
             return Day.of(date, bars);
         } catch (IOException e) {

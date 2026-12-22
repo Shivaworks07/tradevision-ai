@@ -153,7 +153,7 @@ public class LearningTrialService {
             choose(t);
             // Last: a crash before this plays the same day again and writes the same prices and calls.
             repository.save(t);
-            store.forgetBefore(d.minusDays(700));
+            store.forgetBefore(d.minusDays(500));
         }
     }
 

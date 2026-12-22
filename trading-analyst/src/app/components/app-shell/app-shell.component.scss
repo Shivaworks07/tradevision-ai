@@ -229,3 +229,39 @@
   &:hover{background:rgba(var(--tv-ink-rgb),0.05);color:var(--tv-text-1);}
   &.adm{color:var(--tv-purple-text);}
 }
+
+/* ── Search ──────────────────────────────────────────────── */
+.tb-search { flex:0 1 230px; min-width:150px; margin-left:6px; }
+/* Next to the full menu there's room only for a narrower box. */
+@media (min-width:1181px) and (max-width:1440px) { .tb-search { flex-basis:200px; min-width:150px; } }
+.search-btn { display:none !important; }
+.search-sheet-backdrop { position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:650; }
+.search-sheet { position:fixed; top:0; left:0; right:0; z-index:651; display:none; gap:8px; align-items:flex-start;
+  padding:10px; background:var(--tv-bg-1); border-bottom:1px solid var(--tv-line);
+  /* Closed: off screen but still focusable (see the template). */
+  transform:translateY(-110%); opacity:0; pointer-events:none; transition:transform .18s ease, opacity .18s ease;
+  &.open { transform:none; opacity:1; pointer-events:auto; }
+  app-global-search { flex:1; min-width:0; }
+  ::ng-deep .gs-input { font-size:16px; min-height:40px; }   /* 16px: iOS doesn't zoom in */
+  ::ng-deep .gs-list { min-width:0; max-height:calc(100vh - 80px); }
+  .search-sheet-close { background:transparent; border:0; color:var(--tv-cyan); font:inherit; font-size:14px; font-weight:700; min-height:40px; padding:0 4px; cursor:pointer; } }
+.np-footer { display:flex; border-top:1px solid var(--tv-line);
+  .np-footer-link { flex:1; border-top:0; }
+  .np-footer-link + .np-footer-link { border-left:1px solid var(--tv-line); } }
+
+/* ── Phones: bottom tab bar ──────────────────────────────── */
+.tabbar { display:none; }
+@media (max-width:768px) {
+  .tb-search { display:none; }
+  .search-btn { display:flex !important; width:36px; padding:0 !important; }
+  .search-sheet { display:flex; }
+  .tabbar { display:flex; position:fixed; left:0; right:0; bottom:0; z-index:450;
+    background:var(--tv-bg-1); border-top:1px solid var(--tv-line);
+    padding:4px 4px calc(4px + env(safe-area-inset-bottom));
+    .tab { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:2px; min-height:50px;
+      border:0; background:transparent; color:var(--tv-text-3); font-family:'Space Grotesk',sans-serif; font-size:11px; font-weight:700;
+      cursor:pointer; border-radius:10px; -webkit-tap-highlight-color:transparent;
+      &.active { color:var(--tv-cyan); }
+      &:active { background:rgba(var(--tv-ink-rgb),0.05); } } }
+  .shell-main { padding-bottom:calc(64px + env(safe-area-inset-bottom)); }
+}

@@ -1,0 +1,136 @@
+<div class="al-wrap">
+  <div class="al-header">
+    <h2>Alerts</h2>
+    <p>Get told when a price reaches your level. The server checks every 30 seconds, also when the app is closed.</p>
+  </div>
+
+  <!-- This device -->
+  <section class="al-card al-device" aria-labelledby="al-dev-title">
+    <div class="al-card-head">
+      <h3 id="al-dev-title">📱 Alerts on this device</h3>
+      @switch (pwa.pushState()) {
+        @case ('on')  { <span class="al-pill on">On</span> }
+        @case ('blocked') { <span class="al-pill off">Blocked</span> }
+        @default { <span class="al-pill">Off</span> }
+      }
+    </div>
+    @switch (pwa.pushState()) {
+      @case ('on') {
+        <p class="al-text">Price alerts and bot warnings reach this device even when the app or browser is closed.</p>
+        <div class="al-actions">
+          <button class="al-btn" (click)="testPush()" [disabled]="pushBusy">Send a test alert</button>
+          <button class="al-btn ghost" (click)="disablePush()" [disabled]="pushBusy">Turn off</button>
+        </div>
+      }
+      @case ('off') {
+        <p class="al-text">Turn this on to get alerts on this phone or computer while the app is closed.</p>
+        <div class="al-actions"><button class="al-btn primary" (click)="enablePush()" [disabled]="pushBusy">Turn on alerts</button></div>
+      }
+      @case ('blocked') {
+        <p class="al-text">Notifications are blocked for this site. Allow them in the browser's site settings (the lock icon by the address), then reload.</p>
+      }
+      @case ('needs-install') {
+        <p class="al-text">On iPhone and iPad, alerts work in the installed app: tap <b>Share</b> <span aria-hidden="true">⎋</span>, then <b>Add to Home Screen</b>, open TradeVision from your Home Screen and turn alerts on here.</p>
+      }
+      @default {
+        <p class="al-text">This browser can't get alerts while closed. Chrome, Edge, Firefox and Safari can. Alerts still show in the 🔔 while the app is open.</p>
+      }
+    }
+    @if (pushMsg) { <p class="al-msg" role="status">{{pushMsg}}</p> }
+
+    @if (!pwa.installed()) {
+      <div class="al-install">
+        @if (pwa.canInstall()) {
+          <span>Install TradeVision 360 as an app: its own icon, full screen, opens straight to your page.</span>
+          <button class="al-btn" (click)="install()">⬇ Install app</button>
+        } @else if (pwa.isIos) {
+          <span>To install: tap <b>Share</b>, then <b>Add to Home Screen</b>.</span>
+        } @else {
+          <span>To install: open the browser menu (⋮) and choose <b>Install app</b> or <b>Add to Home screen</b>.</span>
+        }
+      </div>
+    }
+  </section>
+
+  <!-- New alert -->
+  <section class="al-card" aria-labelledby="al-new-title">
+    <div class="al-card-head"><h3 id="al-new-title">🔔 New price alert</h3></div>
+    <form class="al-form" (ngSubmit)="save()">
+      <div class="al-seg" role="radiogroup" aria-label="Market">
+        <button type="button" role="radio" [attr.aria-checked]="market==='CRYPTO'" [class.active]="market==='CRYPTO'" (click)="market='CRYPTO'">₿ Crypto</button>
+        <button type="button" role="radio" [attr.aria-checked]="market==='STOCK'" [class.active]="market==='STOCK'" (click)="market='STOCK'">🇮🇳 NSE stock</button>
+      </div>
+      <label class="al-field">
+        <span>{{market === 'CRYPTO' ? 'Coin' : 'NSE symbol'}}</span>
+        <input name="symbol" [(ngModel)]="symbol" (ngModelChange)="name=''" [placeholder]="market === 'CRYPTO' ? 'BTC' : 'RELIANCE'"
+          autocomplete="off" autocapitalize="characters" maxlength="20" required>
+      </label>
+      <div class="al-row">
+        <div class="al-seg small" role="radiogroup" aria-label="When">
+          <button type="button" role="radio" [attr.aria-checked]="condition==='ABOVE'" [class.active]="condition==='ABOVE'" (click)="condition='ABOVE'">▲ Goes above</button>
+          <button type="button" role="radio" [attr.aria-checked]="condition==='BELOW'" [class.active]="condition==='BELOW'" (click)="condition='BELOW'">▼ Goes below</button>
+        </div>
+        <label class="al-field al-price">
+          <span>Price ({{market === 'CRYPTO' ? '$' : '₹'}})</span>
+          <input name="price" type="number" inputmode="decimal" min="0" step="any" [(ngModel)]="price" required>
+        </label>
+      </div>
+      @if (refPrice) {
+        <div class="al-nudge">
+          <span>Now about {{money(market, refPrice)}}</span>
+          @for (p of [-5, -2, 2, 5]; track p) {
+            <button type="button" (click)="nudge(p)">{{p > 0 ? '+' : ''}}{{p}}%</button>
+          }
+        </div>
+      }
+      <label class="al-field">
+        <span>Note (optional)</span>
+        <input name="note" [(ngModel)]="note" maxlength="120" placeholder="e.g. breakout above resistance">
+      </label>
+      @if (error) { <p class="al-err" role="alert">{{error}}</p> }
+      @if (saved) { <p class="al-msg" role="status">{{saved}}</p> }
+      <button class="al-btn primary" type="submit" [disabled]="saving">{{saving ? 'Setting…' : 'Set alert'}}</button>
+    </form>
+  </section>
+
+  <!-- Active -->
+  <section class="al-card" aria-labelledby="al-act-title">
+    <div class="al-card-head"><h3 id="al-act-title">Waiting <span class="al-count">{{active.length}}</span></h3></div>
+    @if (loading) {
+      <p class="al-text">Loading…</p>
+    } @else if (active.length === 0) {
+      <p class="al-text">No alerts waiting. Set one above, or tap <b>🔔 Alert</b> on a chart or a call.</p>
+    }
+    @for (a of active; track a.id) {
+      <div class="al-item">
+        <button class="al-item-main" (click)="open(a)" [attr.aria-label]="'Open ' + a.name">
+          <span class="al-sym">{{a.name}}</span>
+          <span class="al-mkt">{{a.market === 'STOCK' ? 'NSE' : 'Crypto'}}</span>
+          <span class="al-cond" [class.up]="a.condition==='ABOVE'" [class.down]="a.condition==='BELOW'">
+            {{a.condition === 'ABOVE' ? '▲ above' : '▼ below'}} {{money(a.market, a.price)}}</span>
+          <span class="al-sub">{{distance(a)}}@if (a.note) { · {{a.note}} }</span>
+        </button>
+        <button class="al-del" (click)="remove(a)" [attr.aria-label]="'Delete alert for ' + a.name">✕</button>
+      </div>
+    }
+  </section>
+
+  <!-- Fired -->
+  @if (fired.length) {
+    <section class="al-card" aria-labelledby="al-fired-title">
+      <div class="al-card-head"><h3 id="al-fired-title">Reached</h3></div>
+      @for (a of fired; track a.id) {
+        <div class="al-item fired">
+          <button class="al-item-main" (click)="open(a)" [attr.aria-label]="'Open ' + a.name">
+            <span class="al-sym">{{a.name}}</span>
+            <span class="al-cond">{{a.condition === 'ABOVE' ? '▲ above' : '▼ below'}} {{money(a.market, a.price)}}</span>
+            <span class="al-sub">Hit {{money(a.market, a.triggeredPrice ?? a.price)}} · {{when(a.triggeredAt)}}</span>
+          </button>
+          <button class="al-again" (click)="again(a)">Set again</button>
+          <button class="al-del" (click)="remove(a)" [attr.aria-label]="'Delete alert for ' + a.name">✕</button>
+        </div>
+      }
+    </section>
+  }
+  <p class="al-foot">Alerts are a heads-up, not a trade. Prices: Binance for coins (US dollars), NSE via Yahoo for stocks, checked while NSE is open.</p>
+</div>

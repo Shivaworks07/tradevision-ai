@@ -1,0 +1,17 @@
+<div class="tour-backdrop" (click)="done()"></div>
+<div class="tour" role="dialog" aria-modal="true" aria-labelledby="tour-title" aria-describedby="tour-text">
+  <div class="tour-icon" aria-hidden="true">{{step.icon}}</div>
+  <h2 id="tour-title">{{step.title}}</h2>
+  <p id="tour-text">{{step.text}}</p>
+  <div class="tour-dots" aria-hidden="true">
+    @for (s of steps; track s.title; let n = $index) { <span [class.on]="n === i()"></span> }
+  </div>
+  <div class="tour-foot">
+    <button class="tour-skip" (click)="done()">{{ last ? 'Close' : 'Skip' }}</button>
+    <span class="tour-count">{{i() + 1}} of {{steps.length}}</span>
+    <div class="tour-nav">
+      @if (i() > 0) { <button class="tour-btn ghost" (click)="back()">Back</button> }
+      <button class="tour-btn" (click)="next()">{{ last ? 'Start' : 'Next' }}</button>
+    </div>
+  </div>
+</div>

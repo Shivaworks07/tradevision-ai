@@ -83,6 +83,7 @@
     <div class="ps-price">{{formatPrice(currentTickerUSD)}}</div>
     <div class="ps-rate" *ngIf="currency.currency()==='INR'">1 USD = ₹{{currency.usdToInr().toFixed(2)}}</div>
     <div class="ps-tf">{{selectedInterval}} · {{candles.length}} Candles</div>
+    <button class="ps-alert" (click)="setPriceAlert()" title="Get told when {{selectedSymbol}} reaches a price" aria-label="Set a price alert">🔔 Alert</button>
   </div>
 
   <div class="chart-loading" *ngIf="loading"><div class="cs"></div><p>Loading {{selectedName}} from Binance…</p></div>

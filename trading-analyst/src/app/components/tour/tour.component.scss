@@ -1,0 +1,17 @@
+.tour-backdrop { position:fixed;inset:0;background:rgba(5,8,16,.7);z-index:2000; }
+.tour { position:fixed;z-index:2001;left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,calc(100vw - 32px));
+  background:var(--tv-bg-1);border:1px solid var(--tv-line-2);border-radius:16px;padding:24px 22px 18px;color:var(--tv-text-1);
+  box-shadow:0 24px 80px rgba(0,0,0,.55);text-align:center;
+  h2{font-size:18px;font-weight:800;margin:8px 0 8px;}
+  p{font-size:14px;line-height:1.65;color:var(--tv-text-2);margin:0 0 16px;min-height:4.9em;} }
+.tour-icon { font-size:38px; }
+.tour-dots { display:flex;justify-content:center;gap:6px;margin-bottom:16px;
+  span{width:7px;height:7px;border-radius:50%;background:var(--tv-bg-3);&.on{background:var(--tv-cyan);width:18px;border-radius:4px;}} }
+.tour-foot { display:flex;align-items:center;justify-content:space-between;gap:8px; }
+.tour-count { font-size:11px;color:var(--tv-text-3); }
+.tour-nav { display:flex;gap:6px; }
+.tour-skip { background:transparent;border:0;color:var(--tv-text-3);font:inherit;font-size:13px;cursor:pointer;padding:8px 4px;min-height:40px;
+  &:hover{color:var(--tv-text-1);} }
+.tour-btn { padding:9px 18px;border-radius:8px;border:1px solid var(--tv-cyan);background:var(--tv-cyan);color:#06121f;font:inherit;
+  font-size:13px;font-weight:800;cursor:pointer;min-height:40px;
+  &.ghost{background:transparent;color:var(--tv-text-2);border-color:var(--tv-line-2);} }

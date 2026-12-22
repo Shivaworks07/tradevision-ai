@@ -153,6 +153,22 @@ public class DistributedLockService {
     }
 
     /**
+     * Generation-aware release: also requires the lock to be the very one this caller took. Needed
+     * where two callers in one process can take the same lock: without it, a caller whose lease
+     * expired would drop the lock a later caller with the same instanceId now holds.
+     */
+    public void release(String credentialId, String instanceId, long generation) {
+        try {
+            mongoTemplate.remove(
+                Query.query(Criteria.where("_id").is(credentialId).and("instanceId").is(instanceId).and("generation").is(generation)),
+                ReconciliationLock.class);
+        } catch (Exception e) {
+            log.warn("Could not release reconciliation lock for credential {} generation {} (non-fatal, it expires): {}",
+                credentialId, generation, e.getMessage());
+        }
+    }
+
+    /**
      * Extends an in-progress lock's lease so a genuinely slow reconciliation pass (a slow
      * exchange response, a large number of positions, a GC pause) doesn't let its fixed lease
      * expire while still working -- which would otherwise let a second instance acquire the same

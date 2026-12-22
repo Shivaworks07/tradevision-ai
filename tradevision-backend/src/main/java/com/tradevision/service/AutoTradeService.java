@@ -255,7 +255,13 @@ public class AutoTradeService {
         boolean evaluationSucceeded = true;
         try {
             List<RiskProfile> profiles = riskProfileRepo.findByUserIdAndAutoTradeEnabledTrue(userId);
+            String planCredential = planCredentialOf(signal);
             for (RiskProfile profile : profiles) {
+                // A strategy plan scans for one connection. Its signal is not offered to the
+                // user's other connections, which would only refuse it and log a confusing
+                // "plan does not belong to this credential" block. authorizeExecution still
+                // checks the plan's connection before any order, as the real boundary.
+                if (planCredential != null && !planCredential.equals(profile.getCredentialId())) continue;
                 evaluateForProfile(profile, signal);
             }
         } catch (Exception e) {
@@ -281,6 +287,22 @@ public class AutoTradeService {
                     new org.springframework.data.mongodb.core.query.Update().set("autoTradeEvalStatus", evaluationSucceeded ? "EVALUATED" : "EVALUATION_FAILED"),
                     TradeCallRecord.class);
             }
+        }
+    }
+
+    /**
+     * The connection a plan-backed signal is for, or null when the signal has no plan, the plan
+     * names no connection, or it cannot be read now: then every profile evaluates the signal as
+     * before and authorizeExecution decides.
+     */
+    private String planCredentialOf(TradeCallRecord signal) {
+        if (signal.getPlanId() == null) return null;
+        try {
+            return strategyPlanRepo.findById(signal.getPlanId())
+                .map(com.tradevision.model.StrategyPlan::getCredentialId).orElse(null);
+        } catch (Exception e) {
+            log.warn("Could not read strategy plan {} to route its signal: {}", signal.getPlanId(), e.getMessage());
+            return null;
         }
     }
 

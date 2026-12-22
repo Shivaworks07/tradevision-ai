@@ -374,6 +374,42 @@ class AutoTradeServiceTest {
     }
 
     @Test
+    @DisplayName("evaluateSignal: a plan's signal goes only to the connection the plan scans for; the user's other connections never see it")
+    void evaluateSignal_planSignal_goesOnlyToThePlansOwnConnection() {
+        var other = new RiskProfile();
+        other.setCredentialId("cred2"); other.setUserId("user1"); other.setAutoTradeEnabled(true);
+        other.getEnabledSymbols().add("BTCUSDT");
+        when(riskProfileRepo.findByUserIdAndAutoTradeEnabledTrue("user1")).thenReturn(List.of(other, profile));
+        signal.setPlanId("plan1");
+        var plan = new com.tradevision.model.StrategyPlan();
+        plan.setId("plan1"); plan.setName("Swing"); plan.setCredentialId("cred1");
+        when(strategyPlanRepo.findById("plan1")).thenReturn(Optional.of(plan));
+
+        service.evaluateSignal("user1", signal);
+
+        verify(executionContextService, never()).start(any(), eq("cred2"), any(), any());
+        verify(credentialService, never()).ownedCredential("user1", "cred2");
+        verify(strategyPlanService, atLeastOnce()).authorizeExecution(eq("plan1"), any(), eq("cred1"), any(), any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("evaluateSignal: a plan that names no connection is still offered to every connection, as before")
+    void evaluateSignal_planWithoutConnection_isOfferedToEveryConnection() {
+        var other = new RiskProfile();
+        other.setCredentialId("cred2"); other.setUserId("user1"); other.setAutoTradeEnabled(true);
+        when(riskProfileRepo.findByUserIdAndAutoTradeEnabledTrue("user1")).thenReturn(List.of(other, profile));
+        signal.setPlanId("plan1");
+        var plan = new com.tradevision.model.StrategyPlan();
+        plan.setId("plan1"); plan.setName("Legacy");
+        when(strategyPlanRepo.findById("plan1")).thenReturn(Optional.of(plan));
+
+        service.evaluateSignal("user1", signal);
+
+        // Evaluation of a profile starts with its execution record, so this shows cred2 was offered it.
+        verify(executionContextService).start(eq("sig1"), eq("cred2"), eq("user1"), eq("plan1"));
+    }
+
+    @Test
     @DisplayName("evaluateSignal: a plan-level max-concurrent-trades slot unavailable rolls back the already-reserved account-level slot and never contacts the exchange -- the user's own explicit two-tier risk design (\"Plan-level risk... Account-level risk... The account-level limits always win\")")
     void evaluateSignal_planLevelSlotUnavailable_rollsBackAccountSlotAndNeverPlacesOrder() {
         signal.setPlanId("plan1");

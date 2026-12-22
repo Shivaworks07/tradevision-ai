@@ -134,7 +134,7 @@
       <div class="sig-conf">
         <div class="sc-lbl">Confidence</div>
         <div class="sc-bar"><div class="sc-fill" [style.width.%]="tradeCall.confidence" [class]="tradeCall.direction.toLowerCase()"></div></div>
-        <div class="sc-val">{{tradeCall.confidence}}%</div>
+        <div class="sc-val">{{tradeCall.confidence}}% <app-tested-rate market="CRYPTO" [timeframe]="tradeCall.timeframe" [direction]="tradeCall.direction" [confidence]="tradeCall.confidence" [short]="true"></app-tested-rate></div>
       </div>
       <div class="sig-risk" [class]="tradeCall.risk.toLowerCase()">{{tradeCall.risk}} RISK</div>
       <div class="sig-rr">R:R = {{tradeCall.rrRatio}}</div>
@@ -153,10 +153,10 @@
       <div class="ql-none">No trade on this call, so there's no entry, stop loss or target. They appear when the call turns to BUY or SELL.</div>
     </ng-template>
 
-    <!-- Inline AI Explanation - no need to click "Full Analysis" -->
+    <!-- Inline reasons - no need to click "Full Analysis" -->
     <div class="ai-explanation" *ngIf="tradeCall.direction !== 'WAIT'">
       <div class="aie-header">
-        <span class="aie-title">AI Explanation</span>
+        <span class="aie-title">Why this call</span>
         <span class="aie-strength" *ngIf="tradeCall.signalStrength"
               [class]="'str-'+tradeCall.signalStrength.toLowerCase().replace(' ','-')">
           {{tradeCall.signalStrength}}

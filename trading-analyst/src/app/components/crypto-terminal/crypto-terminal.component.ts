@@ -30,6 +30,7 @@ import { isAwayFromLive, scrollToLive } from '../../shared/chart-live';
 import { CryptoAnalysisService } from '../../services/crypto-analysis.service';
 import { CryptoScannerComponent } from '../crypto-scanner/crypto-scanner.component';
 import { CryptoScanHit } from '../../services/crypto-scanner.service';
+import { TestedRateComponent } from '../../shared/tested-rate.component';
 
 interface CoinResult { id:string; symbol:string; name:string; thumb?:string; market_cap_rank?:number; }
 
@@ -38,7 +39,7 @@ const LAST_PLACE_KEY = 'tv_last_crypto';
 
 @Component({
     selector: 'app-crypto-terminal',
-    imports: [CommonModule, FormsModule, RouterLink, AnalysisModalComponent, CallHistoryComponent, FearGreedComponent, CryptoScannerComponent],
+    imports: [TestedRateComponent, CommonModule, FormsModule, RouterLink, AnalysisModalComponent, CallHistoryComponent, FearGreedComponent, CryptoScannerComponent],
     templateUrl: './crypto-terminal.component.html',
     changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./crypto-terminal.component.scss']

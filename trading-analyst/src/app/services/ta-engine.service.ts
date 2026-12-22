@@ -320,11 +320,11 @@ export class TaEngineService {
       const wr = ml.winRate;
       if (wr >= 65) {
         newConf = Math.min(96, newConf + 5);
-        mlNote = ` ML: ${wr.toFixed(0)}% win rate on ${ml.totalCalls} calls.`;
+        mlNote = ` Your past calls here: ${wr.toFixed(0)}% won, of ${ml.totalCalls}.`;
         mlAdjusted = true;
       } else if (wr <= 35) {
         newConf = Math.max(30, newConf - 8);
-        mlNote = ` ML: Only ${wr.toFixed(0)}% win rate — reduce position size.`;
+        mlNote = ` Your past calls here: only ${wr.toFixed(0)}% won — reduce position size.`;
         mlAdjusted = true;
       }
     }
@@ -887,7 +887,7 @@ export class TaEngineService {
     const vol=volR>1.5?`high volume (${volR.toFixed(1)}x avg)`:'average volume';
     const adxStr=adx.adx>25?`ADX ${adx.adx.toFixed(0)} strong trend`:`ADX ${adx.adx.toFixed(0)} weak trend`;
     const divStr=bullDiv?'⚡ Bullish RSI divergence.':bearDiv?'⚡ Bearish RSI divergence.':'';
-    const mlStr=ml&&ml.totalCalls>=5?` [ML: ${ml.winRate.toFixed(0)}% WR on ${ml.totalCalls} calls]`:'';
+    const mlStr=ml&&ml.totalCalls>=5?` [Your past calls here: ${ml.winRate.toFixed(0)}% won, of ${ml.totalCalls}]`:'';
     const topPats=pats.filter(p=>!p.includes('No Clear')&&!p.includes('Doji')&&!p.includes('Insufficient')).slice(0,2).map(p=>p.replace(/[^\w\s\(\)]/g,'').trim()).join(', ');
     if(direction==='LONG'){const r=bullR.slice(0,4).join(' · ');return`📈 ${sym} ${signal} — Price ${trend}. RSI ${rsi.toFixed(0)}, ${adxStr}, ${vol}. Key signals: ${r||'multiple bullish confluences'}. ${divStr}${topPats?'Patterns: '+topPats+'.':''} Strategy: Enter LONG. SL at 1.5×ATR below support. The bot sells everything at T1; T2 and T3 are reference levels.${mlStr}`;}
     if(direction==='SHORT'){const r=bearR.slice(0,4).join(' · ');return`📉 ${sym} ${signal} — Price ${trend}. RSI ${rsi.toFixed(0)}, ${adxStr}, ${vol}. Key signals: ${r||'multiple bearish confluences'}. ${divStr}${topPats?'Patterns: '+topPats+'.':''} Strategy: SHORT entry. SL above resistance. T2 and T3 are reference levels.${mlStr}`;}

@@ -72,6 +72,7 @@
               <div class="wlcs-conf" [style.color]="confColor(item.call.confidence)">
                 {{item.call.confidence}}%
               </div>
+              <app-tested-rate [market]="item.type" [timeframe]="item.call.timeframe" [direction]="item.call.direction" [confidence]="item.call.confidence" [short]="true"></app-tested-rate>
               @if (item.call.signalStrength) {
                 <div class="wlcs-strength">{{item.call.signalStrength}}</div>
               }

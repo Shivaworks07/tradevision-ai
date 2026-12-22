@@ -149,14 +149,14 @@ public final class CallSimulator {
         return Math.round(v * f) / f;
     }
 
-    /** Groups hourly candles into longer ones (4h, 1d) aligned to UTC, as Binance's own are. */
-    public static List<Candle> aggregate(List<Candle> hourly, long periodMs) {
+    /** Groups candles of {@code baseMs} into longer ones aligned to UTC, as Binance's own are; incomplete ones are left out. */
+    public static List<Candle> aggregate(List<Candle> candles, long baseMs, long periodMs) {
         List<Candle> out = new ArrayList<>();
         long start = Long.MIN_VALUE;
         double o = 0, h = 0, l = 0, cl = 0, v = 0;
         int count = 0;
-        int expected = (int) (periodMs / 3_600_000L);
-        for (Candle c : hourly) {
+        int expected = (int) (periodMs / baseMs);
+        for (Candle c : candles) {
             long p = Math.floorDiv(c.time(), periodMs) * periodMs;
             if (p != start) {
                 if (count == expected) out.add(new Candle(start, o, h, l, cl, v));

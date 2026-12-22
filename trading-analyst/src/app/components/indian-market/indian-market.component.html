@@ -80,6 +80,7 @@
         <div class="index-call" [class.bull]="tradeCall.direction==='LONG'" [class.bear]="tradeCall.direction==='SHORT'">
           <b>{{tradeCall.direction==='LONG'?'▲ BUY':tradeCall.direction==='SHORT'?'▼ SELL':'⏸ WAIT'}}</b>
           <span>{{tradeCall.confidence}}% confidence · {{callMode==='INTRADAY'?'Intraday':'Swing'}}</span>
+          <app-tested-rate market="STOCK" [timeframe]="tradeCall.timeframe" [direction]="tradeCall.direction" [confidence]="tradeCall.confidence" [short]="true"></app-tested-rate>
           @if (tradeCall.direction!=='WAIT') {
             <span>Entry {{formatPrice(tradeCall.entry)}}</span>
             <span>Stop {{formatPrice(tradeCall.stopLoss)}}</span>
@@ -231,6 +232,7 @@
                   <text x="20" y="24" text-anchor="middle" font-size="9" font-weight="800"
                   [attr.fill]="tradeCall.confidence>=75?'var(--tv-green)':tradeCall.confidence>=55?'var(--tv-gold)':'var(--tv-red)'">{{tradeCall.confidence}}%</text>
                 </svg>
+                <app-tested-rate market="STOCK" [timeframe]="tradeCall.timeframe" [direction]="tradeCall.direction" [confidence]="tradeCall.confidence" [short]="true"></app-tested-rate>
               </div>
               @if (tradeCall.direction !== 'WAIT') {
                 <div class="ssb-levels">

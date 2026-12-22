@@ -212,3 +212,6 @@
   .act-more { flex:1 1 100%; .act-btn{flex:1;} }
   .act-disclaimer { max-width:none !important;flex-basis:100%; }
 }
+
+.cc-tested { display:block; text-align:center; }
+.cc-what { max-width:150px; margin:4px auto 0; text-align:center; font-size:10.5px; line-height:1.4; color:var(--tv-text-3); }

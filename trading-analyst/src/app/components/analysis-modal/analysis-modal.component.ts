@@ -10,10 +10,11 @@ import { MarketContextService, MarketContext, MarketCheckLine, ContextCandle, ma
 import { Router } from '@angular/router';
 import { plainReasons } from '../../shared/plain-reasons';
 import { shareCallPicture } from '../../shared/share-card';
+import { TestedRateComponent } from '../../shared/tested-rate.component';
 
 @Component({
     selector: 'app-analysis-modal',
-    imports: [CommonModule],
+    imports: [TestedRateComponent, CommonModule],
     templateUrl: './analysis-modal.component.html',
     changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./analysis-modal.component.scss']

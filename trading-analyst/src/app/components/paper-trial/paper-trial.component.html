@@ -1,0 +1,61 @@
+<section class="pt" aria-labelledby="pt-title">
+  <h3 id="pt-title">Crypto breakout rule <span class="tag">Paper only</span></h3>
+  <p>A new rule being tried on live prices with no money: buy when a 1-hour candle closes above its last 50 highs while Bitcoin is rising, then let the stop follow the price up. Your bots don't use it.</p>
+  @switch (state()) {
+    @case ('loading') { <p class="msg">Loading…</p> }
+    @case ('error') { <p class="msg">The trial's results couldn't be loaded. Please try again later.</p> }
+    @default {
+      @let t = trial();
+      @if (!t || !t.startedAt) {
+        <p class="msg">The trial starts a few minutes after the server does. Its first results will show here.</p>
+      } @else {
+        <p class="msg" role="status"><b>{{ verdict(t) }}</b> Running since {{ day(t.startedAt) }} on {{ t.coins }} coins; last checked candle closed {{ when(t.updatedAt!) }}.</p>
+        <div class="tbl rules" role="table" aria-label="Both rules on the same coins and hours">
+          <div class="row th" role="row"><span role="columnheader">Rule</span><span role="columnheader">Finished</span><span role="columnheader">Won</span><span role="columnheader">Average per trade</span><span role="columnheader">Open now</span></div>
+          @for (r of t.rules; track r.rule) {
+            <div class="row" role="row">
+              <b role="cell">{{ name(r.rule) }}</b>
+              <span role="cell" class="num"><i>Finished </i>{{ r.closed | number }}</span>
+              <span role="cell" class="num"><i>Won </i>{{ r.winPct == null ? '–' : r.winPct + '%' }}</span>
+              <span role="cell" class="num" [class.up]="(r.avgPct ?? 0) > 0" [class.down]="(r.avgPct ?? 0) < 0"><i>Average </i>{{ r.avgPct == null ? '–' : pct(r.avgPct) }}</span>
+              <span role="cell" class="num"><i>Open </i>{{ r.open }}</span>
+            </div>
+          }
+        </div>
+        <p class="note">After {{ t.costPct }}% fees and slippage per trade. @if (t.holdingPct != null) { Just holding the same coins since the start: {{ pct(t.holdingPct) }}. }</p>
+
+        @if (t.open.length) {
+          <h4>Open breakout trades</h4>
+          <div class="tbl trades" role="table" aria-label="Open breakout trades">
+            <div class="row th" role="row"><span role="columnheader">Coin</span><span role="columnheader">Bought</span><span role="columnheader">Price now</span><span role="columnheader">Stop</span><span role="columnheader">Result</span></div>
+            @for (o of t.open; track o.symbol) {
+              <div class="row" role="row">
+                <span role="cell"><b>{{ coin(o.symbol) }}</b><small>{{ when(o.time) }}</small></span>
+                <span role="cell" class="num"><i>Bought </i>{{ currency.formatPrice(o.entry) }}</span>
+                <span role="cell" class="num"><i>Now </i>{{ currency.formatPrice(o.price) }}</span>
+                <span role="cell" class="num"><i>Stop </i>{{ currency.formatPrice(o.stop) }}</span>
+                <span role="cell" class="num" [class.up]="o.resultPct > 0" [class.down]="o.resultPct < 0">{{ pct(o.resultPct) }}</span>
+              </div>
+            }
+          </div>
+        }
+        @if (t.latest.length) {
+          <h4>Latest finished breakout trades</h4>
+          <div class="tbl trades" role="table" aria-label="Latest finished breakout trades">
+            <div class="row th" role="row"><span role="columnheader">Coin</span><span role="columnheader">Bought</span><span role="columnheader">Sold</span><span role="columnheader">Sold on</span><span role="columnheader">Result</span></div>
+            @for (x of t.latest; track x.id) {
+              <div class="row" role="row">
+                <span role="cell"><b>{{ coin(x.symbol) }}</b><small>{{ when(x.time) }}</small></span>
+                <span role="cell" class="num"><i>Bought </i>{{ currency.formatPrice(x.entry) }}</span>
+                <span role="cell" class="num"><i>Sold </i>{{ currency.formatPrice(x.exit) }}</span>
+                <span role="cell">{{ when(x.exitTime) }}</span>
+                <span role="cell" class="num" [class.up]="x.resultPct > 0" [class.down]="x.resultPct < 0">{{ pct(x.resultPct) }}</span>
+              </div>
+            }
+          </div>
+        }
+        <p class="note">On past prices this rule made a small average gain, which could still be luck. That is why it runs on paper first.</p>
+      }
+    }
+  }
+</section>

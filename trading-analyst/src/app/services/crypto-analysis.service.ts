@@ -31,10 +31,11 @@ export class CryptoAnalysisService {
     return [a, this.ta.nextHigherTF(a)];
   }
 
-  analyze(symbol: string, base: OHLCV[], tf: string, htf1?: OHLCV[], htf2?: OHLCV[]): CryptoAnalysis {
+  /** `fmt` writes the prices inside the explanations, e.g. in the currency the user chose. */
+  analyze(symbol: string, base: OHLCV[], tf: string, htf1?: OHLCV[], htf2?: OHLCV[], fmt?: (price: number) => string): CryptoAnalysis {
     const regime = this.regEng.detect(base, symbol);
-    const smc    = this.smcEng.analyze(base, symbol);
-    const vp     = this.vpEng.analyze(base);
+    const smc    = this.smcEng.analyze(base, symbol, fmt);
+    const vp     = this.vpEng.analyze(base, undefined, fmt);
 
     const inputs = {
       regime: regime ? {

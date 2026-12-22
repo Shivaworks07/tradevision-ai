@@ -236,7 +236,7 @@
           <div class="ob-item" *ngFor="let ob of smcAnalysis.orderBlocks.slice(0,3)"
                [class.bull]="ob.direction==='BULL'" [class.bear]="ob.direction==='BEAR'">
             <span class="ob-dir">{{ob.direction==='BULL'?'🟢 Bull OB':'🔴 Bear OB'}}</span>
-            <span class="ob-range">{{ob.bottom | number:'1.2-4'}} – {{ob.top | number:'1.2-4'}}</span>
+            <span class="ob-range">{{formatPrice(ob.bottom)}} – {{formatPrice(ob.top)}}</span>
             <span class="ob-str" *ngFor="let s of range(ob.strength)">⭐</span>
           </div>
         </div>
@@ -249,7 +249,7 @@
           <div class="fvg-item" *ngFor="let f of smcAnalysis.fairValueGaps.slice(0,3)"
                [class.bull]="f.direction==='BULL'" [class.bear]="f.direction==='BEAR'">
             <span>{{f.direction==='BULL'?'🟢':'🔴'}} FVG {{f.size}}%</span>
-            <span class="fvg-range">{{f.bottom | number:'1.2-4'}} – {{f.top | number:'1.2-4'}}</span>
+            <span class="fvg-range">{{formatPrice(f.bottom)}} – {{formatPrice(f.top)}}</span>
           </div>
         </div>
       </div>
@@ -342,17 +342,17 @@
       <div class="vp-levels">
         <div class="vp-row poc">
           <span class="vp-label">🎯 POC</span>
-          <span class="vp-val">{{vpAnalysis.poc | number:'1.2-6'}}</span>
+          <span class="vp-val">{{formatPrice(vpAnalysis.poc)}}</span>
           <span class="vp-note">highest volume</span>
         </div>
         <div class="vp-row vah">
           <span class="vp-label">📊 VAH</span>
-          <span class="vp-val">{{vpAnalysis.vah | number:'1.2-6'}}</span>
+          <span class="vp-val">{{formatPrice(vpAnalysis.vah)}}</span>
           <span class="vp-note">value area top</span>
         </div>
         <div class="vp-row val">
           <span class="vp-label">📊 VAL</span>
-          <span class="vp-val">{{vpAnalysis.val | number:'1.2-6'}}</span>
+          <span class="vp-val">{{formatPrice(vpAnalysis.val)}}</span>
           <span class="vp-note">value area bottom</span>
         </div>
       </div>
@@ -360,14 +360,14 @@
       <div class="vp-nodes" *ngIf="vpAnalysis.hvns.length">
         <div class="vp-node-label">HVN (Support/Resistance)</div>
         <div class="vp-node hvn" *ngFor="let h of vpAnalysis.hvns.slice(0,3)">
-          💎 {{h | number:'1.2-6'}}
+          💎 {{formatPrice(h)}}
         </div>
       </div>
 
       <div class="vp-hvn-info" *ngIf="vpAnalysis.nearestHVN">
         <span [class.bull]="vpAnalysis.nearestHVN.direction==='BELOW'" [class.bear]="vpAnalysis.nearestHVN.direction==='ABOVE'">
           Nearest HVN {{vpAnalysis.nearestHVN.direction === 'BELOW' ? '🟢 below (support)' : '🔴 above (resistance)'}}:
-          {{vpAnalysis.nearestHVN.price | number:'1.2-6'}} ({{vpAnalysis.nearestHVN.distance.toFixed(1)}}% away)
+          {{formatPrice(vpAnalysis.nearestHVN.price)}} ({{vpAnalysis.nearestHVN.distance.toFixed(1)}}% away)
         </span>
       </div>
 

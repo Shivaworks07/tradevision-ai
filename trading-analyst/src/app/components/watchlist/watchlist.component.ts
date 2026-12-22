@@ -2,6 +2,7 @@ import { Component, OnInit, OnDestroy, inject, ChangeDetectionStrategy } from '@
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { AuthService } from '../../services/auth.service';
+import { CurrencyService } from '../../services/currency.service';
 import { LiveDataService } from '../../services/live-data.service';
 import { TaEngineService, TradeCall } from '../../services/ta-engine.service';
 import { forkJoin, Subscription, interval } from 'rxjs';
@@ -30,6 +31,7 @@ export class WatchlistComponent implements OnInit, OnDestroy {
   auth     = inject(AuthService);
   liveData = inject(LiveDataService);
   ta       = inject(TaEngineService);
+  private currency = inject(CurrencyService);
 
   items:   WatchItem[] = [];
   loading  = true;
@@ -114,7 +116,6 @@ export class WatchlistComponent implements OnInit, OnDestroy {
     if (type === 'STOCK') {
       return p >= 100000 ? `₹${(p/100000).toFixed(2)}L` : `₹${p.toLocaleString('en-IN',{maximumFractionDigits:2})}`;
     }
-    const value = p.toLocaleString('en-US',{maximumFractionDigits:4});
-    return type === 'CRYPTO' ? `$${value}` : value;
+    return type === 'CRYPTO' ? this.currency.formatPrice(p) : p.toLocaleString('en-US',{maximumFractionDigits:4});
   }
 }

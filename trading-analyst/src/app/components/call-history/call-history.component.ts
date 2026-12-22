@@ -3,7 +3,8 @@ import { CommonModule } from '@angular/common';
 import { TradeHistoryService, SavedCall } from '../../services/trade-history.service';
 import { AuthService } from '../../services/auth.service';
 import { TaEngineService } from '../../services/ta-engine.service';
-import { serverTime } from '../../shared/format';
+import { CurrencyService } from '../../services/currency.service';
+import { formatInr, priceText, serverTime } from '../../shared/format';
 
 @Component({
     selector: 'app-call-history',
@@ -20,6 +21,16 @@ export class CallHistoryComponent implements OnChanges {
   private history = inject(TradeHistoryService);
   auth            = inject(AuthService);
   private ta      = inject(TaEngineService);
+
+  private currency = inject(CurrencyService);
+
+  /** Crypto calls are stored in dollars and follow the currency choice, like the chart; stocks are always in rupees. */
+  price(v: number | null | undefined): string {
+    if (v == null) return '—';
+    return this.market === 'CRYPTO' ? this.currency.formatPrice(v)
+         : this.market === 'STOCK'  ? formatInr(v)
+         : priceText(v);
+  }
 
   calls:   SavedCall[] = [];
   loading  = false;

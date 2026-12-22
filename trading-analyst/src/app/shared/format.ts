@@ -10,3 +10,10 @@ export function serverTime(iso: string | null | undefined): number {
   const t = Date.parse(/(Z|[+-]\d\d:\d\d)$/.test(iso) ? iso : iso + 'Z');
   return Number.isFinite(t) ? t : 0;
 }
+
+/** A price with no currency sign and enough decimals to tell levels apart, e.g. 64,210.50 or 0.0791. */
+export function priceText(v: number): string {
+  const a = Math.abs(v);
+  const digits = a >= 100 || a === 0 ? 2 : Math.min(10, Math.max(2, 3 - Math.floor(Math.log10(a))));
+  return v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: digits });
+}

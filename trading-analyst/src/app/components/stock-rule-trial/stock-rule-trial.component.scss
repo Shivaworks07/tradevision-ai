@@ -1,0 +1,13 @@
+.compare .row { grid-template-columns:1.8fr 1.1fr .8fr .9fr .7fr 1fr; }
+.held { margin-top:10px;border:1px solid var(--tv-line);border-radius:10px;
+  summary { padding:12px;font-size:13px;font-weight:700;color:var(--tv-text-1);cursor:pointer;span { font-weight:400;color:var(--tv-text-3);font-size:12px; } }
+  summary:focus-visible { outline:2px solid var(--tv-accent,var(--tv-text-1));outline-offset:-2px;border-radius:10px; }
+  .tbl { border:none;border-top:1px solid var(--tv-line);border-radius:0; }
+  p { padding:0 12px 10px; }
+  h4 { margin:12px 12px 8px; }
+}
+.stocks .row { grid-template-columns:1.3fr .7fr 1fr 1fr .8fr; }
+@media (max-width: 720px) {
+  .compare .row, .stocks .row { grid-template-columns:1fr 1fr; }
+  .compare .row b { grid-column:1 / -1; }
+}

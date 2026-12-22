@@ -74,4 +74,24 @@ describe('LiveDataService stock prices', () => {
     expect(q.change).toBe(3.2);
     expect(q.changePct).toBe(0.3);
   });
+
+  it('gets several prices in one request, under the names asked for', () => {
+    let out: any;
+    service.stockPrices(['M&M', 'TATAMOTORS', 'NOPRICE']).subscribe(r => out = r);
+    const req = http.expectOne(r => r.url.includes('/finance/spark'));
+    expect(req.request.url).toContain('symbols=M%26M.NS,TMPV.NS,NOPRICE.NS&');
+    req.flush({ 'M&M.NS': { timestamp: [100], close: [3000], fulldayChangePercent: 1.2 }, 'TMPV.NS': { timestamp: [200], close: [250.65] },
+      'NOPRICE.NS': { timestamp: [], close: [] } });
+    expect(out).toEqual({ 'M&M': { price: 3000, changePct: 1.2, time: 100_000 }, TATAMOTORS: { price: 250.65, changePct: null, time: 200_000 } });
+  });
+
+  it('splits more than 20 shares into separate requests and survives one failing', () => {
+    let out: any;
+    service.stockPrices(Array.from({ length: 21 }, (_, i) => 'S' + i)).subscribe(r => out = r);
+    const reqs = http.match(r => r.url.includes('/finance/spark'));
+    expect(reqs.length).toBe(2);
+    reqs[0].flush('', { status: 503, statusText: 'Service Unavailable' });
+    reqs[1].flush({ 'S20.NS': { timestamp: [1], close: [10], fulldayChangePercent: 0 } });
+    expect(Object.keys(out)).toEqual(['S20']);
+  });
 });

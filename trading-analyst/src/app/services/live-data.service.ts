@@ -6,6 +6,15 @@ import { retryWhen, delayWhen, take, tap } from 'rxjs/operators';
 import { switchMap, startWith, map, catchError } from 'rxjs/operators';
 import { currentNseSymbol, yahooStockTicker } from '../shared/symbols';
 
+/** A share's latest price, for screens that follow several shares at once. */
+export interface StockPrice {
+  price: number;
+  /** Change since the previous close, in %; null when the feed gives none. */
+  changePct: number | null;
+  /** When the share last traded, in ms. */
+  time: number;
+}
+
 /**
  * The change since the previous trading day's close. Yahoo's `chartPreviousClose` is the close
  * before the requested range (and a day behind for the indices), so its own day change comes first.
@@ -363,6 +372,32 @@ export class LiveDataService {
         } as LiveQuote;
       })
     );
+  }
+
+  /**
+   * Latest prices for several NSE shares in one request per 20, keyed by the symbol passed in.
+   * Shares without a price are left out; a failed request gives no prices rather than an error.
+   */
+  stockPrices(symbols: string[]): Observable<Record<string, StockPrice>> {
+    const tickers = new Map(symbols.map(s => [s, yahooStockTicker(currentNseSymbol(s))] as const));
+    const all = [...new Set(tickers.values())];
+    if (!all.length) return of({});
+    const chunks = Array.from({ length: Math.ceil(all.length / 20) }, (_, i) => all.slice(i * 20, i * 20 + 20));
+    return forkJoin(chunks.map(c => this.http.get<any>(
+      `${environment.yahooUrl}/v8/finance/spark?symbols=${c.map(encodeURIComponent).join(',')}&range=1d&interval=1d`
+    ).pipe(catchError(() => of(null))))).pipe(map(parts => {
+      const data = Object.assign({}, ...parts.map(p => p ?? {}));
+      const out: Record<string, StockPrice> = {};
+      for (const [symbol, ticker] of tickers) {
+        const q = data[ticker];
+        const price = q?.close?.at(-1) ?? q?.fulldayPrice;
+        const sec = q?.timestamp?.at(-1);
+        if (!(price > 0) || !sec) continue;
+        const pct = q.fulldayChangePercent;
+        out[symbol] = { price, changePct: Number.isFinite(pct) ? pct : null, time: sec * 1000 };
+      }
+      return out;
+    }));
   }
 
   // ── Default 20 stocks (Nifty top) auto-loaded ────────────

@@ -35,6 +35,7 @@ class IncidentServiceTest {
     @Mock EmailService emailService;
     @Mock WebhookAlertService webhookAlertService;
     @Mock com.tradevision.repository.BrokerCredentialRepository brokerCredentialRepo;
+    @Mock com.tradevision.service.push.WebPushService webPush;
 
     @InjectMocks IncidentService service;
 
@@ -191,5 +192,23 @@ class IncidentServiceTest {
         service.raiseCritical(null, "cred1", null, null, null, "SLOT_RESERVATION_DRIFT", "drift");
 
         verify(emailService).sendAlert(org.mockito.ArgumentMatchers.eq("trader@example.com"), any(), any());
+    }
+
+    @Test
+    @DisplayName("raiseCritical: also pushes to the user's devices, on the first attempt only")
+    void raiseCritical_pushesOnTheFirstAttemptOnly() {
+        when(userRepo.findById("user1")).thenReturn(Optional.of(userWithEmailAndWebhook()));
+        when(emailService.sendAlert(any(), any(), any())).thenReturn(false);
+        when(webhookAlertService.send(any(), any(), any(), any(), any())).thenReturn(false);
+
+        service.raiseCritical("user1", "cred1", "pos1", "order1", "BTCUSDT", "PROTECTION_FAILED", "OCO placement failed");
+
+        verify(webPush).sendToUser(eq("user1"), eq("🔴 PROTECTION FAILED · BTCUSDT"), eq("OCO placement failed"), eq("/app/positions"), any());
+        ArgumentCaptor<TradingIncident> captor = ArgumentCaptor.forClass(TradingIncident.class);
+        verify(incidentRepo, atLeastOnce()).save(captor.capture());
+        TradingIncident incident = captor.getValue();
+        // Push alone doesn't count as delivered, so email and webhook are tried again later, without a second push.
+        service.attemptDelivery(incident);
+        verify(webPush, times(1)).sendToUser(any(), any(), any(), any(), any());
     }
 }

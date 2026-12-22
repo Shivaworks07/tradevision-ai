@@ -159,7 +159,8 @@ final class StockCallFinder {
     static byte[] bins(double[] facts, double[][] edges) {
         byte[] out = new byte[FACTS];
         for (int f = 0; f < FACTS; f++) {
-            int at = Double.isNaN(facts[f]) ? edges[f].length : Arrays.binarySearch(edges[f], facts[f]);
+            // The edges were cut from facts saved as floats: a fact exactly on one must be rounded the same way.
+            int at = Double.isNaN(facts[f]) ? edges[f].length : Arrays.binarySearch(edges[f], (float) facts[f]);
             out[f] = (byte) (at >= 0 ? Math.min(at + (Double.isNaN(facts[f]) ? 0 : 1), edges[f].length) : -at - 1);
         }
         return out;

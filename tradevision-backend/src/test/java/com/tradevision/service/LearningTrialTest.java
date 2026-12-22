@@ -187,6 +187,16 @@ class LearningTrialTest {
         assertThat(Arrays.copyOf(StockCallFinder.bins(facts, edges), 5)).containsExactly(0, 1, 2, 3, 3);
     }
 
+    /** The shipped edges were cut from facts saved as floats; 0.7 as a float is a little under 0.7, 0.1 a little over. */
+    @Test
+    void aFactExactlyOnAnEdgeFallsWhereItDidInTheShippedExamples() {
+        double[][] edges = new double[StockCallFinder.FACTS][];
+        Arrays.fill(edges, new double[]{0.1f, 0.7f});
+        double[] facts = new double[StockCallFinder.FACTS];
+        facts[0] = 0.1; facts[1] = 0.7; facts[2] = 0.1f; facts[3] = 0.7f;
+        assertThat(Arrays.copyOf(StockCallFinder.bins(facts, edges), 4)).containsExactly(1, 2, 1, 2);
+    }
+
     // ── Prices kept in the database ─────────────────────────────────────────
 
     @Test

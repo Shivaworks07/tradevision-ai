@@ -29,6 +29,7 @@
                   <span class="cr-time" [attr.title]="'Saved ' + formatTime(c.calledAt) + ' IST'">{{timeAgo(c.calledAt)}} · {{formatTime(c.calledAt)}}</span>
                   @if (c.timeframe) { <span class="cr-tf">{{c.timeframe}}</span> }
                   <span class="cr-conf">{{c.confidence}}%</span>
+                  <app-tested-rate [market]="c.market" [timeframe]="c.timeframe" [direction]="c.direction" [confidence]="c.confidence" [short]="true"></app-tested-rate>
                   @if (c.outcome?.pnlR != null) {
                     <span class="cr-pnl"
                       [class.pos]="(c.outcome?.pnlR || 0) > 0" [class.neg]="(c.outcome?.pnlR || 0) <= 0">

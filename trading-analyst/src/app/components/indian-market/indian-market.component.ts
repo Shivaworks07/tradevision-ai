@@ -24,6 +24,7 @@ import { OpeningRangeBreakout } from '../../services/opening-range';
 import { SquareOffReminderService } from '../../services/square-off-reminder.service';
 import { NSE_INDICES, displaySymbol, isIndexSymbol, yahooStockTicker } from '../../shared/symbols';
 import { ActivatedRoute, Router } from '@angular/router';
+import { TestedRateComponent } from '../../shared/tested-rate.component';
 
 /** One index pill. {@code loading} only before the first answer; {@code stale} whenever the value isn't a live quote. */
 interface IndexQuote { value: string; change: string; pct: string; up: boolean; stale: boolean; loading?: boolean; lastTradeTime?: number;
@@ -31,7 +32,7 @@ interface IndexQuote { value: string; change: string; pct: string; up: boolean; 
 
 @Component({
     selector: 'app-indian-market',
-    imports: [CommonModule, FormsModule, AnalysisModalComponent, CallHistoryComponent, StockChartComponent, OptionChainComponent, SkeletonCardComponent, StockScannerComponent],
+    imports: [TestedRateComponent, CommonModule, FormsModule, AnalysisModalComponent, CallHistoryComponent, StockChartComponent, OptionChainComponent, SkeletonCardComponent, StockScannerComponent],
     templateUrl: './indian-market.component.html',
     changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./indian-market.component.scss']

@@ -6,7 +6,7 @@ import { lastRoute } from './shared/last-route';
 export const routes: Routes = [
   {
     path: '',
-    title: 'TradeVision 360 — AI Trade Calls for Indian Stocks & Crypto',
+    title: 'TradeVision 360 — Trade Calls for Indian Stocks & Crypto',
     loadComponent: () => import('./components/landing/landing.component').then(m => m.LandingComponent)
   },
   {

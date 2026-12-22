@@ -2,6 +2,7 @@ import { Component, ChangeDetectionStrategy, inject, output, signal, computed } 
 import { FormsModule } from '@angular/forms';
 import { CryptoScannerService, CryptoScanHit, CryptoScanMode, CRYPTO_SCAN_TF, MAX_COINS, MIN_VOLUME_USDT } from '../../services/crypto-scanner.service';
 import { CurrencyService } from '../../services/currency.service';
+import { TestedRateComponent } from '../../shared/tested-rate.component';
 
 type Sig = 'STRONG BUY' | 'BUY' | 'SELL' | 'STRONG SELL';
 const PREFS_KEY = 'tv_crypto_scan_prefs_v1';
@@ -9,7 +10,7 @@ const PREFS_KEY = 'tv_crypto_scan_prefs_v1';
 /** "Scan all coins": runs the crypto call over the most traded Binance coins and shows only the strong setups. */
 @Component({
   selector: 'app-crypto-scanner',
-  imports: [FormsModule],
+  imports: [TestedRateComponent, FormsModule],
   templateUrl: './crypto-scanner.component.html',
   // Same layout as the stock scanner.
   styleUrls: ['../stock-scanner/stock-scanner.component.scss'],

@@ -2,7 +2,7 @@
   <div class="rp-header">
     <div>
       <h2>Trade Replay</h2>
-      <p>Watch the AI trade candle-by-candle — high conviction signals only</p>
+      <p>Watch the call rules trade candle by candle on past prices</p>
     </div>
   </div>
 
@@ -127,7 +127,7 @@
       <ol>
         <li>Choose a symbol, timeframe and how far back to go.</li>
         <li>The chart plays candle by candle, as if it were live.</li>
-        <li>When the AI is confident it opens a trade, with its stop and targets drawn on the chart.</li>
+        <li>When a call is confident enough it opens a trade, with its stop and targets drawn on the chart.</li>
         <li>Pause, step or speed up at any time, and check the result of every trade at the end.</li>
       </ol>
       <p>It only uses past prices, so it shows how the strategy behaved, not what it will do next.</p>
@@ -222,10 +222,10 @@
       <!-- Comparison + Export -->
       @if (wins+losses > 0) {
         <div class="rp-comparison">
-          <div class="rpc-title">AI vs Buy & Hold</div>
+          <div class="rpc-title">Calls vs Buy & Hold</div>
           <div class="rpc-grid">
             <div class="rpc-col ai">
-              <div class="rpc-label">AI Strategy</div>
+              <div class="rpc-label">The calls</div>
               <div class="rpc-val" [style.color]="totalPnl>=0?'var(--tv-green)':'var(--tv-red)'">{{totalPnl>=0?'+':''}}{{totalPnl | number:'1.1-1'}}%</div>
               <div class="rpc-sub">{{wins}} {{wins === 1 ? 'win' : 'wins'}} · {{winRate}}% win rate</div>
             </div>

@@ -36,15 +36,17 @@
                   [attr.stroke-dashoffset]="314 - (314 * result.confidence / 100)"
                   transform="rotate(-90 60 60)"/>
                 <text x="60" y="55" text-anchor="middle" font-size="26" font-weight="800" [attr.fill]="getConfColor(result.confidence)">{{result.confidence}}%</text>
-                <text x="60" y="73" text-anchor="middle" font-size="10" fill="var(--tv-text-3)">AI CONFIDENCE</text>
+                <text x="60" y="73" text-anchor="middle" font-size="10" fill="var(--tv-text-3)">CONFIDENCE</text>
                 <text x="60" y="88" text-anchor="middle" font-size="9" fill="var(--tv-text-2)">{{getStars(result.confidence)}}</text>
               </svg>
               <div class="cc-sub">{{result.signal}}</div>
+              <app-tested-rate class="cc-tested" [market]="market" [timeframe]="result.timeframe" [direction]="result.direction" [confidence]="result.confidence" [short]="true"></app-tested-rate>
+              <div class="cc-what">Confidence shows how strongly the indicators agree, not the chance of winning.</div>
             </div>
-            <!-- AI Score Breakdown -->
+            <!-- Score Breakdown -->
             @if (result.scoreBreakdown) {
               <div class="score-breakdown">
-                <div class="sb-title">AI Score Breakdown</div>
+                <div class="sb-title">Score Breakdown</div>
                 @for (s of getScoreRows(result.scoreBreakdown); track s) {
                   <div class="sb-row">
                     <span class="sbr-label">{{s.label}}</span>
@@ -280,10 +282,10 @@
               </div>
             }
           </div>
-          <!-- ROW 6: ML Section -->
+          <!-- ROW 6: Your saved calls on this asset -->
           @if (result.mlSampleSize && result.mlSampleSize >= 3) {
             <div class="ml-section">
-              <div class="ml-title">AI Learning ({{result.mlSampleSize}} historical calls)</div>
+              <div class="ml-title">Your past calls on this asset ({{result.mlSampleSize}})</div>
               <div class="ml-row">
                 <div class="ml-item"><div class="ml-l">Win Rate</div><div class="ml-v" [class.green]="result.mlWinRate! >= 60" [class.red]="result.mlWinRate! < 40">{{result.mlWinRate | number:'1.0-0'}}%</div></div>
                 <div class="ml-item"><div class="ml-l">Adjusted</div><div class="ml-v">{{result.mlAdjusted ? 'Yes' : 'No'}}</div></div>
@@ -293,7 +295,7 @@
                 <div class="ml-note">Confidence adjusted based on {{result.mlSampleSize}} trades for this asset</div>
               }
               @if (!result.mlAdjusted && result.mlSampleSize < 10) {
-                <div class="ml-note warn">Need {{10 - result.mlSampleSize}} more calls to fully calibrate ML</div>
+                <div class="ml-note warn">Need {{10 - result.mlSampleSize}} more finished calls before they change the confidence</div>
               }
             </div>
           }

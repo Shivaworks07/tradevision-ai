@@ -383,10 +383,10 @@
             @for (o of orders(); track o) {
               <div class="ord-row">
                 <span class="ord-side" [class.sell]="o.side === 'SELL'">{{ o.side }}</span>
-                <span>{{ o.quantity }} {{ o.symbol }}</span>
-                <span class="ord-status" [class.err]="o.status === 'REJECTED' || o.status === 'ERROR'">{{ o.status }}</span>
-                <span class="ord-source">{{ o.triggerSource }}</span>
-                <span class="ord-time">{{ o.placedAt | date:'short' }}</span>
+                <span class="ord-what">{{ o.filledQuantity || o.requestedQuantity }} {{ o.symbol }}@if (o.averageFillPrice) {<small> at {{ o.averageFillPrice }}</small>}</span>
+                <span class="ord-status" [class.err]="orderFailed(o)" [title]="o.failureReason || ''">{{ orderStatusText(o) }}</span>
+                <span class="ord-source">{{ orderSourceText(o) }}</span>
+                <span class="ord-time">{{ o.createdAt | date:'d MMM, h:mm a' }}</span>
               </div>
             }
           </div>

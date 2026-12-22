@@ -1,0 +1,25 @@
+<div class="gs" role="search">
+  <svg class="gs-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15" aria-hidden="true">
+    <circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>
+  </svg>
+  <input #box class="gs-input" type="search" [value]="query" (input)="query = $any($event.target).value; onInput()" (keydown)="onKey($event)"
+    (focus)="query && (open = true)" placeholder="Search stocks, coins" aria-label="Search stocks, coins and screens"
+    autocomplete="off" autocapitalize="characters" spellcheck="false"
+    role="combobox" aria-autocomplete="list" [attr.aria-expanded]="open" aria-controls="gs-list"
+    [attr.aria-activedescendant]="open && hits.length ? 'gs-opt-' + active : null">
+  <kbd class="gs-kbd" aria-hidden="true">/</kbd>
+  @if (open) {
+    <div class="gs-list" id="gs-list" role="listbox">
+      @for (h of hits; track h.kind + h.label; let i = $index) {
+        <button type="button" role="option" class="gs-item" [id]="'gs-opt-' + i" [class.active]="i === active"
+          [attr.aria-selected]="i === active" (mouseenter)="active = i" (click)="pick(h)">
+          <span class="gs-kind" [class]="'gs-kind ' + h.kind">{{ h.kind === 'coin' ? '₿' : h.kind === 'stock' ? '₹' : '↗' }}</span>
+          <span class="gs-label">{{h.label}}</span>
+          <span class="gs-sub">{{h.sub}}</span>
+        </button>
+      }
+      @if (loadingStocks) { <div class="gs-note">Searching NSE…</div> }
+      @else if (!hits.length) { <div class="gs-note">No match. Try a symbol like RELIANCE or BTC.</div> }
+    </div>
+  }
+</div>

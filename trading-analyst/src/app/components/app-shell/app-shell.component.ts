@@ -1,4 +1,4 @@
-import { Component, inject, OnInit, OnDestroy, ChangeDetectionStrategy, HostListener } from '@angular/core';
+import { Component, inject, OnInit, OnDestroy, ChangeDetectionStrategy, HostListener, ViewChild } from '@angular/core';
 
 import { RouterModule, Router, NavigationEnd } from '@angular/router';
 import { filter } from 'rxjs/operators';
@@ -10,10 +10,14 @@ import { NotificationService, NotificationPrefs } from '../../services/notificat
 import { SignalAlertService } from '../../services/signal-alert.service';
 import { SquareOffReminderService } from '../../services/square-off-reminder.service';
 import { ThemeService } from '../../services/theme.service';
+import { PriceAlertService } from '../../services/price-alert.service';
+import { GlobalSearchComponent, SearchPage } from '../global-search/global-search.component';
+import { TourComponent } from '../tour/tour.component';
+import { rememberRoute } from '../../shared/last-route';
 
 @Component({
     selector: 'app-shell',
-    imports: [RouterModule, IconComponent, FeedbackComponent],
+    imports: [RouterModule, IconComponent, FeedbackComponent, GlobalSearchComponent, TourComponent],
     templateUrl: './app-shell.component.html',
     changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./app-shell.component.scss']
@@ -26,6 +30,7 @@ export class AppShellComponent implements OnInit, OnDestroy {
   theme    = inject(ThemeService);
   private signalAlerts = inject(SignalAlertService);
   private squareOff    = inject(SquareOffReminderService);
+  private priceAlerts  = inject(PriceAlertService);
   get notifPrefs() { return this.notif.prefs(); }
 
   togglePrefArr(key: 'directions'|'markets'|'signalTypes', value: string) {
@@ -46,10 +51,9 @@ export class AppShellComponent implements OnInit, OnDestroy {
     return (u as any)?.role === 'ADMIN';
   }
 
+  /** Asks for pop-up permission; either way the panel opens, so alerts can be read even when pop-ups are blocked. */
   enableNotifications() {
-    this.notif.requestPermission().then(ok => {
-      if (ok) this.showNotifPanel = false;
-    });
+    this.notif.requestPermission().then(() => { this.showNotifPanel = true; });
   }
   toggleNotifPanel() { this.showNotifPanel = !this.showNotifPanel; }
 
@@ -62,7 +66,7 @@ export class AppShellComponent implements OnInit, OnDestroy {
     if (t && t.isConnected && !t.closest('.notif-wrap')) this.showNotifPanel = false;
   }
   @HostListener('document:keydown.escape')
-  onEscape() { this.showNotifPanel = false; }
+  onEscape() { this.showNotifPanel = false; this.searchOpen = false; }
 
   alertAgo(ts: number): string {
     const m = Math.max(0, Math.floor((Date.now() - ts) / 60_000));
@@ -97,6 +101,7 @@ export class AppShellComponent implements OnInit, OnDestroy {
 
   /** Behind "More" in the top bar; listed in full in the drawer. */
   readonly moreItems = [
+    { label: 'Alerts',         icon: 'bell',       route: '/app/alerts' },
     { label: 'Analytics',      icon: 'brain',      route: '/app/analytics' },
     { label: 'Replay',         icon: 'history',    route: '/app/replay' },
     { label: 'Track Record',   icon: 'star',       route: '/app/accuracy' },
@@ -107,6 +112,30 @@ export class AppShellComponent implements OnInit, OnDestroy {
     { label: 'Settings',       icon: 'settings',   route: '/app/settings' },
   ];
 
+  /** Phones: the tab bar along the bottom. "More" opens the drawer. */
+  readonly tabItems = [
+    { label: 'Stocks',    icon: 'stocks',  route: '/app/stocks' },
+    { label: 'Crypto',    icon: 'crypto',  route: '/app/crypto' },
+    { label: 'Watchlist', icon: 'heart',   route: '/app/watchlist' },
+    { label: 'Alerts',    icon: 'bell',    route: '/app/alerts' },
+  ];
+
+  /** Every screen, for finding one by name in the search box. */
+  get searchPages(): SearchPage[] { return [...this.navItems, ...this.moreItems].map(i => ({ label: i.label, route: i.route })); }
+
+  /** Phones: the search box opens over the top bar. */
+  searchOpen = false;
+  @ViewChild('ps') private phoneSearch?: GlobalSearchComponent;
+
+  toggleSearch() {
+    this.searchOpen = !this.searchOpen;
+    // Focused here, inside the tap, so the phone's keyboard opens.
+    if (this.searchOpen) this.phoneSearch?.focus();
+  }
+  showTour = false;
+
+  openTour() { this.menuOpen = false; this.moreOpen = false; this.showTour = true; }
+
   moreOpen = false;
   get moreActive(): boolean { return this.moreItems.some(i => this.isActive(i.route)); }
 
@@ -115,15 +144,23 @@ export class AppShellComponent implements OnInit, OnDestroy {
     // Once the profile is in, so the first check already knows the watchlist.
     this.auth.refreshProfile().subscribe(() => this.signalAlerts.start(() => this.router.url.startsWith('/app/crypto')));
     this.squareOff.start();
+    this.priceAlerts.start();
+    this.showTour = TourComponent.shouldShow();
     this.router.events
       .pipe(filter(e => e instanceof NavigationEnd))
-      .subscribe((e: any) => { this.currentRoute = e.urlAfterRedirects; this.menuOpen = false; this.moreOpen = false; });
+      .subscribe((e: any) => {
+        this.currentRoute = e.urlAfterRedirects; this.menuOpen = false; this.moreOpen = false; this.searchOpen = false;
+        rememberRoute(this.currentRoute);
+      });
     this.currentRoute = this.router.url;
+    rememberRoute(this.currentRoute);
   }
 
-  ngOnDestroy() { this.signalAlerts.stop(); this.squareOff.stop(); }
+  ngOnDestroy() { this.signalAlerts.stop(); this.squareOff.stop(); this.priceAlerts.stop(); }
 
   navigate(route: string) { this.moreOpen = false; this.router.navigate([route]); }
   isActive(r: string) { return this.currentRoute.startsWith(r); }
+  /** The tab bar's More: lit when the screen isn't one of the four tabs. */
+  get tabMoreActive(): boolean { return !this.tabItems.some(t => this.isActive(t.route)); }
   logout() { this.auth.logout(); this.router.navigate(['/']); }
 }

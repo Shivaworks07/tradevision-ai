@@ -23,6 +23,7 @@ import { ScanHit } from '../../services/stock-scanner.service';
 import { OpeningRangeBreakout } from '../../services/opening-range';
 import { SquareOffReminderService } from '../../services/square-off-reminder.service';
 import { NSE_INDICES, displaySymbol, isIndexSymbol, yahooStockTicker } from '../../shared/symbols';
+import { ActivatedRoute, Router } from '@angular/router';
 
 /** One index pill. {@code loading} only before the first answer; {@code stale} whenever the value isn't a live quote. */
 interface IndexQuote { value: string; change: string; pct: string; up: boolean; stale: boolean; loading?: boolean; lastTradeTime?: number;
@@ -68,6 +69,8 @@ export class IndianMarketComponent implements OnInit, OnDestroy {
   nifty: IndexQuote  = { value: '—', change: '', pct: '', up: true, stale: true, loading: true };
   sensex: IndexQuote = { value: '—', change: '', pct: '', up: true, stale: true, loading: true };
 
+  private route = inject(ActivatedRoute);
+  private nav = inject(Router);
   private subs:        Subscription[] = [];
   private searchSubj = new Subject<string>();
 
@@ -93,6 +96,19 @@ export class IndianMarketComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit() {
+    // ?open=RELIANCE from an alert, the search bar or a shared link: open that stock's chart.
+    this.subs.push(this.route.queryParamMap.subscribe(q => {
+      if (q.has('open')) {
+        // Used once: cleared, so opening the same one again from search still works.
+        queueMicrotask(() => this.nav.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true }));
+      }
+      const sym = (q.get('open') || '').toUpperCase().trim();
+      if (!/^\^?[A-Z0-9&_.-]{1,24}$/.test(sym)) return;
+      if (isIndexSymbol(sym)) { if (this.openIndexSymbol() !== sym) this.openIndex(sym); return; }
+      const bare = sym.replace(/\.NS$/, '');
+      if (this.showChart && this.chartSymbol.replace(/\.NS$/, '') === bare) return;
+      this.selectFromDropdown({ sym: bare.includes('.') ? bare : bare + '.NS', name: (q.get('name') || bare).slice(0, 60), sector: '' });
+    }));
     this.subs.push(
       this.liveData.getIndianStocks().subscribe(stocks => {
         this.stocks  = stocks;

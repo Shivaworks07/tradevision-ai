@@ -8,6 +8,7 @@ import com.tradevision.service.push.WebPushService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
@@ -61,8 +62,9 @@ public class PriceAlertService {
     private Instant lastStockCheck = Instant.EPOCH;
 
     @Autowired
-    public PriceAlertService(PriceAlertRepository alerts, MongoTemplate mongo, WebPushService push, StockQuoteService quotes) {
-        this(alerts, mongo, push, new LivePrices(quotes), Clock.systemUTC());
+    public PriceAlertService(PriceAlertRepository alerts, MongoTemplate mongo, WebPushService push, StockQuoteService quotes,
+                             @Value("${app.price-alerts.binance-url:https://api.binance.com}") String binanceUrl) {
+        this(alerts, mongo, push, new LivePrices(quotes, binanceUrl), Clock.systemUTC());
     }
 
     PriceAlertService(PriceAlertRepository alerts, MongoTemplate mongo, WebPushService push, Prices prices, Clock clock) {
@@ -209,9 +211,11 @@ public class PriceAlertService {
         private static final ObjectMapper JSON = new ObjectMapper();
         private final StockQuoteService quotes;
         private final RestTemplate http;
+        private final String binanceUrl;
 
-        LivePrices(StockQuoteService quotes) {
+        LivePrices(StockQuoteService quotes, String binanceUrl) {
             this.quotes = quotes;
+            this.binanceUrl = binanceUrl.replaceAll("/+$", "");
             SimpleClientHttpRequestFactory f = new SimpleClientHttpRequestFactory();
             f.setConnectTimeout(5000);
             f.setReadTimeout(10000);
@@ -235,7 +239,7 @@ public class PriceAlertService {
 
         private Map<String, Double> fetch(Collection<String> pairs) throws Exception {
             String list = pairs.stream().map(p -> "\"" + p + "\"").collect(Collectors.joining(",", "[", "]"));
-            URI uri = URI.create("https://api.binance.com/api/v3/ticker/price?symbols=" + URLEncoder.encode(list, StandardCharsets.UTF_8));
+            URI uri = URI.create(binanceUrl + "/api/v3/ticker/price?symbols=" + URLEncoder.encode(list, StandardCharsets.UTF_8));
             JsonNode rows = JSON.readTree(http.getForObject(uri, String.class));
             Map<String, Double> out = new HashMap<>();
             for (JsonNode r : rows) out.put(r.path("symbol").asText(), r.path("price").asDouble());

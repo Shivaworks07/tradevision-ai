@@ -384,6 +384,7 @@ public class StockBotOrders {
             review(t, "The bot's record of its " + t.getSymbol() + " buys and sells does not add up to the " + t.getQuantity() + " shares it should hold.", lease);
             return false;
         }
+        boolean stopUnread = false;
         if (t.getGttRuleId() != null) {
             GttRule rule = null;
             try {
@@ -392,12 +393,16 @@ public class StockBotOrders {
                 if (e.isSessionExpired()) throw e;
                 // Not knowing is safe here: selling needs the rule cancelled first, which fails if it has fired.
                 log.info("[StockBot] stop-loss rule {} not read: {}", t.getGttRuleId(), e.getMessage());
+                stopUnread = true;
             }
             if (t.getStopOrderId() != null || (rule != null && rule.isFired())) return settleStop(s, t, rule, lease);
             if (rule != null && rule.isCancelled()) {
                 retireRule(t);
                 t.setNote("The stop-loss was no longer at Angel One; the bot places it again.");
                 save(t, lease);
+            } else if (rule != null && !rule.isWaiting()) {
+                return unclear(t, "Angel One gives the stop-loss for " + t.getSymbol() + " the status \"" + rule.status()
+                    + "\", which the bot does not know. Check in the Angel One app whether it is still in place.", lease);
             } else if (rule != null) {
                 t.setGttSeenWaitingAt(clock.instant());
             }
@@ -405,8 +410,11 @@ public class StockBotOrders {
 
         int held = angel.heldQuantity(s, t.getTradingSymbol());
         if (held < t.getQuantity()) return missingShares(s, t, held, lease);
-        boolean soldByHand = t.getLastHeld() != null && held < t.getLastHeld();
-        if (soldByHand) {
+        if (t.getLastHeld() != null && held < t.getLastHeld()) {
+            if (stopUnread) {
+                return unclear(t, "Some " + t.getSymbol() + " shares were sold, and Angel One does not say whether the bot's stop-loss sold them."
+                    + " Check in the Angel One app.", lease);
+            }
             t.setNote((t.getLastHeld() - held) + " " + t.getSymbol() + " shares were sold outside the bot; they count as your own. "
                 + "The bot still holds its " + t.getQuantity() + ". Use Sell now to sell those.");
         }

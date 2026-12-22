@@ -212,6 +212,7 @@ public class AngelOneClient {
      */
     public record GttRule(String id, String status, String tradingSymbol, String side, String productType,
                           int quantity, double triggerPrice, double price, String createdDate, String updatedDate) {
+        public boolean isWaiting() { return "NEW".equals(status) || "ACTIVE".equals(status); }
         public boolean isFired() { return "SENTTOEXCHANGE".equals(status); }
         public boolean isCancelled() { return "CANCELLED".equals(status); }
     }

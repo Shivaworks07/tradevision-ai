@@ -1,7 +1,7 @@
 {
   "name": "TradeVision 360",
   "short_name": "TradeVision",
-  "description": "AI trade calls for Indian stocks and crypto, with alerts on your phone.",
+  "description": "Trade calls for Indian stocks and crypto, with alerts on your phone.",
   "id": "/app",
   "start_url": "/app",
   "scope": "/",

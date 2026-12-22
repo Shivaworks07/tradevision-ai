@@ -59,7 +59,7 @@
         <button [class.active]="activeTab==='calibration'" (click)="activeTab='calibration'">Calibration</button>
         <button [class.active]="activeTab==='walkforward'" (click)="activeTab='walkforward'">Earlier vs Later</button>
         <button [class.active]="activeTab==='features'"    (click)="activeTab='features'">Feature Importance</button>
-        <button [class.active]="activeTab==='export'"      (click)="activeTab='export'">ML Export</button>
+        <button [class.active]="activeTab==='export'"      (click)="activeTab='export'">Data Export</button>
         <button [class.active]="activeTab==='correlation'" (click)="activeTab='correlation'">Correlation</button>
         <button [class.active]="activeTab==='comparison'"  (click)="activeTab='comparison'">Strategy Comparison</button>
       </div>
@@ -252,7 +252,6 @@
           <div class="fi-desc">
             Calculated from the spread in profit factor across each feature's groups.
             Features with larger performance gaps between their categories are considered more important.
-            Will be replaced with XGBoost importance once ML Phase 3 is built.
           </div>
           @if (featureImportance.length) {
             <div class="fi-chart">
@@ -272,13 +271,13 @@
           }
         </div>
       }
-      <!-- ML Export Tab -->
+      <!-- Data Export Tab -->
       @if (activeTab==='export') {
         <div class="tab-content">
-          <div class="an-title">Dataset Export for ML</div>
+          <div class="an-title">Export your calls as data</div>
           <div class="export-desc">
             Export all your saved calls as a CSV file with 40+ features per row.
-            This is your ML training dataset — ready to feed into XGBoost, LightGBM, or any Python ML framework.
+            Use it in Excel, or to train your own machine-learning model in Python.
           </div>
           <div class="export-schema">
             <div class="es-title">Dataset Schema</div>
@@ -293,7 +292,7 @@
             <div class="export-stats">
               <span>{{analytics.overall.total}} total calls</span>
               <span>{{analytics.overall.wins}} resolved wins</span>
-              <span>Ready for ML training</span>
+              <span>Ready to download</span>
             </div>
           }
           <button class="export-btn" (click)="downloadDataset('csv')">📥 Download CSV</button>

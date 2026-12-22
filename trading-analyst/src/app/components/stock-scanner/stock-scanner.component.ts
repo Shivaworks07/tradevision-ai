@@ -4,6 +4,7 @@ import { StockScannerService, ScanHit, ScanMode, ScanUniverse, STOCKS_PER_MINUTE
 import { MarketHoursService } from '../../services/market-hours.service';
 import { openingRangeComplete, OrbStatus } from '../../services/opening-range';
 import { formatInr } from '../../shared/format';
+import { TestedRateComponent } from '../../shared/tested-rate.component';
 
 type Sig = 'STRONG BUY' | 'BUY' | 'SELL' | 'STRONG SELL';
 const PREFS_KEY = 'tv_scan_prefs_v1';
@@ -11,7 +12,7 @@ const PREFS_KEY = 'tv_scan_prefs_v1';
 /** "Scan all stocks": runs the stock call over the whole list and shows only the strong setups. */
 @Component({
   selector: 'app-stock-scanner',
-  imports: [FormsModule],
+  imports: [TestedRateComponent, FormsModule],
   templateUrl: './stock-scanner.component.html',
   styleUrls: ['./stock-scanner.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

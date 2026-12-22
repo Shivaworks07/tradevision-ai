@@ -102,7 +102,7 @@ class CallSimulatorTest {
         long h = 3_600_000L;
         List<Candle> hourly = new ArrayList<>();
         for (int i = 2; i < 13; i++) hourly.add(new Candle(i * h, i, i + 0.5, i - 0.5, i + 0.1, 10));
-        List<Candle> four = CallSimulator.aggregate(hourly, 4 * h);
+        List<Candle> four = CallSimulator.aggregate(hourly, h, 4 * h);
         // Hours 2-3 and 12 don't make a full 4-hour candle.
         assertThat(four).hasSize(2);
         assertThat(four.get(0)).isEqualTo(new Candle(4 * h, 4, 7.5, 3.5, 7.1, 40));
@@ -134,11 +134,11 @@ class CallSimulatorTest {
         Instant now = Instant.parse("2026-12-19T00:00:00Z");
         long h = 3_600_000L, start = now.toEpochMilli() - CallCalibrationService.CRYPTO_HISTORY.toMillis();
         // A gentle zigzag, so the real engine makes some calls.
-        when(binance.getCandlesFrom(anyString(), eq("1h"), anyLong(), anyInt())).thenAnswer(inv -> {
+        when(binance.getCandlesFrom(anyString(), eq("15m"), anyLong(), anyInt())).thenAnswer(inv -> {
             long from = inv.getArgument(2);
             List<Candle> page = new ArrayList<>();
             for (int i = 0; i < 1000; i++) {
-                long t = from + i * h;
+                long t = from + i * h / 4;
                 if (t >= now.toEpochMilli()) break;
                 double p = 100 + 10 * Math.sin((t - start) / (h * 40.0)) + ((t / h) % 7) * 0.3;
                 page.add(new Candle(t, p, p * 1.01, p * 0.99, p * 1.002, 1000 + (t / h) % 13 * 100));
@@ -159,13 +159,13 @@ class CallSimulatorTest {
         CallCalibration done = saved.getValue();
         assertThat(done.getStatus()).isEqualTo(CallCalibration.DONE);
         assertThat(done.getGroups()).isNotEmpty().allMatch(g -> g.market().equals("CRYPTO"));
-        assertThat(done.getExits()).extracting(CallCalibration.ExitComparison::timeframe).contains("1h", "4h", "1d");
+        assertThat(done.getExits()).extracting(CallCalibration.ExitComparison::timeframe).containsExactly("15m", "30m", "1h", "4h", "1d");
         assertThat(done.getNotes()).anyMatch(n -> n.startsWith("Crypto: 5 coins"))
             .anyMatch(n -> n.startsWith("NSE stocks: Yahoo gave no past prices"));
         // The last 90 days are counted apart, inside the last year.
         assertThat(done.getGroups()).allMatch(g -> g.lately() != null && g.lately().trades() <= g.recent().trades());
-        // 17,520 hours read a page of 1,000 at a time: 18 pages a coin.
-        verify(binance, org.mockito.Mockito.times(18 * 5)).getCandlesFrom(anyString(), eq("1h"), anyLong(), anyInt());
+        // 70,080 quarter hours read a page of 1,000 at a time: 71 pages a coin.
+        verify(binance, org.mockito.Mockito.times(71 * 5)).getCandlesFrom(anyString(), eq("15m"), anyLong(), anyInt());
     }
 
     @Test
@@ -205,5 +205,27 @@ class CallSimulatorTest {
         when(repo.findById(CallCalibration.LATEST)).thenReturn(Optional.empty());
         svc.runIfDue();
         verify(svc, org.mockito.Mockito.times(2)).start();
+    }
+
+    @Test
+    void runsAgainEarlyWhenTheSavedResultMissesATimeframe() {
+        CallCalibrationRepository repo = mock(CallCalibrationRepository.class);
+        Instant now = Instant.parse("2026-12-19T00:00:00Z");
+        CallCalibrationService svc = org.mockito.Mockito.spy(new CallCalibrationService(repo, mock(BinanceBrokerAdapter.class),
+            mock(StockQuoteService.class), new ServerSignalEngine(), Clock.fixed(now, ZoneOffset.UTC)));
+        org.mockito.Mockito.doReturn(true).when(svc).start();
+        var st = new CallSimulator.Stats(45, 30, 10, 66.7, 0.4, 0.5);
+        CallCalibration c = new CallCalibration();
+        c.setFinishedAt(now.minus(java.time.Duration.ofDays(1)));
+        c.setGroups(java.util.stream.Stream.of("1h", "4h", "1d")
+            .map(tf -> new CallCalibration.Group("CRYPTO", tf, "LONG", "70-80", 0, st, st, st, st)).toList());
+        when(repo.findById(CallCalibration.LATEST)).thenReturn(Optional.of(c));
+        svc.runIfDue();
+        verify(svc, org.mockito.Mockito.times(1)).start();
+
+        c.setGroups(java.util.stream.Stream.of("15m", "30m", "1h", "4h", "1d")
+            .map(tf -> new CallCalibration.Group("CRYPTO", tf, "LONG", "70-80", 0, st, st, st, st)).toList());
+        svc.runIfDue();
+        verify(svc, org.mockito.Mockito.times(1)).start();
     }
 }

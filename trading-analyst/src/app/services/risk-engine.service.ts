@@ -176,7 +176,7 @@ export class RiskEngineService {
     const w: string[] = [];
     if (slPct > 3)          w.push(`⚠️ Wide SL ${slPct.toFixed(1)}% — reduce position size`);
     if (conf < 55)          w.push('⚠️ Low confidence signal — consider skipping or halving size');
-    if (wr < 40)            w.push(`⚠️ ML shows only ${wr.toFixed(0)}% win rate for this asset`);
+    if (wr < 40)            w.push(`⚠️ Only ${wr.toFixed(0)}% of your past calls on this asset won`);
     if (regimeMult < 0.7)   w.push('⚠️ Regime says reduce size — dangerous market conditions');
     return w;
   }

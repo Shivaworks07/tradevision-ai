@@ -71,6 +71,23 @@ export function measuredText(g: CalibrationGroup): string | null {
   return s + '.';
 }
 
+/**
+ * The measured record of a call for showing beside its confidence: a few words, a sentence, and
+ * whether such calls lost money on average after costs (null when that isn't known).
+ */
+export function testedRate(g: CalibrationGroup | null): { short: string; text: string; lost: boolean | null } {
+  if (!g || g.all.trades < MIN_MEASURED || g.all.target1Pct == null) {
+    return { short: 'not tested', text: 'Not tested on past prices for this kind of call, so its real win rate is unknown.', lost: null };
+  }
+  const pct = Math.round(g.all.target1Pct), lost = g.all.avgRAllAtTarget < 0;
+  return {
+    short: `${pct}% won in tests`,
+    text: `In tests, ${pct}% of ${g.all.trades.toLocaleString('en-US')} past ${g.market === 'STOCK' ? 'NSE stock' : 'crypto'} calls like this reached Target 1 before the stop. `
+      + `On average they ${lost ? 'lost' : 'made'} money after costs.`,
+    lost,
+  };
+}
+
 /** Losing lately: 30 calls or more in the last 90 days, losing on average after costs (as the bots judge it). */
 export function losingLately(g: CalibrationGroup | null): boolean {
   return !!g?.lately && g.lately.trades >= MIN_MEASURED && g.lately.avgRAllAtTarget < 0;

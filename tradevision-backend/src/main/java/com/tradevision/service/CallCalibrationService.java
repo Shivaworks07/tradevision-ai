@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -27,7 +28,7 @@ import java.util.stream.Collectors;
 
 /**
  * Measures the call engine on past candles, slowly and in the background: about two years of
- * hourly candles for five large coins (also grouped into 4-hour and daily ones) and five years of
+ * 15-minute candles for five large coins (also grouped into 30-minute, hourly, 4-hour and daily ones) and five years of
  * daily candles for the Nifty 100. Each call is replayed with {@link CallSimulator}, and the
  * results are saved grouped by market, timeframe, direction and confidence, with the most recent
  * year kept apart from the older ones.
@@ -54,6 +55,16 @@ public class CallCalibrationService {
     /** About a year of daily candles: what the stock bot reads for each call. */
     static final int STOCK_WINDOW = 248;
     private static final long HOUR = 3_600_000L;
+    private static final long BASE = HOUR / 4;
+    /** The crypto timeframes measured, each built from the 15-minute candles. */
+    private static final Map<String, Long> CRYPTO_TIMEFRAMES = new LinkedHashMap<>();
+    static {
+        CRYPTO_TIMEFRAMES.put("15m", BASE);
+        CRYPTO_TIMEFRAMES.put("30m", 2 * BASE);
+        CRYPTO_TIMEFRAMES.put("1h", HOUR);
+        CRYPTO_TIMEFRAMES.put("4h", 4 * HOUR);
+        CRYPTO_TIMEFRAMES.put("1d", 24 * HOUR);
+    }
 
     private final CallCalibrationRepository repo;
     private final BinanceBrokerAdapter binance;
@@ -126,9 +137,16 @@ public class CallCalibrationService {
         boolean due = last.map(c -> c.getFinishedAt() == null
                 // A first run cut short (the server slept or restarted) is tried again after two hours.
                 ? c.getStartedAt() == null || c.getStartedAt().isBefore(clock.instant().minus(Duration.ofHours(2)))
-                : c.getFinishedAt().isBefore(clock.instant().minus(EVERY)))
+                : c.getFinishedAt().isBefore(clock.instant().minus(EVERY)) || !coversEveryTimeframe(c))
             .orElse(true);
         if (due) start();
+    }
+
+    /** False for a result that has crypto groups but not on every timeframe: an older version measured fewer. */
+    private static boolean coversEveryTimeframe(CallCalibration c) {
+        Set<String> has = c.getGroups().stream().filter(g -> "CRYPTO".equals(g.market()))
+            .map(CallCalibration.Group::timeframe).collect(Collectors.toSet());
+        return has.isEmpty() || has.containsAll(CRYPTO_TIMEFRAMES.keySet());
     }
 
     /** Starts a run in the background; false if one is already running. */
@@ -197,28 +215,24 @@ public class CallCalibrationService {
         long lastTime = 0;
         int coins = 0;
         for (String coin : COINS) {
-            List<Candle> hourly = hourly(coin);
-            if (hourly.size() < 1000) {
-                notes.add(coin + ": not enough past candles could be read (" + hourly.size() + ").");
+            List<Candle> past = past(coin);
+            if (past.size() < 4000) {
+                notes.add(coin + ": not enough past candles could be read (" + past.size() + ").");
                 continue;
             }
             coins++;
-            lastTime = Math.max(lastTime, hourly.get(hourly.size() - 1).time());
-            for (String tf : List.of("1h", "4h", "1d")) {
-                List<Candle> c = switch (tf) {
-                    case "4h" -> CallSimulator.aggregate(hourly, 4 * HOUR);
-                    case "1d" -> CallSimulator.aggregate(hourly, 24 * HOUR);
-                    default -> hourly;
-                };
-                byTf.computeIfAbsent(tf, k -> new ArrayList<>())
-                    .addAll(replay(c, HistoricalReplayService.SCAN_WINDOW, tf, CRYPTO_COST));
+            lastTime = Math.max(lastTime, past.get(past.size() - 1).time());
+            for (Map.Entry<String, Long> tf : CRYPTO_TIMEFRAMES.entrySet()) {
+                List<Candle> c = tf.getValue() == BASE ? past : CallSimulator.aggregate(past, BASE, tf.getValue());
+                byTf.computeIfAbsent(tf.getKey(), k -> new ArrayList<>())
+                    .addAll(replay(c, HistoricalReplayService.SCAN_WINDOW, tf.getKey(), CRYPTO_COST));
             }
         }
         if (coins == 0) return;
         long recentFrom = lastTime - RECENT.toMillis();
-        notes.add("Crypto: " + coins + " coins, hourly candles over about two years to "
+        notes.add("Crypto: " + coins + " coins, 15-minute candles over about two years to "
             + Instant.ofEpochMilli(lastTime).toString().substring(0, 10)
-            + ", also grouped into 4-hour and daily ones. Costs: 0.1% fee and 0.05% slippage each way.");
+            + ", also grouped into 30-minute, hourly, 4-hour and daily ones. Costs: 0.1% fee and 0.05% slippage each way.");
         long latelyFrom = lastTime - LATELY.toMillis();
         byTf.forEach((tf, trades) -> summarise("CRYPTO", tf, trades, recentFrom, latelyFrom, groups, exits));
     }
@@ -253,8 +267,8 @@ public class CallCalibrationService {
         return CallSimulator.replay(candles, window, CallSimulator.horizonBars(tf), cost, false, analyze);
     }
 
-    /** About two years of finished hourly candles, a page of 1,000 at a time. */
-    List<Candle> hourly(String coin) throws InterruptedException {
+    /** About two years of finished 15-minute candles, a page of 1,000 at a time. */
+    List<Candle> past(String coin) throws InterruptedException {
         long now = clock.millis();
         long from = now - CRYPTO_HISTORY.toMillis();
         List<Candle> out = new ArrayList<>();
@@ -262,14 +276,14 @@ public class CallCalibrationService {
             if (binance.isBlocked()) break;
             List<Candle> page;
             try {
-                page = binance.getCandlesFrom(coin, "1h", from, 1000);
+                page = binance.getCandlesFrom(coin, "15m", from, 1000);
             } catch (RuntimeException e) {
                 break;
             }
             Thread.sleep(binancePauseMs);
             if (page.isEmpty()) break;
-            for (Candle c : page) if (c.time() + HOUR <= now) out.add(c);
-            long next = page.get(page.size() - 1).time() + HOUR;
+            for (Candle c : page) if (c.time() + BASE <= now) out.add(c);
+            long next = page.get(page.size() - 1).time() + BASE;
             if (next <= from || page.size() < 1000) break;
             from = next;
         }

@@ -112,6 +112,7 @@ public class SecurityConfig {
                     "/", "/index.html", "/favicon.svg", "/favicon.ico",
                     "/*.js", "/*.css", "/*.map", "/*.json", "/*.txt",
                     "/sitemap.xml",             // for search engines, with /robots.txt above
+                    "/google6325008604934bcf.html", // Google Search Console ownership file
                     "/assets/**", "/fonts/**", "/icons/**","/app/**", "/landing", "/terms", "/privacy",
                     "/admin", "/admin/**", "/admin-login",
                     // API public endpoints

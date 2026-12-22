@@ -69,6 +69,10 @@ public class StockBotTrade {
     private double target;
     private int confidence;
     private String signal;
+    /** How an intraday trade was chosen: BREAKOUT, or SIGNAL (null on trades saved before breakouts existed). */
+    private String setup;
+
+    public boolean isBreakout() { return com.tradevision.model.StockBotAccount.ENTRY_BREAKOUT.equals(setup); }
     /** Why the bot looked at this stock: STARRED or NIFTY100 (found by the scan). */
     private String source;
     /** Shares of this stock already held before the bot bought: never sold by the bot. */

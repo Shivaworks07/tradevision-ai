@@ -67,6 +67,22 @@ public class StockQuoteService {
     }
 
     /**
+     * A month of 1-hour candles for an NSE stock (NSE's hours start at 9:15), with the hour still
+     * forming dropped: the intraday bot's 1-hour trend check.
+     */
+    public Optional<Quote> hourly(String symbol) {
+        String base = symbol.trim().toUpperCase(Locale.ROOT).replaceAll("\\.NS$", "");
+        return fetch(chartUri(base + ".NS", "1mo", "60m"), base).map(q -> {
+            List<Candle> done = q.daily();
+            long nowMs = q.lastTradeSec() > 0 ? q.lastTradeSec() * 1000 : System.currentTimeMillis();
+            if (!done.isEmpty() && done.get(done.size() - 1).time() + 60 * 60_000L > nowMs) {
+                done = done.subList(0, done.size() - 1);
+            }
+            return new Quote(q.symbol(), done, q.price(), q.lastTradeSec());
+        });
+    }
+
+    /**
      * Daily candles for any Yahoo symbol, such as an index ("^NSEI") or "RELIANCE.NS", over a
      * Yahoo range ("1y", "5y"). Skipped while Yahoo is limiting this server, like quote().
      */

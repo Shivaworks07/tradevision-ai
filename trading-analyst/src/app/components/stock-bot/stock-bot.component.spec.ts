@@ -157,6 +157,51 @@ describe('StockBotComponent', () => {
     expect(comp.intradayEnabled).toBeFalse();
   });
 
+  it('lets intraday pick breakouts or buy calls, with its market checks, and sends them on save', () => {
+    create(baseView({ connected: true, intradayEnabled: true, intradayEntry: 'BREAKOUT', intradayBreadthFilter: true,
+      intradayVwapFilter: false, intradayHourTrendFilter: true, breakoutLastBuy: '11:15', intradayLastBuy: '14:45' }));
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.textContent).toContain('Opening-range breakouts (lost least in testing)');
+    expect(el.textContent).toContain('Bought from 9:30 AM to 11:15 AM');
+    expect(el.querySelector('input[name=intradayMinConfidence]')).toBeNull();   // breakouts have no confidence score
+    expect(comp.intradayVwapFilter).toBeFalse();
+    expect(comp.intradayHourTrendFilter).toBeTrue();
+
+    comp.intradayEntry = 'SIGNAL';
+    fixture.detectChanges();
+    expect(el.querySelector('input[name=intradayMinConfidence]')).toBeTruthy();
+    expect(el.textContent).toContain('Bought from 9:30 AM to 2:45 PM');
+
+    api.saveSettings.and.returnValue(of({ success: true, message: 'Saved.', data: baseView({ connected: true }) }));
+    comp.save();
+    expect(api.saveSettings).toHaveBeenCalledWith(jasmine.objectContaining({
+      intradayEntry: 'SIGNAL', intradayBreadthFilter: true, intradayVwapFilter: false, intradayHourTrendFilter: true,
+    }));
+    // An older account without the new settings gets the tested defaults.
+    expect(comp.intradayEntry).toBe('BREAKOUT');
+    expect(comp.intradayBreadthFilter).toBeTrue();
+  });
+
+  it('shows the result after charges, overall and for each closed trade', () => {
+    create(baseView({
+      connected: true,
+      summary: { open: 0, closed: 1, wins: 1, pnl: 20, winRate: 100, charges: 28.4, netPnl: -8.4, netWins: 0 },
+      tradeCharges: { b1: 28.4 },
+      trades: [
+        { id: 'b1', live: false, style: 'INTRADAY', interval: '15m', setup: 'BREAKOUT', symbol: 'SBIN', quantity: 49, entryPrice: 102,
+          entryConfirmed: true, stopLoss: 100.2, target: 105.6, confidence: 0, signal: 'Opening-range breakout above 101.00 on 3.0x volume',
+          status: 'CLOSED', exitReason: 'SQUARE_OFF', exitPrice: 102.41, pnl: 20, openedAt: '2026-12-21T04:35:00Z' },
+      ],
+    }));
+    const text = (fixture.nativeElement as HTMLElement).textContent!;
+    expect(text).toContain('P&L after charges');
+    expect(text).toContain('Charges (est.)');
+    expect(text).toContain('after charges');
+    expect(text).toContain('Opening-range breakout above 101.00 on 3.0x volume');
+    expect(text).not.toContain('volume 0%');
+    expect(comp.netPnl(comp.view()!.trades[0])).toBeCloseTo(-8.4, 5);
+  });
+
   it('warns that intraday is paper only while live is chosen', () => {
     create(baseView({ connected: true, live: true, intradayEnabled: true }));
     expect(fixture.nativeElement.textContent).toContain('Intraday runs in paper mode only for now');

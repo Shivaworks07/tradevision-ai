@@ -223,10 +223,10 @@ class StockBotPricesAndLimitsTest {
 
     @Test
     void chargesFollowTheNseDeliveryRates() {
-        // ₹10,000: brokerage ₹10, STT ₹10, NSE ₹0.297, SEBI ₹0.01, stamp ₹1.50, GST 18% of ₹10.307.
-        assertThat(StockBotCharges.buy(10_000)).isCloseTo(23.662, within(0.001));
+        // ₹10,000: brokerage ₹10, STT ₹10, NSE ₹0.307, SEBI ₹0.01, stamp ₹1.50, GST 18% of ₹10.317.
+        assertThat(StockBotCharges.buy(10_000)).isCloseTo(23.674, within(0.001));
         // The sell has no stamp duty but pays the ₹20 + GST DP charge.
-        assertThat(StockBotCharges.sell(10_000)).isCloseTo(45.762, within(0.001));
+        assertThat(StockBotCharges.sell(10_000)).isCloseTo(45.774, within(0.001));
         // Brokerage is capped at ₹20 an order.
         assertThat(StockBotCharges.buy(100_000) - StockBotCharges.buy(100_000 - 1)).isLessThan(0.01);
         assertThat(StockBotCharges.buy(0)).isZero();

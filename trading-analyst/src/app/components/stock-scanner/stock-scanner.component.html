@@ -2,16 +2,25 @@
   <div class="scan-head">
     <div>
       <h3 id="scan-title">🔎 Stock scanner</h3>
-      <p>Runs the same analysis as the cards over all {{scanner.universe.length}} stocks and lists only the setups you ask for.</p>
+      <p>Runs the same analysis as the cards over the stocks you choose and lists only the setups you ask for.</p>
     </div>
     @if (scanner.running()) {
       <button class="scan-btn stop" (click)="scanner.stop()">■ Stop</button>
     } @else {
-      <button class="scan-btn" (click)="scan()">▶ Scan {{scanner.universe.length}} stocks</button>
+      <button class="scan-btn" (click)="scan()">▶ Scan {{count(universe)}} stocks</button>
     }
   </div>
 
   <div class="scan-controls">
+    <div class="sc-group" role="group" aria-label="Stocks to scan">
+      <span class="sc-label">Stocks</span>
+      @for (o of universeOptions; track o.value) {
+        <button class="sc-chip" [class.active]="universe===o.value" [attr.aria-pressed]="universe===o.value" [disabled]="scanner.running()"
+          [attr.title]="o.help + (duration(o.value) ? ' · ' + duration(o.value) : '')" (click)="setUniverse(o.value)">
+          {{o.label}} <small>{{count(o.value)}}</small></button>
+      }
+      @if (duration(universe); as d) { <span class="sc-time">⏱ {{d}}</span> }
+    </div>
     <div class="sc-group" role="group" aria-label="Call type">
       <span class="sc-label">Call type</span>
       <button class="sc-chip" [class.active]="mode==='SWING'" [disabled]="scanner.running()" (click)="mode='SWING'">📊 Swing</button>
@@ -55,7 +64,7 @@
 
   @if (scanner.finishedAt() && !scanner.running()) {
     <p class="scan-meta">
-      {{modeLabel(scanner.mode())}} scan · {{ago(scanner.finishedAt())}}
+      {{modeLabel(scanner.mode())}} scan of {{universeLabel(scanner.universe())}} ({{scanner.total().toLocaleString('en-IN')}} stocks) · {{ago(scanner.finishedAt())}}
       @if (asOfLabel()) { · prices up to {{asOfLabel()}} }
       · {{scanner.hits().length}} {{scanner.mode()==='ORB' ? 'broke out' : 'with a buy or sell call'}}
       @if (scanner.failed()) { · {{scanner.failed()}} without enough data }
@@ -71,7 +80,7 @@
         </div>
         @for (h of results(); track h.symbol) {
           <button class="st-row" (click)="openCall.emit(h)" [attr.title]="'Open the 5-minute analysis for ' + h.name">
-            <span class="st-stock"><b>{{h.symbol}}</b><small>{{h.name}} · {{h.sector}}</small></span>
+            <span class="st-stock"><b>{{h.symbol}}</b><small>{{h.name}}@if (h.sector) { · {{h.sector}}}</small></span>
             <span><span class="st-sig" [class]="'st-sig ' + (h.orb!.side === 'UP' ? 'buy' : 'sell')">{{h.orb!.side === 'UP' ? '▲ Up' : '▼ Down'}} {{istTime(h.orb!.breakoutTime)}}</span></span>
             <span class="st-num" data-label="Range">{{inr(h.orb!.rangeLow)}} – {{inr(h.orb!.rangeHigh)}}</span>
             <span class="st-num" data-label="Entry">{{inr(h.orb!.entry)}}</span>
@@ -90,7 +99,7 @@
         </div>
         @for (h of results(); track h.symbol) {
           <button class="st-row" (click)="openCall.emit(h)" [attr.title]="'Open the full analysis for ' + h.name">
-            <span class="st-stock"><b>{{h.symbol}}</b><small>{{h.name}} · {{h.sector}}</small></span>
+            <span class="st-stock"><b>{{h.symbol}}</b><small>{{h.name}}@if (h.sector) { · {{h.sector}}}</small></span>
             <span><span class="st-sig" [class]="'st-sig ' + sigClass(h.call.signal)">{{h.call.signal}}</span></span>
             <span class="st-conf">{{h.call.confidence}}%</span>
             <span class="st-num" data-label="Entry">{{inr(h.call.entry)}}</span>

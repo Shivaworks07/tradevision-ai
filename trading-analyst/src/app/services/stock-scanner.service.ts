@@ -11,6 +11,14 @@ import { findOpeningRangeBreakout, OpeningRangeBreakout } from './opening-range'
 /** ORB: today's opening-range breakouts, from 5-minute candles. */
 export type ScanMode = 'SWING' | 'INTRADAY' | 'ORB';
 
+/** Which stocks a scan runs over: the app's own list, the NIFTY 500, or every main-segment NSE stock. */
+export type ScanUniverse = 'POPULAR' | 'NIFTY500' | 'ALL';
+
+export interface ScanStock { sym: string; name: string; sector: string; }
+
+/** The lists file built by scripts/update-nse-stocks.py from NSE's official lists. */
+interface StockListsFile { updated: string; stocks: [symbol: string, name: string, sector: string, inNifty500: 0 | 1][]; }
+
 export interface ScanHit {
   symbol: string;
   name: string;
@@ -23,7 +31,7 @@ export interface ScanHit {
   orb?: OpeningRangeBreakout;
 }
 
-interface SavedScan { mode: ScanMode; finishedAt: number; total: number; failed: number; hits: ScanHit[]; }
+interface SavedScan { mode: ScanMode; universe?: ScanUniverse; finishedAt: number; total: number; failed: number; hits: ScanHit[]; }
 
 const STORE_KEY = 'tv_scan_v1';
 /** Two stocks in flight and a short gap between starts keeps a full scan near 120 requests a
@@ -31,6 +39,8 @@ const STORE_KEY = 'tv_scan_v1';
 const CONCURRENCY = 2;
 const START_GAP_MS = 450;
 const RETRY_WAIT_MS = 20_000;
+/** Stocks a scan gets through in a minute at that pace, for the time estimate shown. */
+export const STOCKS_PER_MINUTE = 140;
 
 /**
  * Runs the stock call over the whole stock list, one market-data request per stock: swing scans
@@ -48,6 +58,10 @@ export class StockScannerService {
 
   readonly running    = signal(false);
   readonly mode       = signal<ScanMode>('SWING');
+  readonly universe   = signal<ScanUniverse>('POPULAR');
+  /** The NIFTY 500 and all-NSE lists, once loaded; null until then. */
+  readonly lists      = signal<{ nifty500: ScanStock[]; all: ScanStock[]; updated: string } | null>(null);
+  private listsLoading: Promise<void> | null = null;
   readonly done       = signal(0);
   readonly total      = signal(0);
   readonly failed     = signal(0);
@@ -61,22 +75,58 @@ export class StockScannerService {
 
   constructor() { this.restore(); }
 
-  get universe() { return this.live.ALL_NSE_STOCKS; }
+  get popular(): ScanStock[] { return this.live.ALL_NSE_STOCKS; }
+
+  /** How many stocks a list holds; null while the big lists are still loading. */
+  sizeOf(u: ScanUniverse): number | null {
+    if (u === 'POPULAR') return this.popular.length;
+    const l = this.lists();
+    return l ? (u === 'NIFTY500' ? l.nifty500 : l.all).length : null;
+  }
+
+  /** Loads the NIFTY 500 and all-NSE lists once. The app's own names and sectors win where a stock is on both. */
+  loadLists(): Promise<void> {
+    this.listsLoading ??= firstValueFrom(this.http.get<StockListsFile>('assets/nse-stocks.json')).then(file => {
+      const own = new Map(this.popular.map(p => [p.sym, p]));
+      const nifty500: ScanStock[] = [], all: ScanStock[] = [];
+      for (const [symbol, name, sector, in500] of file.stocks) {
+        const sym = symbol + '.NS';
+        const s = own.get(sym) ?? { sym, name, sector };
+        all.push(s);
+        if (in500) nifty500.push(s);
+      }
+      this.lists.set({ nifty500, all, updated: file.updated });
+    }).catch(() => { this.listsLoading = null; });
+    return this.listsLoading;
+  }
+
+  private async listFor(u: ScanUniverse): Promise<ScanStock[]> {
+    if (u === 'POPULAR') return this.popular;
+    await this.loadLists();
+    const l = this.lists();
+    // The big lists could not be loaded (offline, blocked): scan the app's own list rather than nothing.
+    if (!l) { this.note.set('The full stock list could not be loaded, so the app\'s own list was scanned.'); return this.popular; }
+    return u === 'NIFTY500' ? l.nifty500 : l.all;
+  }
 
   stop() { this.stopRequested = true; }
 
-  async start(mode: ScanMode): Promise<void> {
+  async start(mode: ScanMode, universe: ScanUniverse = 'POPULAR'): Promise<void> {
     if (this.running()) return;
-    const list = this.universe;
+    // Reset before the list loads, so a Stop pressed meanwhile still counts.
     this.stopRequested = false;
     this.running.set(true);
+    this.note.set('');
+    const list = await this.listFor(universe);
+    const listNote = this.note();
     this.mode.set(mode);
+    this.universe.set(list === this.popular ? 'POPULAR' : universe);
     this.done.set(0);
     this.failed.set(0);
     this.total.set(list.length);
     this.hits.set([]);
     this.finishedAt.set(null);
-    this.note.set('');
+    this.note.set(listNote);
 
     let next = 0;
     const worker = async () => {
@@ -106,7 +156,7 @@ export class StockScannerService {
   }
 
   /** Analyses one stock; null when it has too little data for a call. */
-  private async scanOne(s: { sym: string; name: string; sector: string }, mode: ScanMode): Promise<ScanHit | null> {
+  private async scanOne(s: ScanStock, mode: ScanMode): Promise<ScanHit | null> {
     const [range, interval] = mode === 'SWING' ? ['1y', '1d'] : mode === 'INTRADAY' ? ['1mo', '15m'] : ['5d', '5m'];
     const candles = await this.fetch(s.sym, range, interval);
     if (!candles.length) return null;
@@ -166,7 +216,7 @@ export class StockScannerService {
   }
 
   private save() {
-    const saved: SavedScan = { mode: this.mode(), finishedAt: this.finishedAt() ?? Date.now(), total: this.total(), failed: this.failed(), hits: this.hits() };
+    const saved: SavedScan = { mode: this.mode(), universe: this.universe(), finishedAt: this.finishedAt() ?? Date.now(), total: this.total(), failed: this.failed(), hits: this.hits() };
     try { localStorage.setItem(STORE_KEY, JSON.stringify(saved)); } catch { /* storage full or blocked: keep it in memory only */ }
   }
 
@@ -177,6 +227,7 @@ export class StockScannerService {
       const s = JSON.parse(raw) as SavedScan;
       if (!Array.isArray(s.hits)) return;
       this.mode.set(s.mode);
+      this.universe.set(s.universe ?? 'POPULAR');
       this.finishedAt.set(s.finishedAt);
       this.total.set(s.total);
       this.done.set(s.total);

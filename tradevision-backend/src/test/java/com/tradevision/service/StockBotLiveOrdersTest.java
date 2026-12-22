@@ -348,7 +348,7 @@ class StockBotLiveOrdersTest {
         t.setGttRuleId(null);
         broker.gtts.clear();
 
-        bot.runFor(kit.account, at("2026-12-21T05:35:00Z"));
+        bot.runLocked(kit.account, at("2026-12-21T05:35:00Z"), new HashMap<>());
 
         assertThat(t.getStatus()).isEqualTo(StockBotTrade.OPEN);
         assertThat(t.getBuyOrderId()).isEqualTo("O1");
@@ -462,10 +462,10 @@ class StockBotLiveOrdersTest {
         StockBotTrade t = kit.liveTrade();
         kit.quote("SBIN", 790);
         kit.signal("WAIT", 45, 0, 0);
-        broker.held = 10;
-        broker.book.put("G1", broker.order("G1", "complete", "SELL", 3, 3, 776.4));
+        ZonedDateTime now = at("2026-12-21T05:30:00Z");
+        broker.fire("GTT9", "G1", "complete", 3, 776.4);
 
-        bot.runFor(kit.account, at("2026-12-21T05:30:00Z"));
+        bot.runFor(kit.account, now);
 
         assertThat(t.getStatus()).isEqualTo(StockBotTrade.CLOSED);
         assertThat(t.getExitReason()).isEqualTo("BROKER_STOP");
@@ -476,13 +476,15 @@ class StockBotLiveOrdersTest {
     }
 
     @Test
-    void aGttStopWithNoFillFoundIsMarkedAsAnEstimate() {
+    void aGttStopAfterYesterdaysLastRunIsBookedAtTheStopAsAnEstimate() {
         StockBotTrade t = kit.liveTrade();
         kit.quote("SBIN", 790);
         kit.signal("WAIT", 45, 0, 0);
-        broker.held = 10;
+        at("2026-12-21T09:59:00Z");
+        broker.fire("GTT9", "G1", "complete", 3, 776.4);
+        broker.book.clear();                                        // today's order book no longer has it
 
-        bot.runFor(kit.account, at("2026-12-21T05:30:00Z"));
+        bot.runFor(kit.account, at("2026-12-22T04:00:00Z"));
 
         assertThat(t.getExitPrice()).isEqualTo(780.0);
         assertThat(t.isExitPriceEstimated()).isTrue();
@@ -494,11 +496,11 @@ class StockBotLiveOrdersTest {
         StockBotTrade t = kit.liveTrade();
         kit.quote("SBIN", 760);                                     // gapped below the GTT's 772.2 limit
         kit.signal("WAIT", 45, 0, 0);
-        broker.gttCancelFails = true;                               // the rule already fired
-        broker.book.put("GX", broker.order("GX", "open", "SELL", 3, 0, 0));
+        ZonedDateTime now = at("2026-12-21T05:30:00Z");
+        broker.fire("GTT9", "GX", "open", 0, 0);
         broker.fillPrice = 759.5;
 
-        bot.runFor(kit.account, at("2026-12-21T05:30:00Z"));
+        bot.runFor(kit.account, now);
 
         verify(kit.angel).cancelOrder(kit.session, "NORMAL", "GX");
         assertThat(t.getStatus()).isEqualTo(StockBotTrade.CLOSED);
@@ -549,7 +551,7 @@ class StockBotLiveOrdersTest {
     void theAtomicClaimLetsOnlyOneExitThroughEvenWithoutTheLock() throws Exception {
         for (int round = 0; round < 20; round++) {
             setUp();
-            kit.liveTrade();
+            StockBotTrade t = kit.liveTrade();
             kit.quote("SBIN", 835);
             kit.signal("WAIT", 45, 0, 0);
             ZonedDateTime now = at("2026-12-21T05:30:00Z");
@@ -563,7 +565,13 @@ class StockBotLiveOrdersTest {
             pool.shutdown();
             assertThat(pool.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
 
+            // Never two sells. With no lock at all the two may both step back; the claim is then
+            // followed up a few minutes later, and the trade still ends up sold exactly once.
+            assertThat(broker.count("SELL")).as("round " + round).isLessThanOrEqualTo(1);
+            bot.runFor(kit.account, at("2026-12-21T05:34:00Z"));
+            bot.runFor(kit.account, at("2026-12-21T05:39:00Z"));
             assertThat(broker.count("SELL")).as("round " + round).isEqualTo(1);
+            assertThat(t.getStatus()).as("round " + round).isEqualTo(StockBotTrade.CLOSED);
         }
     }
 

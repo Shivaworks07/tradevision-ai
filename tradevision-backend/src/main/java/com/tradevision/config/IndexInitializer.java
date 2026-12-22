@@ -156,6 +156,8 @@ public class IndexInitializer {
         ensureIndex(com.tradevision.model.StockBotTrade.class, "status");
         ensureIndex(com.tradevision.model.StockBotTrade.class, "buyOrderId");
         ensureIndex(com.tradevision.model.StockBotTrade.class, "sellOrderId");
+        ensureIndex(com.tradevision.model.StockBotTrade.class, "stopOrderId");
+        ensureIndex(com.tradevision.model.StockBotTrade.class, "gttRuleId");
         // Fields the models declare with @Indexed / @CompoundIndex. Spring Data's automatic index
         // creation is off, so these annotations alone never created anything.
         ensureIndex(com.tradevision.model.BrokerCredential.class, "userId");

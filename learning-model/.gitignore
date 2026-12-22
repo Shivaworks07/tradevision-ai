@@ -1,0 +1,6 @@
+bhav/
+*.npz
+*.csv
+!e.csv
+model.json
+__pycache__/

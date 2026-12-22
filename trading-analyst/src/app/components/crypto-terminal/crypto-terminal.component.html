@@ -103,6 +103,9 @@
       <span class="le vwap"  *ngIf="showVWAP">VWAP</span>
     </div>
     <div #chartContainer class="chart-container"></div>
+    @if (awayFromLive) {
+      <button class="chart-live-btn" (click)="goLive()" title="Back to the latest candle" aria-label="Back to the latest candle">↻</button>
+    }
   </div>
 
   <!-- RSI Sub-chart -->

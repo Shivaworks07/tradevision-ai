@@ -311,3 +311,8 @@ app-crypto-scanner{margin:16px var(--page-gutter, 16px) 20px;}
 @media(max-width:600px){
   .legend{top:28px;left:12px;right:auto;max-width:calc(100% - 100px);flex-wrap:wrap;row-gap:2px;font-size:10px;}
 }
+
+.chart-live-btn { position:absolute; right:64px; bottom:34px; z-index:3; width:28px; height:28px; padding:0; border-radius:50%;
+  border:1px solid var(--tv-line-2); background:var(--tv-bg-2); color:var(--tv-text-1); font-size:15px; line-height:1;
+  cursor:pointer; opacity:.9; box-shadow:0 2px 8px rgba(0,0,0,.35); }
+.chart-live-btn:hover, .chart-live-btn:focus-visible { opacity:1; border-color:var(--tv-cyan); color:var(--tv-cyan); }

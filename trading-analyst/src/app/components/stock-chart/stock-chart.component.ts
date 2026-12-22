@@ -6,6 +6,7 @@ import { LiveDataService } from '../../services/live-data.service';
 import { TaEngineService } from '../../services/ta-engine.service';
 import { CurrencyService } from '../../services/currency.service';
 import { displaySymbol, yahooStockTicker } from '../../shared/symbols';
+import { isAwayFromLive, scrollToLive } from '../../shared/chart-live';
 import { MarketHoursService } from '../../services/market-hours.service';
 import { Subscription } from 'rxjs';
 
@@ -54,7 +55,12 @@ export interface ChartTradeLevels {
       @if (error) {
         <div class="sc-error">{{error}}</div>
       }
-      <div #chartEl class="sc-canvas" [style.display]="loading||error?'none':'block'"></div>
+      <div class="sc-canvas-wrap">
+        <div #chartEl class="sc-canvas" [style.display]="loading||error?'none':'block'"></div>
+        @if (awayFromLive && !loading && !error) {
+          <button class="chart-live-btn" (click)="goLive()" title="Back to the latest candle" aria-label="Back to the latest candle">↻</button>
+        }
+      </div>
       @if (!loading && !error) {
         <div class="sc-legend">
           <span class="le ema9">EMA9</span>
@@ -91,6 +97,11 @@ export interface ChartTradeLevels {
     .sc-spin { width:14px; height:14px; border:2px solid var(--tv-line); border-top-color:var(--tv-orange); border-radius:50%; animation:spin 0.8s linear infinite; }
     .sc-error { padding:14px; color:var(--tv-red); font-size:12px; }
     .sc-canvas { width:100%; }
+    .sc-canvas-wrap { position:relative; }
+    .chart-live-btn { position:absolute; right:64px; bottom:34px; z-index:3; width:28px; height:28px; padding:0; border-radius:50%;
+      border:1px solid var(--tv-line-2); background:var(--tv-bg-2); color:var(--tv-text-1); font-size:15px; line-height:1;
+      cursor:pointer; opacity:.9; box-shadow:0 2px 8px rgba(0,0,0,.35); }
+    .chart-live-btn:hover, .chart-live-btn:focus-visible { opacity:1; border-color:var(--tv-cyan); color:var(--tv-cyan); }
     .sc-legend { display:flex; gap:10px; padding:6px 14px; background:var(--tv-bg-0); font-size:11px; font-family:'JetBrains Mono',monospace; flex-wrap:wrap; }
     .le { &.ema9 { color:#FFD700; } &.ema20 { color:var(--tv-cyan); } &.ema50 { color:var(--tv-orange); } &.entry { color:var(--tv-purple-text); } &.sl { color:var(--tv-red); } &.tgt { color:var(--tv-green); } }
     @keyframes spin { to { transform:rotate(360deg); } }
@@ -134,6 +145,8 @@ export class StockChartComponent implements OnChanges, AfterViewInit, OnDestroy 
   error   = '';
 
   private chart: IChartApi | null = null;
+  /** The user has scrolled back past the newest candle; shows the back-to-live button. */
+  awayFromLive = false;
   private candleSer: ISeriesApi<'Candlestick',Time>|null=null;
   private ema9S: ISeriesApi<'Line',Time>|null=null;
   private ema20S:ISeriesApi<'Line',Time>|null=null;
@@ -156,6 +169,9 @@ export class StockChartComponent implements OnChanges, AfterViewInit, OnDestroy 
       this.drawTradeLevels();
     }
   }
+
+  /** Back to the newest candle, keeping the zoom. */
+  goLive() { scrollToLive(this.chart); this.awayFromLive = false; }
 
   ngOnDestroy() { this.stopLive(); try { this.chart?.remove(); } catch(e) {} this.chart = null; }
 
@@ -241,6 +257,8 @@ export class StockChartComponent implements OnChanges, AfterViewInit, OnDestroy 
     this.ema20S = this.chart.addSeries(LineSeries, { color:'#00D4FF', lineWidth:1, priceLineVisible:false, lastValueVisible:false });
     this.ema50S = this.chart.addSeries(LineSeries, { color:'#FF9900', lineWidth:1, priceLineVisible:false, lastValueVisible:false });
     new ResizeObserver(()=>{if(this.chart)try{this.chart.applyOptions({width:this.chartEl.nativeElement.offsetWidth});}catch(e){}}).observe(this.chartEl.nativeElement);
+    this.awayFromLive = false;
+    this.chart.timeScale().subscribeVisibleLogicalRangeChange(() => { this.awayFromLive = isAwayFromLive(this.chart); });
     this.loadData();
   }
 

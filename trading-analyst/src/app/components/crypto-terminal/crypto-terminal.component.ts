@@ -26,6 +26,7 @@ import { CallHistoryComponent } from '../call-history/call-history.component';
 import { FearGreedComponent } from '../fear-greed/fear-greed.component';
 import { SignalAlertService } from '../../services/signal-alert.service';
 import { binancePair } from '../../shared/symbols';
+import { isAwayFromLive, scrollToLive } from '../../shared/chart-live';
 import { CryptoAnalysisService } from '../../services/crypto-analysis.service';
 import { CryptoScannerComponent } from '../crypto-scanner/crypto-scanner.component';
 import { CryptoScanHit } from '../../services/crypto-scanner.service';
@@ -206,6 +207,8 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
   countdown     = 0;       // seconds until next refresh
   countdownMax  = 60;
   private countdownSub?:   Subscription;
+  /** The user has scrolled back past the newest candle; shows the back-to-live button. */
+  awayFromLive = false;
   private userHasZoomed    = false;   // don't reset view if user zoomed/panned
   private isLoadingHistory = false;   // prevent multiple simultaneous history loads
   private liveSub?: Subscription;
@@ -502,6 +505,7 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
     this.chart.timeScale().subscribeVisibleLogicalRangeChange((range) => {
       if (!range) return;
       this.userHasZoomed = true;
+      this.awayFromLive = isAwayFromLive(this.chart);
       // Load more history when user scrolls to left edge
       if (range.from <= 5 && !this.isLoadingHistory && this.candles.length >= 100) {
         this.loadMoreHistory();
@@ -544,6 +548,9 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
     const ro3=new ResizeObserver(()=>{if(this.macdChart)try{this.macdChart.applyOptions({width:this.macdRef.nativeElement.offsetWidth});}catch(e){}});ro3.observe(this.macdRef.nativeElement);this.resizeObs.push(ro3);
     if (this.candles.length) this.updateMACDChart();
   }
+
+  /** Back to the newest candle on the price chart and its RSI/MACD panels, keeping the zoom. */
+  goLive() { scrollToLive(this.chart, this.rsiChart, this.macdChart); this.awayFromLive = false; }
 
   resetZoom() {
     this.userHasZoomed = false;

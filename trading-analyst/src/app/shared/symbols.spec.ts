@@ -13,6 +13,7 @@ describe('renamed symbols', () => {
   it('maps old NSE symbols to the current ones', () => {
     expect(currentNseSymbol('TATAMOTORS')).toBe('TMPV');
     expect(currentNseSymbol('tatamotors.ns')).toBe('TMPV');
+    expect(currentNseSymbol('LTIM')).toBe('LTM');
     expect(currentNseSymbol('ZOMATO')).toBe('ETERNAL');
     expect(currentNseSymbol('GMRINFRA')).toBe('GMRAIRPORT');
     expect(currentNseSymbol('RELIANCE.NS')).toBe('RELIANCE');

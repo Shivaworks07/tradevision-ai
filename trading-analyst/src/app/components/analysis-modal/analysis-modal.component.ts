@@ -7,6 +7,9 @@ import { AuthService } from '../../services/auth.service';
 import { TradeOddsService, TradeOdds } from '../../services/trade-odds.service';
 import { CalibrationService, Calibration, groupFor, measuredText, rText, losingLately, latelyText } from '../../services/calibration.service';
 import { MarketContextService, MarketContext, MarketCheckLine, ContextCandle, marketCheck } from '../../services/market-context.service';
+import { Router } from '@angular/router';
+import { plainReasons } from '../../shared/plain-reasons';
+import { shareCallPicture } from '../../shared/share-card';
 
 @Component({
     selector: 'app-analysis-modal',
@@ -35,6 +38,7 @@ export class AnalysisModalComponent implements OnChanges {
   private marketContext = inject(MarketContextService);
   private calibration = inject(CalibrationService);
   auth                 = inject(AuthService);
+  private router       = inject(Router);
   currency             = inject(CurrencyService);
 
   /** Odds of reaching Target 1 before the stop, worked out when the call or its levels change. */
@@ -49,6 +53,12 @@ export class AnalysisModalComponent implements OnChanges {
   measured: { text: string; avg: string; negative: boolean; losing: boolean; lately: string | null } | null = null;
   private cal: Calibration | null = null;
 
+  /** The call explained without jargon. */
+  plain: string[] = [];
+  /** "Picture saved" / an error, after Share. */
+  shareMsg = '';
+  sharing = false;
+
   saved = false;
   saveError: string | null = null;
   saving = false;
@@ -61,6 +71,8 @@ export class AnalysisModalComponent implements OnChanges {
   ngOnChanges(ch: SimpleChanges) {
     const reopened = ch['visible'] && ch['visible'].currentValue && !ch['visible'].previousValue;
     this.refreshOdds();
+    this.plain = this.result ? plainReasons(this.result, this.priceFormatter) : [];
+    if (reopened) this.shareMsg = '';
     if (reopened) {
       this.marketContext.context().subscribe(c => { this.ctx = c; this.refreshMarket(); });
       this.calibration.view().subscribe(v => { this.cal = v?.result ?? null; this.refreshMarket(); });
@@ -70,6 +82,38 @@ export class AnalysisModalComponent implements OnChanges {
       this.saved = false;
       if (!this.saving) this.saveError = null;
     }
+  }
+
+  /** Price alerts cover NSE stocks and Binance coins. */
+  get canAlert(): boolean { return this.market === 'STOCK' || this.market === 'CRYPTO'; }
+
+  /** Opens Alerts with this symbol and its price filled in. */
+  setAlert() {
+    const r = this.result;
+    const price = this.currentPrice || r?.entry || 0;
+    const symbol = (this.symbol || r?.symbol || '').replace(/\.NS$/, '').replace(/\/?USDT$/, '');
+    this.close.emit();
+    this.router.navigate(['/app/alerts'], { queryParams: { market: this.market, symbol, name: this.name || symbol,
+      ...(price > 0 ? { price: +price.toPrecision(8) } : {}) } });
+  }
+
+  async share() {
+    const r = this.result;
+    if (!r || this.sharing) return;
+    this.sharing = true; this.shareMsg = '';
+    const f = this.priceFormatter;
+    try {
+      const how = await shareCallPicture({
+        symbol: (this.symbol || r.symbol || '').replace(/\.NS$/, ''), name: this.name || this.symbol,
+        signal: r.signal, direction: r.direction, confidence: r.confidence, timeframe: r.timeframe || '',
+        entry: f(r.entry), stopLoss: f(r.stopLoss), target1: f(r.target1), target2: f(r.target2), target3: f(r.target3),
+        rr: r.rrRatio || '—', when: new Date(),
+      });
+      this.shareMsg = how === 'downloaded' ? 'Picture saved to your downloads.' : '';
+    } catch {
+      this.shareMsg = "Couldn't make the picture on this browser.";
+    }
+    this.sharing = false;
   }
 
   /** 10,000 replays take a few milliseconds, so they run only when the levels or candles change. */

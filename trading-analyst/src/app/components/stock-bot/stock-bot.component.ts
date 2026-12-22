@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Subscription, interval } from 'rxjs';
-import { StockBotService, StockBotTrade, StockBotView } from '../../services/stock-bot.service';
+import { StockBotService, StockBotSummary, StockBotTrade, StockBotView } from '../../services/stock-bot.service';
 
 /**
  * The stock bot: connect Angel One, choose paper or live, set the limits, and follow the
@@ -46,6 +46,10 @@ export class StockBotComponent implements OnInit, OnDestroy {
   intradayMaxPerTradeInr = 5000;
   intradayMaxOpenTrades = 3;
   intradayMinConfidence = 65;
+  intradayEntry: 'BREAKOUT' | 'SIGNAL' = 'BREAKOUT';
+  intradayBreadthFilter = true;
+  intradayVwapFilter = true;
+  intradayHourTrendFilter = false;
   watchList: 'STARRED' | 'STARRED_NIFTY100' = 'STARRED';
   niftyTrendFilter = false;
   strengthFilter = false;
@@ -86,6 +90,10 @@ export class StockBotComponent implements OnInit, OnDestroy {
     this.intradayMaxPerTradeInr = v.intradayMaxPerTradeInr ?? 5000;
     this.intradayMaxOpenTrades = v.intradayMaxOpenTrades ?? 3;
     this.intradayMinConfidence = v.intradayMinConfidence ?? 65;
+    this.intradayEntry = v.intradayEntry ?? 'BREAKOUT';
+    this.intradayBreadthFilter = v.intradayBreadthFilter ?? true;
+    this.intradayVwapFilter = v.intradayVwapFilter ?? true;
+    this.intradayHourTrendFilter = !!v.intradayHourTrendFilter;
     this.watchList = v.watchList ?? 'STARRED';
     this.niftyTrendFilter = !!v.niftyTrendFilter;
     this.strengthFilter = !!v.strengthFilter;
@@ -145,6 +153,10 @@ export class StockBotComponent implements OnInit, OnDestroy {
       intradayMaxPerTradeInr: Number(this.intradayMaxPerTradeInr),
       intradayMaxOpenTrades: Number(this.intradayMaxOpenTrades),
       intradayMinConfidence: Number(this.intradayMinConfidence),
+      intradayEntry: this.intradayEntry,
+      intradayBreadthFilter: this.intradayBreadthFilter,
+      intradayVwapFilter: this.intradayVwapFilter,
+      intradayHourTrendFilter: this.intradayHourTrendFilter,
       watchList: this.watchList,
       niftyTrendFilter: this.niftyTrendFilter,
       strengthFilter: this.strengthFilter,
@@ -225,6 +237,20 @@ export class StockBotComponent implements OnInit, OnDestroy {
     if (isNaN(d.getTime())) return '—';
     return d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
   }
+
+  /** A closed trade's P&L after its estimated charges; null while open or when the server sent no charges. */
+  netPnl(t: StockBotTrade): number | null {
+    const c = this.view()?.tradeCharges?.[t.id];
+    return t.status === 'CLOSED' && c !== undefined ? (t.pnl || 0) - c : null;
+  }
+
+  /** "BUY 72%", or what the breakout was, for a trade's second line. */
+  callLabel(t: StockBotTrade): string {
+    return t.setup === 'BREAKOUT' ? t.signal : `${t.signal} ${t.confidence}%`;
+  }
+
+  /** The style's result after charges, falling back to before charges from an older server. */
+  net(s: StockBotSummary): number { return s.netPnl ?? s.pnl; }
 
   /** "Intraday 15m" or "Swing", for a trade's tag. */
   styleLabel(t: StockBotTrade): string {

@@ -38,6 +38,10 @@ class StockBotIntradayTest {
         account.setIntradayEnabled(true);
         account.setIntradayMaxPerTradeInr(3000);
         account.setIntradayMinConfidence(65);
+        // These tests cover the signal-chosen intraday trades; StockBotBreakoutTest covers breakouts and the market checks.
+        account.setIntradayEntry(StockBotAccount.ENTRY_SIGNAL);
+        account.setIntradayBreadthFilter(false);
+        account.setIntradayVwapFilter(false);
     }
 
     /** Moves the bot's clock (and so the quotes' last-trade time) to an IST time on Monday 21 Dec. */
@@ -220,6 +224,14 @@ class StockBotIntradayTest {
         Map<String, Object> v = bot.view("u1");
         assertThat(v).containsEntry("intradayEnabled", true).containsEntry("intradayInterval", "5m")
             .containsEntry("squareOffAt", "15:15").containsKey("summaryByStyle");
+    }
+
+    @Test
+    void intradayBrokerageIsATenthOfAPercentBetween5And20Rupees() {
+        // Angel One's published rate: lower of ₹20 or 0.1% per order, minimum ₹5; plus 18% GST, STT and exchange fees.
+        assertThat(StockBotCharges.intradayBuy(1_000)).isBetween(5.9, 6.1);
+        assertThat(StockBotCharges.intradayBuy(5_000) + StockBotCharges.intradaySell(5_000)).isBetween(13.0, 14.5);
+        assertThat(StockBotCharges.intradayBuy(100_000)).isBetween(23.6, 31.0);   // brokerage capped at ₹20
     }
 
     @Test

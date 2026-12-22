@@ -161,7 +161,8 @@ describe('StockBotComponent', () => {
     create(baseView({ connected: true, intradayEnabled: true, intradayEntry: 'BREAKOUT', intradayBreadthFilter: true,
       intradayVwapFilter: false, intradayHourTrendFilter: true, breakoutLastBuy: '11:15', intradayLastBuy: '14:45' }));
     const el: HTMLElement = fixture.nativeElement;
-    expect(el.textContent).toContain('Opening-range breakouts (lost least in testing)');
+    expect(el.textContent).toContain('Opening-range breakouts');
+    expect(el.textContent).toContain('Intraday is for practice');
     expect(el.textContent).toContain('Bought from 9:30 AM to 11:15 AM');
     expect(el.querySelector('input[name=intradayMinConfidence]')).toBeNull();   // breakouts have no confidence score
     expect(comp.intradayVwapFilter).toBeFalse();

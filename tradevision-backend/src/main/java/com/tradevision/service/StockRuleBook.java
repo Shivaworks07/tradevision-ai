@@ -104,7 +104,7 @@ final class StockRuleBook {
         }
     }
 
-    private static Pick pick(Bar b) { return new Pick(b.symbol(), b.isin()); }
+    private static Pick pick(Bar b) { return new Pick(b.symbol(), b.isin(), b.close()); }
 
     /** Follows a rename and a split; returns the last close in today's shares. */
     private static double adjust(Holding h, Day day) {
@@ -130,7 +130,7 @@ final class StockRuleBook {
         for (Holding h : List.copyOf(p.getHoldings())) {
             Bar b = h.isLeaving() ? day.find(h.getSymbol(), h.getIsin()) : null;
             // Not traded, or stuck at its lower limit with no buyers: try again the next day.
-            if (b == null || b.high() == b.low() && b.open() < lastClose.get(h) * 0.985) continue;
+            if (b == null || atLowerLimit(b, lastClose.get(h))) continue;
             double price = b.open() * (1 - SLIPPAGE), value = price * h.getShares(), charge = StockBotCharges.sell(value);
             p.setCash(p.getCash() + value - charge);
             p.setCharges(p.getCharges() + charge);
@@ -140,13 +140,26 @@ final class StockRuleBook {
         }
     }
 
+    /** Stuck at its lower price limit all day: plenty to buy, but nobody to sell to. */
+    static boolean atLowerLimit(Bar b, double lastClose) { return b.high() == b.low() && b.open() < lastClose * 0.985; }
+
+    /**
+     * Whether an order at the open would have been filled: the stock traded, and wasn't locked at one
+     * price for want of sellers. One stuck at its lower limit is bought, as a real order would be.
+     *
+     * @param lastClose the close before, in the shares of that day; 0 when unknown
+     */
+    static boolean buyable(Bar b, double lastClose) {
+        if (b == null) return false;
+        return b.high() != b.low() || atLowerLimit(b, lastClose * StockRuleRanking.splitFactor(b.open(), lastClose));
+    }
+
     private static void buy(Portfolio p, Day day) {
         int left = p.getToBuy().size();
         for (Pick pick : p.getToBuy()) {
             double money = Math.max(0, p.getCash()) / left--;
             Bar b = day.find(pick.getSymbol(), pick.getIsin());
-            // Not traded, or locked at one price all day (nobody to buy from): left out this time.
-            if (b == null || b.high() == b.low()) continue;
+            if (!buyable(b, pick.getClose())) continue;   // left out this time
             double price = b.open() * (1 + SLIPPAGE);
             double shares = Math.floor((money - StockBotCharges.buy(money)) / price);
             if (shares < 1) continue;

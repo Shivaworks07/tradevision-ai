@@ -36,6 +36,14 @@ describe('MeasuredRecordComponent', () => {
     expect(el.querySelector('.mr-run')).toBeNull();
   });
 
+  it('says when a failed run was tried and what could not be read', () => {
+    const c = { ...calibration([]), status: 'FAILED' as const, message: 'No past candles could be read; the next run tries again.', notes: ['NSE stocks: Yahoo gave no past prices this run.'] };
+    const el = create({ running: false, result: c });
+    expect(el.textContent).toContain('No past candles could be read');
+    expect(el.textContent).toMatch(/Last tried .*2026/);
+    expect(el.textContent).toContain('Yahoo gave no past prices');
+  });
+
   it('says when nothing has been measured yet, and lets an admin start a run', () => {
     const el = create({ running: true, result: null }, true);
     expect(el.textContent).toContain('The first measurement is running');

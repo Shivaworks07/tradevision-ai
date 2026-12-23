@@ -207,6 +207,37 @@ class CallSimulatorTest {
         verify(svc, org.mockito.Mockito.times(2)).start();
     }
 
+    /** A failed run used to count as this week's run, so a passing outage left the record empty for seven days. */
+    @Test
+    void aRunThatReadNothingIsTriedAgainAtTheNextCheckAndHalfAResultAfterADay() {
+        CallCalibrationRepository repo = mock(CallCalibrationRepository.class);
+        Instant now = Instant.parse("2026-12-19T00:00:00Z");
+        CallCalibrationService svc = org.mockito.Mockito.spy(new CallCalibrationService(repo, mock(BinanceBrokerAdapter.class),
+            mock(StockQuoteService.class), new ServerSignalEngine(), Clock.fixed(now, ZoneOffset.UTC)));
+        org.mockito.Mockito.doReturn(true).when(svc).start();
+        CallCalibration c = new CallCalibration();
+        c.setStatus(CallCalibration.FAILED);
+        c.setStartedAt(now.minus(java.time.Duration.ofHours(6)));
+        c.setFinishedAt(now.minus(java.time.Duration.ofHours(6)));
+        when(repo.findById(CallCalibration.LATEST)).thenReturn(Optional.of(c));
+        svc.runIfDue();
+        verify(svc, org.mockito.Mockito.times(1)).start();
+
+        // Not over and over when the server restarts often.
+        c.setStartedAt(now.minus(java.time.Duration.ofHours(1)));
+        svc.runIfDue();
+        verify(svc, org.mockito.Mockito.times(1)).start();
+
+        var st = new CallSimulator.Stats(45, 30, 10, 66.7, 0.4, 0.5);
+        c.setStatus(CallCalibration.DONE);
+        c.setGroups(List.of(new CallCalibration.Group("STOCK", "1d", "LONG", "70-80", 0, st, st, st, st)));
+        svc.runIfDue();
+        verify(svc, org.mockito.Mockito.times(1)).start();
+        c.setFinishedAt(now.minus(java.time.Duration.ofHours(25)));
+        svc.runIfDue();
+        verify(svc, org.mockito.Mockito.times(2)).start();
+    }
+
     @Test
     void runsAgainEarlyWhenTheSavedResultMissesATimeframe() {
         CallCalibrationRepository repo = mock(CallCalibrationRepository.class);

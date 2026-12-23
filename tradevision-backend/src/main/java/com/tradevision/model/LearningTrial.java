@@ -48,6 +48,8 @@ public class LearningTrial {
         private String isin;
         private double risk;
         private double confidence;
+        /** The close it was called at; 0 for orders saved before this was kept. */
+        private double close;
     }
 
     @Data @NoArgsConstructor

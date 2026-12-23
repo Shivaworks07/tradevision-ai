@@ -423,7 +423,7 @@ public class PaperBrokerAdapter implements BrokerAdapter {
         oco = paperOcoRepo.save(oco);
         log.info("[PAPER] Simulated OCO placed: {} qty={} TP={} SL={} (ocoOrderListId={})",
             symbol, quantity, takeProfitPrice, stopLossTriggerPrice, oco.getId());
-        return new OcoOrderResult(true, oco.getId(), "{}", null);
+        return new OcoOrderResult(true, oco.getId(), "{}", null, quantity);   // simulated: covers all of it
     }
 
     @Override

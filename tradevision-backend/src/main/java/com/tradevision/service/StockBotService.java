@@ -230,6 +230,8 @@ public class StockBotService {
         v.put("lastRunAt", a.getLastRunAt());
         v.put("lastRunNote", a.getLastRunNote());
         v.put("lastRunChecks", a.getLastRunChecks());
+        v.put("dayLogDate", a.getDayLogDate());
+        v.put("dayLog", a.getDayLog());
         v.put("haltedAt", a.getHaltedAt());
         v.put("haltReason", a.getHaltReason());
         v.put("marketOpen", inSession(now()));
@@ -725,6 +727,7 @@ public class StockBotService {
         a.setLastRunAt(clock.instant());
         a.setLastRunNote(String.join(" ", notes));
         a.setLastRunChecks(notes.checks);
+        RunDayLog.add(a, notes.checks, now.toLocalDate(), a.getLastRunAt());
         accounts.saveRun(a);
     }
 

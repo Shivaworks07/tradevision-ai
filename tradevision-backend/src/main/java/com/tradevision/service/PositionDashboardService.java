@@ -162,11 +162,20 @@ public class PositionDashboardService {
      */
     private String classifyProtection(Position p, com.tradevision.service.broker.dto.SymbolRules rules) {
         if (!"OPEN".equals(p.getStatus())) return "N/A";
+        if (coveredPaper(p)) return "FULL";
         if (p.getOcoOrderListId() == null || p.getProtectedQuantity() == null) return "UNPROTECTED";
         BigDecimal residual = p.getQuantity().subtract(p.getProtectedQuantity());
         if (residual.signum() <= 0) return "FULL";
         if (rules != null && rules.minQty() != null && residual.compareTo(rules.minQty()) < 0) return "DUST_RESIDUAL";
         return "PARTIAL";
+    }
+
+    /**
+     * A paper trade whose simulated stop-loss and target carry no quantity: those placed before the
+     * paper adapter reported one. They always cover the whole trade.
+     */
+    private static boolean coveredPaper(Position p) {
+        return p.getMode() == com.tradevision.model.BrokerMode.PAPER && p.getOcoOrderListId() != null && p.getProtectedQuantity() == null;
     }
 
     private PositionSummaryDto toSummary(Position p, Map<String, Order> entryOrdersById,
@@ -192,7 +201,7 @@ public class PositionDashboardService {
             // can be only partially protected after exchange step-size rounding, and that case
             // must not be reported as fully protected.
             p.getOcoOrderListId() != null && "OPEN".equals(p.getStatus())
-                && p.getProtectedQuantity() != null && p.getProtectedQuantity().compareTo(p.getQuantity()) >= 0,
+                && (coveredPaper(p) || p.getProtectedQuantity() != null && p.getProtectedQuantity().compareTo(p.getQuantity()) >= 0),
             p.getProtectedQuantity(),
             classifyProtection(p, rulesBySymbol.get(p.getSymbol())),
             p.getExitPrice(),

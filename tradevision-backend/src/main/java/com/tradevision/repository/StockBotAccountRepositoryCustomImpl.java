@@ -19,6 +19,8 @@ public class StockBotAccountRepositoryCustomImpl implements StockBotAccountRepos
             .set("lastRunAt", a.getLastRunAt())
             .set("lastRunNote", a.getLastRunNote())
             .set("lastRunChecks", a.getLastRunChecks())
+            .set("dayLogDate", a.getDayLogDate())
+            .set("dayLog", a.getDayLog())
             .set("lastScanAt", a.getLastScanAt())
             .set("lastIntradayScanAt", a.getLastIntradayScanAt())
             .set("lastLoginAt", a.getLastLoginAt())

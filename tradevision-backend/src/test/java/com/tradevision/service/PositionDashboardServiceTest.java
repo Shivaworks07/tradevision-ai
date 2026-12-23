@@ -140,6 +140,27 @@ class PositionDashboardServiceTest {
     }
 
     @Test
+    @DisplayName("listPositions: a paper trade with a simulated stop-loss but no quantity on record is protected; a real one, or one without a stop, is not")
+    void listPositions_paperWithStop_isProtected() {
+        Position paper = openWithOco(com.tradevision.model.BrokerMode.PAPER, "oco-p");
+        Position real = openWithOco(com.tradevision.model.BrokerMode.TESTNET, "oco-t");
+        Position noStop = openWithOco(com.tradevision.model.BrokerMode.PAPER, null);
+        when(positionRepo.findByUserIdAndCredentialId(eq("user1"), eq("cred1"), any(Pageable.class))).thenReturn(List.of(paper, real, noStop));
+
+        var result = service.listPositions("user1", "cred1", null, 0, 50);
+
+        assertThat(result).extracting(r -> r.protectionStatus()).containsExactly("FULL", "UNPROTECTED", "UNPROTECTED");
+        assertThat(result).extracting(r -> r.protectedByOco()).containsExactly(true, false, false);
+    }
+
+    private static Position openWithOco(com.tradevision.model.BrokerMode mode, String ocoId) {
+        Position p = new Position();
+        p.setId("pos-" + mode + ocoId); p.setUserId("user1"); p.setCredentialId("cred1"); p.setSymbol("BTCUSDT");
+        p.setMode(mode); p.setStatus("OPEN"); p.setQuantity(java.math.BigDecimal.ONE); p.setOcoOrderListId(ocoId);
+        return p;
+    }
+
+    @Test
     @DisplayName("listPositions: a residual gap at or above the exchange's minQty is classified PARTIAL, representing meaningful naked exposure rather than dust")
     void listPositions_meaningfulResidual_classifiedPartial() {
         Position p = new Position();

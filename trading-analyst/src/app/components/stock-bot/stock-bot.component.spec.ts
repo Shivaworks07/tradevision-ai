@@ -55,6 +55,20 @@ describe('StockBotComponent', () => {
     expect(items[0].classList).toContain('lvl-block');
   });
 
+  it("keeps the day's earlier reasons, with their times", () => {
+    create(baseView({ lastRunAt: '2026-12-23T09:25:00Z', lastRunNote: '', dayLogDate: '2026-12-23', dayLog: [
+      { level: 'BLOCK', text: 'Intraday: Only 38% of Nifty 100 stocks trade above today\'s opening price.', firstAt: '2026-12-23T04:15:00Z', lastAt: '2026-12-23T05:30:00Z', runs: 6 },
+      { level: 'INFO', text: 'Intraday: no new breakout buys after 11:15 AM.', firstAt: '2026-12-23T05:45:00Z', lastAt: '2026-12-23T05:45:00Z', runs: 1 },
+    ] }));
+    const el = (fixture.nativeElement as HTMLElement).querySelector('.sb-day')!;
+    const text = (x: Element) => x.textContent!.replace(/\s+/g, ' ').trim();
+    expect(text(el.querySelector('summary')!)).toBe('All reasons on 23 Dec (2)');
+    expect(Array.from(el.querySelectorAll('.sb-check'), text)).toEqual([
+      "BLOCK: Intraday: Only 38% of Nifty 100 stocks trade above today's opening price. 9:45 am to 11:00 am, 6 runs",
+      'Intraday: no new breakout buys after 11:15 AM. 11:15 am',
+    ]);
+  });
+
   it('falls back to the one-line note for a run saved before checks existed', () => {
     create(baseView({ lastRunAt: '2026-12-21T05:30:00Z', lastRunNote: 'Checked 2 starred stocks; no new buys.' }));
     expect((fixture.nativeElement as HTMLElement).textContent).toContain('Checked 2 starred stocks; no new buys.');

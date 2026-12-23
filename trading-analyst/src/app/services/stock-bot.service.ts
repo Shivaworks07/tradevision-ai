@@ -96,6 +96,9 @@ export interface StockBotView {
   lastRunNote?: string;
   /** The last run's notes one by one: BLOCK stopped new buys, SKIP passed over stocks. */
   lastRunChecks?: { level: 'BLOCK' | 'SKIP' | 'INFO'; text: string }[];
+  /** Every reason of the last trading day's runs, each kind once, with when it was first and last said. */
+  dayLogDate?: string;
+  dayLog?: { level: 'BLOCK' | 'SKIP' | 'INFO'; text: string; firstAt: string; lastAt: string; runs: number }[];
   marketOpen: boolean;
   trades: StockBotTrade[];
   /** Estimated Angel One charges on each closed trade, by trade id. */

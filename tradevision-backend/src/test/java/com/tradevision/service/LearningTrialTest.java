@@ -91,6 +91,18 @@ class LearningTrialTest {
     }
 
     @Test
+    void aStockStuckAtItsLowerLimitCanBeBoughtButNotSold() {
+        LearningTrial t = trial(call("LOW", 0.05), call("UP", 0.05));
+        LearningBook.play(t, day(1, bar("LOW", 90, 90, 90, 90), bar("UP", 110, 110, 110, 110)));
+        assertThat(t.getModel().getHoldings()).singleElement().satisfies(h -> assertThat(h.getSymbol()).isEqualTo("LOW"));
+        LearningBook.play(t, day(2, bar("LOW", 81, 81, 81, 81)));   // under the stop, but nobody buys
+        assertThat(t.getModel().getHoldings()).singleElement().satisfies(h -> assertThat(h.getLastPrice()).isEqualTo(81));
+        LearningBook.play(t, day(3, bar("LOW", 75, 78, 74, 77)));
+        assertThat(t.getModel().getHoldings()).isEmpty();
+        assertThat(t.getModel().getClosed()).singleElement().satisfies(c -> assertThat(c.getExit()).isCloseTo(74.925, within(0.001)));
+    }
+
+    @Test
     void closesAfterSixtyDaysAndFollowsASplitWithoutAProfitOrLoss() {
         LearningTrial t = trial(call("A", 0.1));
         LearningBook.play(t, day(1, bar("A", 1000, 1001, 999, 1000)));

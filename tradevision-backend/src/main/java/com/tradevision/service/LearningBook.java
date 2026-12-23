@@ -65,7 +65,7 @@ final class LearningBook {
             .filter(c -> a.getHoldings().stream().noneMatch(h -> h.getIsin().equals(c.getIsin()) || h.getSymbol().equals(c.getSymbol())))
             .filter(c -> c.getPrice() * 1.02 <= slice)
             .limit(Math.max(0, SLOTS - a.getHoldings().size()))
-            .map(c -> new Order(c.getSymbol(), c.getIsin(), c.getRisk(), c.getConfidence())).toList()));
+            .map(c -> new Order(c.getSymbol(), c.getIsin(), c.getRisk(), c.getConfidence(), c.getPrice())).toList()));
     }
 
     /**
@@ -110,8 +110,10 @@ final class LearningBook {
 
     private static void sell(Account a, Day day) {
         for (Holding h : List.copyOf(a.getHoldings())) {
+            Bar b = day.find(h.getSymbol(), h.getIsin());
+            boolean stuck = b != null && StockRuleBook.atLowerLimit(b, h.getLastPrice());
             Exit e = exit(h, day);
-            if (e == null) continue;
+            if (e == null || stuck) continue;   // stuck at its lower limit, nobody buys: it leaves on a later day
             double price = e.price * (1 - SLIPPAGE), value = price * h.getShares(), charge = StockBotCharges.sell(value);
             double profit = value - charge - h.getPaid();
             a.setCash(a.getCash() + value - charge);
@@ -125,8 +127,7 @@ final class LearningBook {
         double slice = worth(a) / SLOTS;
         for (Order o : a.getToBuy()) {
             Bar b = day.find(o.getSymbol(), o.getIsin());
-            // Not traded, or locked at one price all day (nobody to buy from): left out.
-            if (b == null || b.high() == b.low()) continue;
+            if (!StockRuleBook.buyable(b, o.getClose())) continue;
             double money = Math.min(slice, a.getCash()), price = b.open() * (1 + SLIPPAGE);
             double shares = Math.floor((money - StockBotCharges.buy(money)) / price);
             if (shares < 1) continue;

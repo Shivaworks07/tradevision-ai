@@ -36,6 +36,8 @@ public class StockRuleTrial {
     public static class Pick {
         private String symbol;
         private String isin;
+        /** The close it was picked at; 0 for picks saved before this was kept. */
+        private double close;
     }
 
     @Data @NoArgsConstructor

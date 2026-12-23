@@ -130,16 +130,24 @@ public class CallCalibrationService {
 
     public boolean isRunning() { return running.get(); }
 
-    /** Runs when the last finished run is a week old, or there has been none. */
+    /**
+     * Runs when the last finished run is a week old, or there has been none. A run that read nothing
+     * is tried again at the next check, and one that got only coins or only stocks after a day.
+     */
     @Scheduled(initialDelayString = "PT5M", fixedDelayString = "PT6H")
     public void runIfDue() {
         Optional<CallCalibration> last = latest();
-        boolean due = last.map(c -> c.getFinishedAt() == null
+        boolean due = last.map(c -> c.getFinishedAt() == null || CallCalibration.FAILED.equals(c.getStatus())
                 // A first run cut short (the server slept or restarted) is tried again after two hours.
                 ? c.getStartedAt() == null || c.getStartedAt().isBefore(clock.instant().minus(Duration.ofHours(2)))
-                : c.getFinishedAt().isBefore(clock.instant().minus(EVERY)) || !coversEveryTimeframe(c))
+                : c.getFinishedAt().isBefore(clock.instant().minus(missesAMarket(c) ? Duration.ofDays(1) : EVERY))
+                    || !coversEveryTimeframe(c))
             .orElse(true);
         if (due) start();
+    }
+
+    private static boolean missesAMarket(CallCalibration c) {
+        return c.getGroups().stream().map(CallCalibration.Group::market).distinct().count() == 1;
     }
 
     /** False for a result that has crypto groups but not on every timeframe: an older version measured fewer. */

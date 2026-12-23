@@ -14,6 +14,11 @@
     <p class="mr-msg">Loading…</p>
   } @else if (!view()?.result || !view()!.result!.groups.length) {
     <p class="mr-msg">{{ view()?.running || view()?.result?.status === 'RUNNING' ? 'The first measurement is running; it takes a few minutes.' : (view()?.result?.message || 'Not measured yet. The server measures once a week.') }}</p>
+    @if (view()?.result; as failed) {
+      @if (failed.status === 'FAILED' && !view()!.running) {
+        <p class="mr-note">Last tried {{ when(failed.finishedAt) }}. {{ failed.notes.join(' ') }}</p>
+      }
+    }
   } @else {
     @let res = view()!.result!;
     <p class="mr-msg">Last run {{ when(res.finishedAt) }}. {{ res.message }}@if (view()!.running) { A new measurement is running.}</p>

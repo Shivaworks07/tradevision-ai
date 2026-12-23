@@ -78,6 +78,23 @@ class StockRuleTrialTest {
     }
 
     @Test
+    void aStockStuckAtItsLowerLimitIsBoughtAsARealOrderWouldBe() {
+        StockRuleTrial t = StockRuleBook.start(day(0, bar("A", 100, 100)), ranking(bar("A", 100, 100), bar("OLD", 100, 100), bar("QUIET", 100, 100), bar("SPLIT", 100, 100)));
+        winners(t).getToBuy().get(1).setClose(0);   // saved before the close was kept: judged as then
+        StockRuleBook.play(t, day(1, one("A", 80), one("OLD", 80), one("QUIET", 99.5), one("SPLIT", 50)), () -> null);
+        assertThat(winners(t).getHoldings()).singleElement().satisfies(h -> {
+            assertThat(h.getSymbol()).isEqualTo("A");
+            assertThat(h.getEntry()).isCloseTo(80.08, within(0.001));
+        });
+    }
+
+    /** One price all day. */
+    private static Bar one(String symbol, double price) {
+        float p = (float) price;
+        return new Bar(symbol, "INE" + symbol, true, p, p, p, p, 1e6);
+    }
+
+    @Test
     void aShareDearerThanOneSliceOfTheMoneyIsPassedOver() {
         StockRuleTrial t = StockRuleBook.start(day(0, bar("A", 100, 100)), ranking(bar("DEAR", 140_000, 140_000), bar("A", 100, 100)));
         assertThat(winners(t).getToBuy()).extracting(StockRuleTrial.Pick::getSymbol).containsExactly("A");

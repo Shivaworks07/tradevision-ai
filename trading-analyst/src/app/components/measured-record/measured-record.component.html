@@ -32,8 +32,8 @@
       @for (e of res.exits; track e.market + e.timeframe) {
         <div class="mr-row" role="row">
           <span role="cell"><b>{{ label(e.market, e.timeframe) }}</b><small>{{ e.older.trades + e.recent.trades | number }} calls</small></span>
-          <span role="cell" class="num">{{ r(e.older.avgRAllAtTarget) }} / {{ r(e.older.avgRHalfAndTrail) }}</span>
-          <span role="cell" class="num">{{ r(e.recent.avgRAllAtTarget) }} / {{ r(e.recent.avgRHalfAndTrail) }}</span>
+          <span role="cell" class="num"><i>Older years: all at T1 / half + trail</i>{{ r(e.older.avgRAllAtTarget) }} / {{ r(e.older.avgRHalfAndTrail) }}</span>
+          <span role="cell" class="num"><i>Last year: all at T1 / half + trail</i>{{ r(e.recent.avgRAllAtTarget) }} / {{ r(e.recent.avgRHalfAndTrail) }}</span>
           <span role="cell" class="verdict">{{ e.verdict }}</span>
         </div>
       }
@@ -50,12 +50,12 @@
       @for (g of rows(); track g.market + g.timeframe + g.direction + g.bucket) {
         <div class="mr-row" role="row">
           <span role="cell"><b>{{ label(g.market, g.timeframe) }}</b> <span class="dir" [class.buy]="g.direction === 'LONG'">{{ g.direction === 'LONG' ? 'Buy' : 'Sell' }}</span></span>
-          <span role="cell" class="num">{{ g.bucket }}%</span>
-          <span role="cell" class="num">{{ g.all.trades | number }}</span>
-          <span role="cell" class="num">{{ g.older.target1Pct ?? '–' }}% / {{ g.recent.trades >= min ? (g.recent.target1Pct + '%') : 'too few' }}</span>
-          <span role="cell" class="num" [class.neg]="g.all.avgRAllAtTarget < 0">{{ r(g.all.avgRAllAtTarget) }}</span>
-          <span role="cell" class="num lately" [class.neg]="losing(g)">
-            @if (g.lately && g.lately.trades >= min) { {{ r(g.lately.avgRAllAtTarget) }}<small>{{ g.lately.trades }} calls{{ losing(g) ? ' · losing lately' : '' }}</small> } @else { too few }
+          <span role="cell" class="num"><i>Confidence</i>{{ g.bucket }}%</span>
+          <span role="cell" class="num"><i>Past cases</i>{{ g.all.trades | number }}</span>
+          <span role="cell" class="num"><i>Target 1 first: older / last year</i>{{ g.older.target1Pct ?? '–' }}% / {{ g.recent.trades >= min ? (g.recent.target1Pct + '%') : 'too few' }}</span>
+          <span role="cell" class="num" [class.neg]="g.all.avgRAllAtTarget < 0"><i>Average result</i>{{ r(g.all.avgRAllAtTarget) }}</span>
+          <span role="cell" class="num lately" [class.neg]="losing(g)"><i>Last 90 days</i>
+            @if (g.lately && g.lately.trades >= min) { {{ r(g.lately.avgRAllAtTarget) }}<small>{{ g.lately.trades | number }} calls{{ losing(g) ? ' · losing lately' : '' }}</small> } @else { too few }
           </span>
         </div>
       }

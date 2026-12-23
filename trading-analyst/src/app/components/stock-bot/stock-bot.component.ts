@@ -295,6 +295,17 @@ export class StockBotComponent implements OnInit, OnDestroy {
     return d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
   }
 
+  /** "23 Dec" from an IST date such as 2026-12-23. */
+  day(date?: string): string {
+    return date ? new Date(date + 'T00:00:00+05:30').toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short' }) : '';
+  }
+
+  /** When a day's reason was given: "9:45 am", or "9:45 am to 11:00 am, 6 runs" with its newest wording shown. */
+  times(c: { firstAt: string; lastAt: string; runs: number }): string {
+    const at = (iso: string) => new Date(iso).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' });
+    return c.runs > 1 ? `${at(c.firstAt)} to ${at(c.lastAt)}, ${c.runs} runs` : at(c.firstAt);
+  }
+
   /** All the shares the trade was for: `quantity` is only what is still held, so sold ones are added back. */
   shares(t: StockBotTrade): number { return t.quantity + (t.soldQuantity || 0); }
 

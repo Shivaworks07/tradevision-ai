@@ -100,6 +100,9 @@ public class StockBotAccount {
     private String lastRunNote;
     /** The last run's notes one by one, each marked BLOCK (stopped new buys), SKIP (passed over a stock) or INFO. */
     private java.util.List<RunCheck> lastRunChecks = new java.util.ArrayList<>();
+    /** Every reason of one trading day's runs (IST date), each kind once with its times; see RunDayLog. */
+    private String dayLogDate;
+    private java.util.List<DayCheck> dayLog = new java.util.ArrayList<>();
 
     private Instant createdAt = Instant.now();
     private Instant updatedAt = Instant.now();
@@ -114,5 +117,15 @@ public class StockBotAccount {
         public static final String BLOCK = "BLOCK", SKIP = "SKIP", INFO = "INFO";
         private String level;
         private String text;
+    }
+
+    /** A reason given by one or more of a day's runs: when it was first and last said, and by how many runs. */
+    @Data @NoArgsConstructor @lombok.AllArgsConstructor
+    public static class DayCheck {
+        private String level;
+        private String text;
+        private Instant firstAt;
+        private Instant lastAt;
+        private int runs;
     }
 }

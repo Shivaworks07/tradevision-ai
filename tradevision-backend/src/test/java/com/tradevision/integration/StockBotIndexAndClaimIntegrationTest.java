@@ -184,6 +184,8 @@ class StockBotIndexAndClaimIntegrationTest {
         accounts.save(user);
         run.setLastRunNote("Checked 100 stocks");
         run.setLastRunChecks(List.of(new StockBotAccount.RunCheck("INFO", "ok")));
+        run.setDayLogDate("2026-12-23");
+        run.setDayLog(List.of(new StockBotAccount.DayCheck("INFO", "ok", java.time.Instant.EPOCH, java.time.Instant.EPOCH, 1)));
         accounts.saveRun(run);
 
         StockBotAccount after = accounts.findByUserId("halt-user").orElseThrow();
@@ -191,6 +193,8 @@ class StockBotIndexAndClaimIntegrationTest {
         assertThat(after.getHaltReason()).isEqualTo("Stop");
         assertThat(after.getLastRunNote()).isEqualTo("Checked 100 stocks");
         assertThat(after.getLastRunChecks()).extracting(StockBotAccount.RunCheck::getText).containsExactly("ok");
+        assertThat(after.getDayLogDate()).isEqualTo("2026-12-23");
+        assertThat(after.getDayLog()).extracting(StockBotAccount.DayCheck::getRuns).containsExactly(1);
 
         after.setBotEnabled(true);
         accounts.save(after);

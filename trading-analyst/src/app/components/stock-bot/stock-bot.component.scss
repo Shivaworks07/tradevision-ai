@@ -165,6 +165,9 @@ label.sb-weekly { display:flex;flex-direction:row;align-items:center;justify-con
   input { flex:1;min-width:0; }
 }
 
+.sb-day { margin-top: 12px; border-top: 1px solid var(--tv-line); padding-top: 10px;
+  summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--tv-text-1); padding: 6px 0; }
+  small { font-size: 12px; white-space: nowrap; } }
 .sb-checks { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
 .sb-check { display: flex; gap: 8px; align-items: baseline; font-size: 13px; line-height: 1.45; color: var(--tv-text-2);
   .sb-check-level { flex: none; min-width: 46px; font-size: 11px; font-weight: 800; letter-spacing: 0.4px; }

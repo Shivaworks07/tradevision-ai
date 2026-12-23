@@ -532,14 +532,14 @@ public class AutoTradeService {
             // above only provides locally -- acquired under the exact same key (credentialId)
             // PositionMonitorService.reconcileCredential uses, so a reconciliation pass already
             // running for this credential (on this instance or any other) is detected here and
-            // this evaluation backs off rather than racing it. A short hold duration (30s, not
+            // this evaluation waits for it to end rather than racing it (see acquireForEntry). A short hold duration (30s, not
             // reconciliation's own 90s) -- this is a bounded, single-signal evaluation, not an
             // open-ended reconciliation sweep, and a shorter lease means a crashed/stuck
             // evaluation self-clears far sooner than reconciliation's own budget would allow.
-            var acquireLease = distributedLockService.tryAcquireWithDiagnosis(profile.getCredentialId(), instanceId, java.time.Duration.ofSeconds(30));
+            var acquireLease = acquireForEntry(profile.getCredentialId());
             if (!acquireLease.acquired()) {
                 String reason = acquireLease.result() == DistributedLockService.AcquireResult.HELD_BY_OTHER
-                    ? "A reconciliation pass is currently in progress for this credential -- refusing to place a new entry order while "
+                    ? "A reconciliation pass for this credential was still in progress after " + entryLockWait.toSeconds() + "s -- refusing to place a new entry order while "
                         + "reconciliation may be concurrently discovering/adopting fills or replacing protection for existing positions on "
                         + "this exact credential. This signal is not retried automatically; a later signal on this symbol will be evaluated "
                         + "normally once reconciliation has released the lock."
@@ -558,6 +558,30 @@ public class AutoTradeService {
             }
         } finally {
             lock.unlock();
+        }
+    }
+
+    /** How long a call waits for the account check, and how often it looks. Tests shorten these. */
+    java.time.Duration entryLockWait = java.time.Duration.ofSeconds(20), entryLockPoll = java.time.Duration.ofMillis(500);
+
+    /**
+     * Takes the lock shared with the account check, which runs every minute and mostly ends within
+     * seconds. A call that arrives meanwhile waits for it instead of being lost. Everything that
+     * decides on the trade (live price, halts, limits) is read after the lock is held, so the wait
+     * cannot make it act on old values. A lock that can't be read at all is not waited for.
+     */
+    private DistributedLockService.LockLease acquireForEntry(String credentialId) {
+        long giveUpAt = System.nanoTime() + entryLockWait.toNanos();
+        while (true) {
+            var lease = distributedLockService.tryAcquireWithDiagnosis(credentialId, instanceId, java.time.Duration.ofSeconds(30));
+            if (lease.result() != DistributedLockService.AcquireResult.HELD_BY_OTHER
+                || System.nanoTime() >= giveUpAt || shutdownState.isShuttingDown()) return lease;
+            try {
+                Thread.sleep(entryLockPoll.toMillis());
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return lease;
+            }
         }
     }
 

@@ -102,6 +102,7 @@ class StockBotBreakoutTest {
         bot.runFor(account, atIst("11:20"));
         assertThat(store).isEmpty();
         assertThat(account.getLastRunChecks()).anyMatch(c -> c.getText().contains("no new breakout buys after 11:15 AM"));
+        assertThat(account.getDayLog()).anyMatch(c -> c.getText().contains("no new breakout buys after 11:15 AM") && c.getRuns() == 1);
 
         StockBotTrade sold = new StockBotTrade();
         sold.setUserId("u1");

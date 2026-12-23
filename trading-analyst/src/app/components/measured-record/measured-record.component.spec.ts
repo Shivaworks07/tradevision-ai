@@ -36,6 +36,15 @@ describe('MeasuredRecordComponent', () => {
     expect(el.querySelector('.mr-run')).toBeNull();
   });
 
+  it('names every value, for phones, with the same words as the header row', () => {
+    const c = calibration([group()]);
+    c.exits = [{ market: 'CRYPTO', timeframe: '1h', older: group().older, recent: group().recent, verdict: 'Neither.' }];
+    const el = create({ running: false, result: c });
+    const words = (sel: string) => Array.from(el.querySelectorAll(sel), x => x.textContent!.trim());
+    expect(words('.groups .mr-row:not(.mr-th) i')).toEqual(words('.groups .mr-th span').slice(1));
+    expect(words('.exits .mr-row:not(.mr-th) i')).toEqual(words('.exits .mr-th span').slice(1, 3));
+  });
+
   it('says when a failed run was tried and what could not be read', () => {
     const c = { ...calibration([]), status: 'FAILED' as const, message: 'No past candles could be read; the next run tries again.', notes: ['NSE stocks: Yahoo gave no past prices this run.'] };
     const el = create({ running: false, result: c });

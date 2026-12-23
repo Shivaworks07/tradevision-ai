@@ -14,6 +14,8 @@
   b { color:var(--tv-text-1); }
   small { display:block;font-size:11px;color:var(--tv-text-3); }
   .num { font-family:'JetBrains Mono',monospace; }
+  /* The column's name beside each value, for phones, where there is no header row. */
+  i { display:none;font:normal 11px/1.4 'Space Grotesk',sans-serif;color:var(--tv-text-3); }
   .neg { color:var(--tv-red); }
   .dir { margin-left:6px;font-size:11px;font-weight:700;color:var(--tv-red); &.buy { color:var(--tv-green); } }
 }
@@ -21,6 +23,8 @@
 .exits .mr-row { grid-template-columns:1.2fr 1fr 1fr 2fr; }
 .groups .mr-row { grid-template-columns:1.5fr .7fr .7fr 1.3fr .9fr 1.1fr; }
 @media (max-width: 720px) {
-  .exits .mr-row, .groups .mr-row { grid-template-columns:1fr 1fr; }
-  .mr-th { display:none; }
+  .exits .mr-row, .groups .mr-row { grid-template-columns:1fr 1fr;align-items:start;padding:12px; }
+  .mr-row.mr-th { display:none; }
+  .mr-row i { display:block;margin-bottom:2px; }
+  .exits .mr-row > :first-child, .exits .verdict { grid-column:1 / -1; }
 }

@@ -19,12 +19,13 @@ interface PeriodStats {
 import { PagerComponent } from '../../shared/pager.component';
 import { PaperTrialComponent } from '../paper-trial/paper-trial.component';
 import { StockRuleTrialComponent } from '../stock-rule-trial/stock-rule-trial.component';
+import { LearningTrialComponent } from '../learning-trial/learning-trial.component';
 import { MeasuredRecordComponent } from '../measured-record/measured-record.component';
 import { serverTime } from '../../shared/format';
 
 @Component({
     selector: 'app-accuracy',
-    imports: [CommonModule, PagerComponent, RouterLink, MeasuredRecordComponent, PaperTrialComponent, StockRuleTrialComponent],
+    imports: [CommonModule, PagerComponent, RouterLink, MeasuredRecordComponent, PaperTrialComponent, StockRuleTrialComponent, LearningTrialComponent],
     templateUrl: './accuracy.component.html',
     changeDetection: ChangeDetectionStrategy.Eager,
     styleUrls: ['./accuracy.component.scss']

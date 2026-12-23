@@ -248,6 +248,19 @@
         } @else {
           <p class="sb-desc"><b>{{ when(v.lastRunAt) }}</b> · {{ v.lastRunNote || 'Nothing to do.' }}</p>
         }
+        @if (v.dayLog?.length) {
+          <details class="sb-day">
+            <summary>All reasons on {{ day(v.dayLogDate) }} ({{ v.dayLog!.length }})</summary>
+            <ul class="sb-checks" aria-label="Why the bot did and didn't buy that day">
+              @for (c of v.dayLog; track $index) {
+                <li [class]="'sb-check lvl-' + c.level.toLowerCase()">
+                  @if (c.level !== 'INFO') { <span class="sb-check-level">{{ c.level }}:</span>{{ ' ' }} }
+                  <span>{{ c.text }} <small class="sb-muted">{{ times(c) }}</small></span>
+                </li>
+              }
+            </ul>
+          </details>
+        }
       } @else {
         <p class="sb-desc">The bot hasn't run yet. It runs while NSE is open (09:15–15:30 IST, weekdays) and buys from 09:30 to 15:10.</p>
       }

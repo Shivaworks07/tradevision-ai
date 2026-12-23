@@ -748,6 +748,8 @@ class AutoTradeServiceTest {
     void reconciliationLockHeldByOther_refusesEntry() {
         when(distributedLockService.tryAcquireWithDiagnosis(eq("cred1"), any(), any()))
             .thenReturn(new DistributedLockService.LockLease(DistributedLockService.AcquireResult.HELD_BY_OTHER, 0L));
+        service.entryLockWait = java.time.Duration.ofMillis(30);
+        service.entryLockPoll = java.time.Duration.ofMillis(5);
 
         service.evaluateSignal("user1", signal);
 
@@ -757,12 +759,30 @@ class AutoTradeServiceTest {
     }
 
     @Test
+    @DisplayName("evaluateSignal: the account check ends while the call waits -- the call is evaluated, not lost")
+    void reconciliationLockFreedWhileWaiting_evaluatesTheCall() {
+        var held = new DistributedLockService.LockLease(DistributedLockService.AcquireResult.HELD_BY_OTHER, -1L);
+        when(distributedLockService.tryAcquireWithDiagnosis(eq("cred1"), any(), any()))
+            .thenReturn(held, held, new DistributedLockService.LockLease(DistributedLockService.AcquireResult.ACQUIRED, 7L));
+        service.entryLockPoll = java.time.Duration.ofMillis(5);
+
+        service.evaluateSignal("user1", signal);
+
+        verify(distributedLockService, times(3)).tryAcquireWithDiagnosis(eq("cred1"), any(), any());
+        verify(executionContextService, never()).recordTerminal(any(), eq("REJECTED_RECONCILIATION_IN_PROGRESS"), any());
+        verify(credentialService).ownedCredential("user1", "cred1");
+        verify(distributedLockService).release(eq("cred1"), any());
+    }
+
+    @Test
     @DisplayName("evaluateSignal: the distributed lock cannot even be verified (genuine infrastructure failure) -- refuses rather than guessing it's safe to proceed")
     void reconciliationLockInfrastructureFailure_refusesEntry() {
         when(distributedLockService.tryAcquireWithDiagnosis(eq("cred1"), any(), any()))
             .thenReturn(new DistributedLockService.LockLease(DistributedLockService.AcquireResult.INFRASTRUCTURE_FAILURE, 0L));
 
         service.evaluateSignal("user1", signal);
+
+        verify(distributedLockService).tryAcquireWithDiagnosis(eq("cred1"), any(), any());   // not waited for
 
         verify(adapter, never()).placeOrder(any(), any(), any(), any());
         verify(executionContextService).recordTerminal(any(), eq("REJECTED_RECONCILIATION_IN_PROGRESS"), any());

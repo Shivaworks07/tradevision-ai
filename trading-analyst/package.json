@@ -28,7 +28,7 @@
     "@angular-devkit/build-angular": "^22.3.2",
     "@angular/cli": "^22.3.2",
     "@angular/compiler-cli": "^22.3.3",
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "@types/jasmine": "~5.1.0",
     "@types/node": "^22.20.8",
     "istanbul-lib-instrument": "^6.0.3",

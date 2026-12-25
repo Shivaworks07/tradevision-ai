@@ -44,6 +44,21 @@ describe('PositionsComponent', () => {
     http.verify();
   });
 
+  it('says when the fees taken off practice trades are an estimate', () => {
+    const fixture = TestBed.createComponent(PositionsComponent);
+    const show = (feesEstimated: number) => {
+      fixture.componentInstance.performance = { mode: 'TESTNET', closedTrades: 6, netPnl: 6.69, feesPaid: 2.36, feesEstimated,
+        netReturnPct: null, equityCurve: [] } as any;
+      fixture.changeDetectorRef.markForCheck();
+      fixture.detectChanges();
+      return (fixture.nativeElement.querySelector('.perf') as HTMLElement).textContent!;
+    };
+    expect(show(2.36)).toContain('Fees (estimated)');
+    expect(fixture.nativeElement.textContent).toContain("Binance's usual 0.1% is taken off each buy and sale");
+    expect(show(0)).toContain('Fees paid');
+    expect(fixture.nativeElement.textContent).not.toContain('usual 0.1%');
+  });
+
   it('ignores a late answer for a connection the user has already left', () => {
     const http = TestBed.inject(HttpTestingController);
     component.selectedCredentialId = 'c1';

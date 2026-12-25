@@ -102,6 +102,8 @@ public class PaperBrokerAdapter implements BrokerAdapter {
      */
     private final java.util.Map<String, OrderStatusInfo> simulatedOrderStatusByBrokerOrderId = new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.Map<String, OrderStatusInfo> simulatedOrderStatusByClientOrderId = new java.util.concurrent.ConcurrentHashMap<>();
+    /** Each market order's fill with its simulated fee, so the trade's own result counts the fee too. */
+    private final java.util.Map<String, Fill> simulatedFillByBrokerOrderId = new java.util.concurrent.ConcurrentHashMap<>();
     // Binance's own standard spot taker fee (0.1%) -- applied to every simulated fill's notional
     // value, same as a real market order would actually incur.
     private static final BigDecimal SIMULATED_TAKER_FEE_RATE = BigDecimal.valueOf(0.001);
@@ -372,8 +374,16 @@ public class PaperBrokerAdapter implements BrokerAdapter {
         if (request.clientOrderId() != null) {
             simulatedOrderStatusByClientOrderId.put(request.clientOrderId(), statusInfo);
         }
+        Fill fill = feeFill(brokerOrderId, fillPrice, executedQty, java.time.LocalDateTime.now());
+        simulatedFillByBrokerOrderId.put(brokerOrderId, fill);
         return new OrderResult(true, brokerOrderId, request.clientOrderId(), resultStatus,
-            executedQty, fillPrice, "{}", null);
+            executedQty, fillPrice, "{}", null, List.of(fill));
+    }
+
+    /** One simulated fill with its 0.1% fee in USDT. The order's own id stands in for a trade id. */
+    private static Fill feeFill(String orderId, BigDecimal price, BigDecimal qty, java.time.LocalDateTime at) {
+        BigDecimal fee = price.multiply(qty).multiply(SIMULATED_TAKER_FEE_RATE).setScale(8, java.math.RoundingMode.HALF_UP);
+        return new Fill(price, qty, fee, "USDT", orderId, at);
     }
 
     @Override
@@ -435,8 +445,9 @@ public class PaperBrokerAdapter implements BrokerAdapter {
         return getOcoStatus(apiKey, apiSecret, mode, oco.getId());
     }
 
+    /** One caller at a time: a stop or target that is reached pays into the wallet, and must do so once. */
     @Override
-    public OcoStatusInfo getOcoStatus(String apiKey, String apiSecret, BrokerMode mode, String orderListId) {
+    public synchronized OcoStatusInfo getOcoStatus(String apiKey, String apiSecret, BrokerMode mode, String orderListId) {
         var oco = paperOcoRepo.findById(orderListId).orElse(null);
         if (oco == null) {
             return new OcoStatusInfo(null, "REJECT", List.of(), "{}");
@@ -489,15 +500,35 @@ public class PaperBrokerAdapter implements BrokerAdapter {
         }
         if (!"NEW".equals(oco.getStatus())) {
             oco.setResolvedAt(java.time.LocalDateTime.now());
-            // Records the real observed market price this OCO resolved at, not the stored
-            // trigger price -- a fast-moving market can gap past a trigger before this check
-            // ever observes it, and a real Binance stop fills at whatever price it actually
-            // executes at, not the trigger price itself.
-            oco.setResolvedPrice(currentPrice);
+            // A stop records the real observed market price, not the stored trigger price -- a
+            // fast-moving market can gap past a trigger before this check ever observes it, and
+            // a real Binance stop fills at whatever price it actually executes at. The target is
+            // a resting limit order: it fills at its own price, however far the market has gone
+            // past it by the time this check runs.
+            oco.setResolvedPrice("TP_FILLED".equals(oco.getStatus()) ? oco.getTakeProfitPrice() : currentPrice);
             paperOcoRepo.save(oco);
+            settleSale(oco);
             log.info("[PAPER] Simulated OCO {} resolved: {} at market price {}", orderListId, oco.getStatus(), currentPrice);
         }
         return ocoStatusFor(oco);
+    }
+
+    /**
+     * Pays a stop's or target's sale into the wallet, less its fee, and takes the sold coins out,
+     * as placeOrder does for a market sale. Called once, right after the OCO is saved as filled.
+     */
+    private void settleSale(PaperOco oco) {
+        if (oco.getQuantity() == null) return;
+        BigDecimal value = oco.getResolvedPrice().multiply(oco.getQuantity());
+        BigDecimal balance = simulatedUsdtBalance.updateAndGet(b -> b.add(value.subtract(value.multiply(SIMULATED_TAKER_FEE_RATE))));
+        try {
+            String asset = getSymbolRules(oco.getSymbol(), BrokerMode.PAPER).baseAsset();
+            var held = asset != null ? simulatedAssetBalances.get(asset) : null;
+            if (held != null) held.updateAndGet(q -> q.subtract(oco.getQuantity()).max(BigDecimal.ZERO));
+        } catch (Exception e) {
+            log.warn("[PAPER] Could not take the sold {} out of the paper wallet: {}", oco.getSymbol(), e.getMessage());
+        }
+        persistBalances(balance, snapshotAssetBalances());
     }
 
     private OcoStatusInfo ocoStatusFor(PaperOco oco) {
@@ -530,7 +561,7 @@ public class PaperBrokerAdapter implements BrokerAdapter {
     }
 
     @Override
-    public OcoOrderResult cancelOco(String apiKey, String apiSecret, BrokerMode mode, String symbol, String orderListId) {
+    public synchronized OcoOrderResult cancelOco(String apiKey, String apiSecret, BrokerMode mode, String symbol, String orderListId) {
         var oco = paperOcoRepo.findById(orderListId).orElse(null);
         // SL_TRIGGERED_UNFILLED must be cancellable too -- this is exactly the state
         // PositionSafetyService.emergencyFlatten's real-world flow cancels the stuck exit OCO
@@ -571,12 +602,18 @@ public class PaperBrokerAdapter implements BrokerAdapter {
 
     @Override
     public List<Fill> getFillsForOrder(String apiKey, String apiSecret, BrokerMode mode, String symbol, String orderId) {
-        // No real fill data exists for a simulated order. Callers (FillLedgerService) only need
-        // some record to exist for their own accounting, but an empty list here is more honest
-        // than a fabricated Fill, since this class has no record of the original order's own
-        // price/quantity to reconstruct one from at this call site -- callers already treat a
-        // fill-ledger gap as non-fatal.
-        return List.of();
+        // A market order's fill is kept in memory; a stop's or target's is rebuilt from its saved
+        // OCO. Anything else (an order from before a restart) has no record of its price or
+        // quantity, so an empty list is more honest than a made-up fill.
+        if (orderId == null) return List.of();
+        Fill market = simulatedFillByBrokerOrderId.get(orderId);
+        if (market != null) return List.of(market);
+        if (!orderId.endsWith("-TP") && !orderId.endsWith("-SL")) return List.of();
+        String filledAs = orderId.substring(orderId.length() - 2) + "_FILLED";
+        return paperOcoRepo.findById(orderId.substring(0, orderId.length() - 3))
+            .filter(o -> filledAs.equals(o.getStatus()) && o.getResolvedPrice() != null && o.getQuantity() != null)
+            .map(o -> List.of(feeFill(orderId, o.getResolvedPrice(), o.getQuantity(), o.getResolvedAt())))
+            .orElse(List.of());
     }
 
     @Override

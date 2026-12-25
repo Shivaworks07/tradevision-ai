@@ -449,6 +449,57 @@ class PaperBrokerAdapterTest {
         assertThat(oco.getStatus()).isEqualTo("SL_FILLED");
     }
 
+    private PaperOco buyOneBtcProtectedBetween(String stop, String target) {
+        when(realAdapter.getSymbolRules(eq("BTCUSDT"), any())).thenReturn(new com.tradevision.service.broker.dto.SymbolRules(
+            "BTCUSDT", "BTC", "USDT", new BigDecimal("0.01"), new BigDecimal("0.00001"), BigDecimal.ZERO, BigDecimal.ZERO,
+            2, 5, BigDecimal.ZERO, false, false, BigDecimal.ZERO, BigDecimal.ZERO));
+        when(realAdapter.getCurrentPrice("BTCUSDT", BrokerMode.LIVE)).thenReturn(BigDecimal.valueOf(100));
+        var buy = service.placeOrder("k", "s", BrokerMode.PAPER, new OrderRequest("BTCUSDT", "BUY", "MARKET", BigDecimal.ONE, "c1"));
+        assertThat(buy.fills()).singleElement().satisfies(f -> {
+            assertThat(f.commission()).isEqualByComparingTo("0.10005");      // 0.1% of 100.05
+            assertThat(f.commissionAsset()).isEqualTo("USDT");
+        });
+        assertThat(service.getFillsForOrder("k", "s", BrokerMode.PAPER, "BTCUSDT", buy.brokerOrderId())).isEqualTo(buy.fills());
+
+        PaperOco oco = new PaperOco();
+        oco.setId("o1"); oco.setSymbol("BTCUSDT"); oco.setQuantity(BigDecimal.ONE);
+        oco.setTakeProfitPrice(new BigDecimal(target)); oco.setStopLossPrice(new BigDecimal(stop));
+        when(paperOcoRepo.findById("o1")).thenReturn(java.util.Optional.of(oco));
+        return oco;
+    }
+
+    private BigDecimal usdt() { return service.getBalance("k", "s", BrokerMode.PAPER).get(0).free(); }
+
+    @Test
+    @DisplayName("a target sells at the target price, not at the higher price seen on the next check, and its fee is reported")
+    void takeProfit_fillsAtTheTargetAndReportsItsFee() {
+        buyOneBtcProtectedBetween("90", "110");
+        when(realAdapter.getCurrentPrice("BTCUSDT", BrokerMode.LIVE)).thenReturn(BigDecimal.valueOf(111));
+
+        var tp = service.getOcoStatus("k", "s", BrokerMode.PAPER, "o1").legs().get(0);
+
+        assertThat(tp.status()).isEqualTo("FILLED");
+        assertThat(tp.price()).isEqualByComparingTo("110");
+        assertThat(service.getFillsForOrder("k", "s", BrokerMode.PAPER, "BTCUSDT", "o1-TP")).singleElement()
+            .satisfies(f -> assertThat(f.commission()).isEqualByComparingTo("0.11"));
+        assertThat(service.getFillsForOrder("k", "s", BrokerMode.PAPER, "BTCUSDT", "o1-SL")).isEmpty();
+        assertThat(service.getFillsForOrder("k", "s", BrokerMode.PAPER, "BTCUSDT", "PAPER-before-a-restart")).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a target's or stop's sale is paid into the paper wallet once, less its fee, and the sold coins leave it")
+    void ocoSale_paysIntoTheWalletOnce() {
+        buyOneBtcProtectedBetween("90", "110");
+        assertThat(usdt()).isEqualByComparingTo("99899.84995");               // 100,000 - 100.05 - 0.10005
+        when(realAdapter.getCurrentPrice("BTCUSDT", BrokerMode.LIVE)).thenReturn(new BigDecimal("89.9"));
+
+        service.getOcoStatus("k", "s", BrokerMode.PAPER, "o1");
+        service.getOcoStatus("k", "s", BrokerMode.PAPER, "o1");               // the same sale, looked at again
+
+        assertThat(usdt()).isEqualByComparingTo("99989.66005");               // + 89.90 - 0.0899
+        assertThat(service.getBalance("k", "s", BrokerMode.PAPER)).extracting(b -> b.asset()).containsExactly("USDT");
+    }
+
     @Test
     @DisplayName("getBalance: coins bought on paper are listed, so an exit can sell them")
     void getBalance_listsBoughtCoins() {

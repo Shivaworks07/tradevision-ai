@@ -87,6 +87,48 @@ class TradingPerformanceServiceTest {
         assertThat(r.maxDrawdown()).isEqualByComparingTo("10");
     }
 
+    /** A trade with its prices and quantity, as every real closed position has. */
+    private static Position priced(String pnl, String qty, String entry, String exit, String entryFee, String exitFee) {
+        Position p = closed(0, pnl, entryFee, exitFee);
+        p.setClosedQuantity(new BigDecimal(qty));
+        p.setAvgEntryPrice(new BigDecimal(entry));
+        p.setExitPrice(new BigDecimal(exit));
+        return p;
+    }
+
+    @Test
+    void practiceTradesThatWereChargedNoFeeHaveTheUsualOneTakenOff() {
+        // The testnet's XRP trade: bought for 195.98, sold for 202.83, and a sale fee of zero.
+        var xrp = priced("6.8445", "253.5", "0.7731", "0.8001", null, "0");
+
+        var r = TradingPerformanceService.summarize(BrokerMode.TESTNET, null, List.of(xrp), 0);
+        assertThat(r.netPnl()).isEqualByComparingTo("6.45");      // 6.8445 - 0.1% of 398.81
+        assertThat(r.feesPaid()).isEqualByComparingTo("0.40");
+        assertThat(r.feesEstimated()).isEqualByComparingTo("0.40");
+
+        // A live trade's result is what the exchange really charged.
+        var live = TradingPerformanceService.summarize(BrokerMode.LIVE, null, List.of(xrp), 0);
+        assertThat(live.netPnl()).isEqualByComparingTo("6.84");
+        assertThat(live.feesEstimated()).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void aFeeAlreadyRecordedIsNotTakenOffTwice() {
+        // Bought before paper trades recorded their fee, sold after: only the buy's is missing.
+        var half = priced("9.80", "2", "100", "105", null, "0.21");
+        var both = priced("9.59", "2", "100", "105", "0.20", "0.21");
+
+        assertThat(TradingPerformanceService.missingFee(BrokerMode.PAPER, half)).isEqualByComparingTo("0.2");
+        assertThat(TradingPerformanceService.missingFee(BrokerMode.PAPER, both)).isEqualByComparingTo("0");
+    }
+
+    @Test
+    void aWinSmallerThanTheFeeIsALoss() {
+        var r = TradingPerformanceService.summarize(BrokerMode.TESTNET, null, List.of(priced("0.10", "1", "100", "100.10", null, "0")), 0);
+        assertThat(r.wins()).isZero();
+        assertThat(r.netPnl()).isEqualByComparingTo("-0.10");
+    }
+
     @Test
     void summarize_noTrades_isAllZero() {
         var r = TradingPerformanceService.summarize(BrokerMode.PAPER, CAPITAL, List.of(), 0);

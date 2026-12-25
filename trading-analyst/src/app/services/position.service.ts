@@ -28,6 +28,8 @@ export interface PositionSummary {
   realizedPnlQuote: number | null;
   entryFeeQuote: number | null;
   exitFeeQuote: number | null;
+  /** The usual exchange fee taken off a practice trade that was charged none; 0 or absent otherwise. */
+  estimatedFeeQuote?: number | null;
   closeReason: string | null;
   triggerSource: string;
   openedAt: string;
@@ -50,6 +52,8 @@ export interface TradingPerformance {
   profitFactor: number | null;
   expectancy: number;
   feesPaid: number;
+  /** The part of feesPaid nobody charged: the usual fee, taken off practice trades. */
+  feesEstimated?: number;
   maxDrawdown: number;
   maxDrawdownPct: number | null;
   longestLosingStreak: number;

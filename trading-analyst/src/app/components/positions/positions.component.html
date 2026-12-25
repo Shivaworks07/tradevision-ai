@@ -108,7 +108,7 @@
               <span class="pf-value">{{ perf.longestLosingStreak }}</span>
             </div>
             <div class="pos-field">
-              <span class="pf-label">Fees paid</span>
+              <span class="pf-label">{{ perf.feesEstimated ? 'Fees (estimated)' : 'Fees paid' }}</span>
               <span class="pf-value">{{ perf.feesPaid | number:'1.2-2' }} USDT</span>
             </div>
             @if (btcSinceStartPct !== null) {
@@ -124,6 +124,7 @@
             } @else if (perf.netReturnPct !== null && btcSinceStartPct !== null) {
               {{ perf.netReturnPct > btcSinceStartPct ? 'The bot is ahead of simply holding BTC over the same period.' : 'Simply holding BTC has done better than the bot over the same period.' }}
             }
+            @if (perf.feesEstimated) { These practice trades were charged no fee, so Binance's usual 0.1% is taken off each buy and sale. }
             @if (perf.openPositions > 0) { {{ perf.openPositions }} open position{{ perf.openPositions === 1 ? '' : 's' }} not yet counted. }
             @if (perf.unverifiedTrades > 0) { {{ perf.unverifiedTrades }} trade{{ perf.unverifiedTrades === 1 ? '' : 's' }} with unverified P&amp;L included. }
             @if (perf.excludedTrades > 0) { {{ perf.excludedTrades }} closed trade{{ perf.excludedTrades === 1 ? '' : 's' }} without a recorded P&amp;L left out. }
@@ -222,7 +223,7 @@
           }
           @if (p.status !== 'OPEN' && p.realizedPnlQuote !== null) {
             <div class="pos-field">
-              <span class="pf-label">Realized P&amp;L</span>
+              <span class="pf-label">Realized P&amp;L{{ p.estimatedFeeQuote ? ' (after usual fees)' : '' }}</span>
               <span class="pf-value" [class.pnl-pos]="p.realizedPnlQuote! > 0" [class.pnl-neg]="p.realizedPnlQuote! < 0">
                 {{ p.realizedPnlQuote! > 0 ? '+' : '' }}{{ p.realizedPnlQuote | number:'1.2-2' }}
               </span>

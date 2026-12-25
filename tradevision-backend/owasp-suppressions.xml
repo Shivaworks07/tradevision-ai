@@ -179,4 +179,21 @@
     <cve>CVE-2026-47838</cve>
   </suppress>
 
+  <suppress until="2027-03-31Z">
+    <notes><![CDATA[
+      jjwt-impl 0.12.5, CVE-2026-142242 / GHSA-j78m-9g88-c867 (CVSS 8.2, availability only): the parser unpacks a
+      compressed token without a size limit, so a small encrypted token (JWE) can use up the server's memory. It covers
+      every release up to the newest, 0.13.0, so there is no version to move to.
+
+      Not reachable in this application. JwtUtil is the only user of the library, and its parsers are built with
+      verifyWith() and no decryption key: an encrypted token is refused before its payload is read, and a signed one is
+      unpacked only after its signature matches this app's secret (DefaultJwtParser.parse in the 0.12.5 sources).
+      JwtUtilTest.outsidersCompressedToken_isNeverUnpacked attacks it with both and checks the memory used.
+
+      Remove this when a fixed jjwt is released, and do not add decryptWith() or a signing key resolver while it stands.
+    ]]></notes>
+    <packageUrl regex="true">^pkg:maven/io\.jsonwebtoken/jjwt-impl@.*$</packageUrl>
+    <cve>CVE-2026-142242</cve>
+  </suppress>
+
 </suppressions>

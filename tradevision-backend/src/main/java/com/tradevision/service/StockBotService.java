@@ -479,7 +479,7 @@ public class StockBotService {
                 reopenClaim(t, null, hold);
                 throw new IllegalStateException("No price for " + t.getSymbol() + " right now. Try again shortly.");
             }
-            closePaper(t, "MANUAL", price);
+            closePaper(t, "MANUAL", price, null, now());
             return t;
         } finally {
             try { locks.release(key, instanceId, lease.generation()); } catch (Exception e) { log.info("[StockBot] lock release failed (it expires): {}", e.getMessage()); }
@@ -792,6 +792,12 @@ public class StockBotService {
             notes.block(a.getHaltedAt() != null ? "Halted by the kill switch: no new buys." : "The bot is off: no new buys.");
             return;
         }
+        Optional<LocalDate> lastTrading = closedSince(cache, now);
+        if (lastTrading.isPresent()) {
+            notes.add("NSE is closed today (its last trading day was " + DAY_MONTH.format(lastTrading.get())
+                + "). The bot waits for the next trading day.");
+            return;
+        }
         List<Style> styles = styles(a, quote, cache, now);
         if (styles.isEmpty()) { notes.block("Swing and intraday trading are both off: no new buys."); return; }
         if (!entryWindow(now)) {
@@ -1009,7 +1015,8 @@ public class StockBotService {
             lease.require();
             int qty = (int) Math.floor(st.maxPerTradeInr() / p.price());
             try {
-                StockBotTrade t = buy(a, s, st, p.sym(), p.source(), qty, p.price(), p.stop(), p.target(),
+                double dayLow = st.intraday() || a.isLive() ? 0 : daily.apply(p.sym()).map(q -> lowToday(q, now)).orElse(0.0);
+                StockBotTrade t = buy(a, s, st, p.sym(), p.source(), qty, p.price(), p.stop(), p.target(), dayLow,
                     p.confidence(), p.label(), p.setup(), notes, lease);
                 if (t == null) continue;   // skipped before any order: Angel One's price did not allow it
                 held.add(t);
@@ -1028,7 +1035,7 @@ public class StockBotService {
     }
 
     private StockBotTrade buy(StockBotAccount a, Session s, Style st, String sym, String source, int qty, double price,
-                              double stop, double target, int confidence, String label, String setup, RunNotes notes, Lease lease) {
+                              double stop, double target, double dayLow, int confidence, String label, String setup, RunNotes notes, Lease lease) {
         StockBotTrade t = new StockBotTrade();
         t.setUserId(a.getUserId());
         t.setLive(a.isLive());
@@ -1039,6 +1046,7 @@ public class StockBotService {
         t.setQuantity(qty);
         t.setEntryPrice(round2(price));
         t.setStopLoss(round2(stop));
+        t.setDayLowAtBuy(dayLow);
         t.setTarget(round2(target));
         t.setConfidence(confidence);
         t.setSignal(label);
@@ -1054,6 +1062,13 @@ public class StockBotService {
         return t;
     }
 
+    /** The low of today's daily candle so far, or 0 when today has none yet. */
+    private static double lowToday(StockQuoteService.Quote q, ZonedDateTime now) {
+        if (q.daily().isEmpty()) return 0;
+        com.tradevision.service.broker.dto.Candle last = q.daily().get(q.daily().size() - 1);
+        return Instant.ofEpochMilli(last.time()).atZone(IST).toLocalDate().equals(now.toLocalDate()) ? last.low() : 0;
+    }
+
     /** Time for Yahoo to publish a candle that has just closed. */
     static final long CANDLE_SETTLE_SEC = 60;
 
@@ -1065,6 +1080,31 @@ public class StockBotService {
         long step = (StockBotAccount.INTERVAL_5M.equals(interval) ? 5 : 15) * 60L;
         long settled = (now.getEpochSecond() - CANDLE_SETTLE_SEC) / step * step + CANDLE_SETTLE_SEC;
         return lastScan == null || lastScan.getEpochSecond() < settled;
+    }
+
+    private static final java.time.format.DateTimeFormatter DAY_MONTH =
+        java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH);
+    /** The last day NSE was seen trading: once it is today, there is nothing left to check. */
+    private volatile LocalDate seenTradingOn;
+
+    /**
+     * On an exchange holiday, the last day NSE traded; empty on a trading day, or when that can't be
+     * told. NIFTY and a stock that always trades must both answer and both be from an earlier day,
+     * so one late price never stops the bot. Asked from 9:30 AM, when any delayed price has arrived.
+     */
+    private Optional<LocalDate> closedSince(Map<String, Optional<StockQuoteService.Quote>> cache, ZonedDateTime now) {
+        LocalDate today = now.toLocalDate();
+        if (today.equals(seenTradingOn) || now.toLocalTime().isBefore(LocalTime.of(9, 30))) return Optional.empty();
+        LocalDate last = null;
+        for (Optional<StockQuoteService.Quote> q : List.of(
+                cache.computeIfAbsent("^NSEI", sym -> quotes.daily(sym, "5d", "NIFTY 50")),
+                cache.computeIfAbsent("RELIANCE", quotes::quote))) {
+            if (q.isEmpty() || q.get().lastTradeSec() <= 0) return Optional.empty();
+            LocalDate d = Instant.ofEpochSecond(q.get().lastTradeSec()).atZone(IST).toLocalDate();
+            if (!d.isBefore(today)) { seenTradingOn = today; return Optional.empty(); }
+            if (last == null || d.isAfter(last)) last = d;
+        }
+        return Optional.of(last);
     }
 
     /** One breadth reading, shared by every account on the same candle size for a few minutes. */
@@ -1184,8 +1224,9 @@ public class StockBotService {
         // this run, only the signal is checked; the GTT at Angel One still guards the stop.
         double price = t.isLive() ? livePriceOrNone(s, t) : q.map(StockQuoteService.Quote::price).orElse(0.0);
         if (price > 0) marks.put(t.getId(), price);
+        MissedStop missed = t.isLive() ? null : q.flatMap(x -> MissedStop.onDays(t, x.daily(), now)).orElse(null);
         String reason = null;
-        if (price > 0 && price <= t.getStopLoss()) reason = "STOP";
+        if (missed != null || price > 0 && price <= t.getStopLoss()) reason = "STOP";
         else if (price > 0 && price >= t.getTarget()) reason = "TARGET";
         else if (q.isPresent() && q.get().daily().size() >= MIN_CANDLES) {
             ServerSignalEngine.Signal sig = engine.analyze(q.get().daily());
@@ -1200,7 +1241,7 @@ public class StockBotService {
         if (!trades.transition(t.getId(), StockBotTrade.OPEN, StockBotTrade.CLOSING)) return;
         t.setRev(t.getRev() + 1);   // the claim's own change; any other since the read stops exit() at its first save
         if (t.isLive()) orders.exit(s, t, reason, lease);
-        else closePaper(t, reason, price);
+        else closePaper(t, reason, price, missed, now);
     }
 
     /** Angel One's price, or 0 when it cannot be read: a missing price must not keep the stop-loss from being placed. */
@@ -1229,8 +1270,10 @@ public class StockBotService {
         marks.put(t.getId(), price);
         Instant dayStart = now.toLocalDate().atStartOfDay(IST).toInstant();
         boolean fromEarlierDay = t.getOpenedAt() != null && t.getOpenedAt().isBefore(dayStart);
+        MissedStop missed = q.flatMap(x -> MissedStop.onCandles(t, x.daily())).orElse(null);
         String reason = null;
-        if (fromEarlierDay || !now.toLocalTime().isBefore(SQUARE_OFF_AT)) reason = "SQUARE_OFF";
+        if (missed != null) reason = "STOP";
+        else if (fromEarlierDay || !now.toLocalTime().isBefore(SQUARE_OFF_AT)) reason = "SQUARE_OFF";
         else if (price <= t.getStopLoss()) reason = "STOP";
         else if (price >= t.getTarget()) reason = "TARGET";
         else if (!t.isBreakout() && q.isPresent() && q.get().daily().size() >= MIN_CANDLES) {
@@ -1240,14 +1283,29 @@ public class StockBotService {
         }
         if (reason == null) return;
         if (!trades.transition(t.getId(), StockBotTrade.OPEN, StockBotTrade.CLOSING)) return;
-        closePaper(t, reason, price);
+        closePaper(t, reason, price, missed, now);
     }
 
-    private void closePaper(StockBotTrade t, String reason, double price) {
+    /**
+     * Sells a paper trade at {@code price}, or where and when a stop-loss would have sold it if the
+     * bot missed that moment. Seen while the price is still under the stop, it is the lower of the two.
+     */
+    private void closePaper(StockBotTrade t, String reason, double price, MissedStop missed, ZonedDateTime now) {
+        Instant at = clock.instant();
+        double sale = price;
+        if (missed != null) {
+            boolean stillUnder = price <= t.getStopLoss()
+                && missed.at().atZone(IST).toLocalDate().equals(now.toLocalDate());
+            sale = stillUnder ? Math.min(price, missed.price()) : missed.price();
+            if (!stillUnder) {
+                at = missed.at();
+                t.setNote(missed.note());
+            }
+        }
         t.setExitReason(reason);
-        StockBotOrders.sold(t, t.getQuantity(), price, false);
+        StockBotOrders.sold(t, t.getQuantity(), sale, false);
         t.setStatus(StockBotTrade.CLOSED);
-        t.setClosedAt(clock.instant());
+        t.setClosedAt(at);
         trades.save(t);
     }
 

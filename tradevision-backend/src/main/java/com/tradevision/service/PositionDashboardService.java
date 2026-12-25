@@ -184,6 +184,7 @@ public class PositionDashboardService {
         Optional<Order> entryOrder = p.getEntryOrderId() != null
             ? Optional.ofNullable(entryOrdersById.get(p.getSymbol() + "|" + p.getEntryOrderId())) : Optional.empty();
 
+        BigDecimal missingFee = TradingPerformanceService.missingFee(p.getMode(), p);
         return new PositionSummaryDto(
             p.getId(),
             p.getCredentialId(),
@@ -205,9 +206,10 @@ public class PositionDashboardService {
             p.getProtectedQuantity(),
             classifyProtection(p, rulesBySymbol.get(p.getSymbol())),
             p.getExitPrice(),
-            p.getRealizedPnlQuote(),
+            p.getRealizedPnlQuote() != null ? p.getRealizedPnlQuote().subtract(missingFee) : null,
             p.getEntryFeeQuote(),
             p.getExitFeeQuote(),
+            missingFee,
             p.getCloseReason(),
             p.getTriggerSource(),
             p.getOpenedAt(),

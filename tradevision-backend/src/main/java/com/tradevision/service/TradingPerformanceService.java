@@ -21,7 +21,9 @@ import java.util.Set;
  * How the bot has actually done on one connection, from its closed positions: net profit after
  * fees, win rate, average win and loss, profit factor and the deepest fall from a peak. The
  * figures use each position's recorded realized P&L, which is already net of the entry and exit
- * fees the exchange (or the paper simulator) charged. Returns are given as a percentage only for
+ * fees the exchange (or the paper simulator) charged. A practice trade that carries no fee (the
+ * testnet charges none, and older paper trades did not record theirs) has the usual one taken off
+ * here, so practice results read like real ones. Returns are given as a percentage only for
  * PAPER connections, whose starting balance is known; a LIVE account's capital is not.
  */
 @Service
@@ -30,6 +32,9 @@ public class TradingPerformanceService {
 
     static final Set<String> CLOSED_STATUSES = Set.of("CLOSED", "CLOSED_UNVERIFIED_PNL", "NAKED_FLATTENED");
     static final Set<String> OPEN_STATUSES = Set.of("OPEN", "FLATTENING");
+
+    /** Binance's standard spot fee, on each of the buy and the sale. */
+    static final BigDecimal USUAL_FEE_RATE = new BigDecimal("0.001");
 
     private final PositionRepository positionRepo;
     private final BrokerCredentialService credentialService;
@@ -50,7 +55,8 @@ public class TradingPerformanceService {
         BigDecimal avgLoss,             // a positive number
         Double profitFactor,            // gross wins / gross losses; null when there is no loss yet
         BigDecimal expectancy,          // average net result per trade
-        BigDecimal feesPaid,            // the fees that are known; already included in netPnl
+        BigDecimal feesPaid,            // the fees taken off netPnl, known and estimated
+        BigDecimal feesEstimated,       // the part of feesPaid no one charged: practice trades only
         BigDecimal maxDrawdown,         // deepest fall of cumulative net P&L from its peak, positive
         Double maxDrawdownPct,          // of the equity at that peak; null without a starting capital
         int longestLosingStreak,
@@ -76,14 +82,18 @@ public class TradingPerformanceService {
         int excluded = closed.size() - counted.size();
         int unverified = (int) counted.stream().filter(p -> "CLOSED_UNVERIFIED_PNL".equals(p.getStatus())).count();
 
-        BigDecimal net = BigDecimal.ZERO, grossWin = BigDecimal.ZERO, grossLoss = BigDecimal.ZERO, fees = BigDecimal.ZERO;
+        BigDecimal net = BigDecimal.ZERO, grossWin = BigDecimal.ZERO, grossLoss = BigDecimal.ZERO;
+        BigDecimal fees = BigDecimal.ZERO, estimated = BigDecimal.ZERO;
         BigDecimal peak = BigDecimal.ZERO, maxDd = BigDecimal.ZERO;
         Double maxDdPct = capital != null ? 0.0 : null;
         int wins = 0, losses = 0, streak = 0, longestStreak = 0;
         List<EquityPoint> curve = new ArrayList<>();
 
         for (Position p : counted) {
-            BigDecimal pnl = p.getRealizedPnlQuote();
+            BigDecimal missingFee = missingFee(mode, p);
+            estimated = estimated.add(missingFee);
+            fees = fees.add(missingFee);
+            BigDecimal pnl = p.getRealizedPnlQuote().subtract(missingFee);
             net = net.add(pnl);
             if (pnl.signum() > 0) {
                 wins++;
@@ -120,9 +130,25 @@ public class TradingPerformanceService {
             grossLoss.signum() == 0 ? null : round(grossWin.divide(grossLoss, 8, RoundingMode.HALF_UP).doubleValue()),
             n == 0 ? BigDecimal.ZERO : money(net.divide(BigDecimal.valueOf(n), 8, RoundingMode.HALF_UP)),
             money(fees),
+            money(estimated),
             money(maxDd),
             maxDdPct == null ? null : round(maxDdPct),
             longestStreak, openPositions, unverified, excluded, curve);
+    }
+
+    /**
+     * The usual fee on each side of a closed practice trade that has none recorded; zero for a
+     * live trade, whose result is what the exchange really charged.
+     */
+    static BigDecimal missingFee(BrokerMode mode, Position p) {
+        if ((mode != BrokerMode.PAPER && mode != BrokerMode.TESTNET) || p.getClosedQuantity() == null) return BigDecimal.ZERO;
+        return missingFee(p.getEntryFeeQuote(), p.getAvgEntryPrice(), p.getClosedQuantity())
+            .add(missingFee(p.getExitFeeQuote(), p.getExitPrice(), p.getClosedQuantity()));
+    }
+
+    private static BigDecimal missingFee(BigDecimal recorded, BigDecimal price, BigDecimal quantity) {
+        if (price == null || (recorded != null && recorded.signum() > 0)) return BigDecimal.ZERO;
+        return price.multiply(quantity).multiply(USUAL_FEE_RATE);
     }
 
     private static double pct(BigDecimal part, BigDecimal whole) {

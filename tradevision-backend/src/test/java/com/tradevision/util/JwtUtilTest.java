@@ -1,5 +1,7 @@
 package com.tradevision.util;
 
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.*;
 import org.springframework.test.util.ReflectionTestUtils;
 import static org.assertj.core.api.Assertions.*;
@@ -39,6 +41,37 @@ class JwtUtilTest {
     void accessToken_notRefreshType() {
         String at = jwt.generateToken("9999999999", "user123", 1L);
         assertThat(jwt.isRefreshToken(at)).isFalse();
+    }
+
+    /** 64 MB of the same letter: a few dozen KB once compressed. */
+    private static final String BOMB = "a".repeat(64 * 1024 * 1024);
+
+    private static long bytesUsedBy(Runnable r) {
+        var threads = (com.sun.management.ThreadMXBean) java.lang.management.ManagementFactory.getThreadMXBean();
+        long before = threads.getCurrentThreadAllocatedBytes();
+        r.run();
+        return threads.getCurrentThreadAllocatedBytes() - before;
+    }
+
+    /**
+     * CVE-2026-142242: jjwt unpacks a small token into a huge one. An outsider's token never gets that far here: the app
+     * takes signed tokens only and checks the signature first. The exceptions in owasp-suppressions.xml and
+     * osv-scanner.toml rest on this test.
+     */
+    @Test @DisplayName("An outsider's compressed token is refused without being unpacked")
+    void outsidersCompressedToken_isNeverUnpacked() {
+        var theirs = Keys.hmacShaKeyFor("An_attacker_does_not_know_the_secret_of_this_app!".getBytes());
+        var encryptionKey = Jwts.ENC.A256GCM.key().build();
+        String encrypted = Jwts.builder().subject(BOMB).compressWith(Jwts.ZIP.DEF).encryptWith(encryptionKey, Jwts.ENC.A256GCM).compact();
+        String forged = Jwts.builder().subject(BOMB).compressWith(Jwts.ZIP.DEF).signWith(theirs).compact();
+
+        java.util.Map.of("encrypted", encrypted, "signed by someone else", forged).forEach((kind, token) -> {
+            assertThat(token.length()).isLessThan(200_000);
+            assertThat(bytesUsedBy(() -> {
+                assertThat(jwt.isValid(token)).as(kind).isFalse();
+                assertThat(jwt.isRefreshToken(token)).as(kind).isFalse();
+            })).as("memory used on a token " + kind).isLessThan(16L * 1024 * 1024);
+        });
     }
 
     @Test @DisplayName("Token hash is consistent")

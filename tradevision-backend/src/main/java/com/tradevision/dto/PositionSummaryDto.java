@@ -33,9 +33,10 @@ public record PositionSummaryDto(
     // whether an unprotected residual is dust or meaningful without knowing that minQty itself.
     String protectionStatus,
     BigDecimal exitPrice,
-    BigDecimal realizedPnlQuote,
+    BigDecimal realizedPnlQuote,  // after fees, including estimatedFeeQuote
     BigDecimal entryFeeQuote,
     BigDecimal exitFeeQuote,
+    BigDecimal estimatedFeeQuote, // the usual exchange fee taken off a closed practice trade that recorded none; 0 otherwise
     String closeReason,
     String triggerSource,
     LocalDateTime openedAt,

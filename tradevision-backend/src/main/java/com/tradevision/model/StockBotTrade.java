@@ -67,6 +67,8 @@ public class StockBotTrade {
     /** False until Angel One reports the buy as filled (live). */
     private boolean entryConfirmed;
     private double stopLoss;
+    /** The day's low when a paper swing trade was bought (0 on others): a later, lower low came after the buy. */
+    private double dayLowAtBuy;
     private double target;
     private int confidence;
     private String signal;

@@ -1,0 +1,4 @@
+[[IgnoredVulns]]
+id = "GHSA-j78m-9g88-c867"
+effectiveUntil = 2027-03-31
+reason = "jjwt unpacks compressed tokens without a limit (CVE-2026-142242); no fixed release exists. This app accepts signed tokens only and checks the signature before unpacking. See owasp-suppressions.xml and JwtUtilTest."

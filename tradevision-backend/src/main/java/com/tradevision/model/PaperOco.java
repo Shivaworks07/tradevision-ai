@@ -41,10 +41,11 @@ public class PaperOco {
     private LocalDateTime createdAt = LocalDateTime.now();
     private LocalDateTime resolvedAt;
     /**
-     * The actual market price observed at the moment this OCO resolved -- null until resolved,
-     * exactly like resolvedAt above. Recording the real observed price rather than the stored
-     * trigger price lets the simulated fill reflect gap/slippage past the trigger, the way a
-     * real stop-loss can gap past its trigger in a fast-moving market.
+     * The price this OCO filled at -- null until resolved, exactly like resolvedAt above. For a
+     * stop-loss it is the market price observed at that moment, not the stored trigger price, so
+     * the simulated fill reflects gap/slippage past the trigger, the way a real stop-loss can gap
+     * past it in a fast-moving market. For a target it is the target itself: a resting limit
+     * order fills at its own price.
      */
     private java.math.BigDecimal resolvedPrice;
 }

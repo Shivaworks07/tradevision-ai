@@ -51,6 +51,12 @@ public class TradeCallController {
         return ResponseEntity.ok(callService.getRecentCalls(userId, limit));
     }
 
+    /** Every call with only its result, for the track record's numbers. A call saved twice is listed once. */
+    @GetMapping("/results")
+    public ResponseEntity<?> results(@AuthenticationPrincipal String userId) {
+        return ResponseEntity.ok(callService.getResults(userId));
+    }
+
     /** The track record table, 20 to a page. result: ALL, WIN, LOSS or PENDING. */
     @GetMapping("/history")
     public ResponseEntity<?> history(@AuthenticationPrincipal String userId,

@@ -139,6 +139,65 @@ class TradeCallServiceTest {
         assertThat(resp.getData().toString()).contains("wins=2");
     }
 
+    private static TradeCallRecord call(String id, String symbol, String timeframe, String calledAt, String result) {
+        TradeCallRecord r = new TradeCallRecord();
+        r.setId(id); r.setUserId("u1"); r.setMarket("CRYPTO"); r.setSymbol(symbol); r.setTimeframe(timeframe); r.setDirection("LONG");
+        r.setCalledAt(calledAt == null ? null : java.time.LocalDateTime.parse(calledAt));
+        TradeOutcome o = new TradeOutcome(); o.setResult(result); r.setOutcome(o);
+        r.setFeatures(new TradeFeatures());
+        return r;
+    }
+
+    private static List<String> counted(TradeCallRecord... newestFirst) {
+        return TradeCallService.oncePerCall(List.of(newestFirst)).stream().map(TradeCallRecord::getId).toList();
+    }
+
+    @Test @DisplayName("The same call saved by two bots counts once, as the first of them")
+    void oncePerCall_twoBots() {
+        // 25 Dec: the testnet bot and the paper bot each saved ETH's 1h call within seconds of the candle's close.
+        assertThat(counted(
+            call("paper-23h", "ETHUSDT", "1h", "2026-12-25T23:00:20", "HIT_SL"),
+            call("testnet-23h", "ETHUSDT", "1h", "2026-12-25T23:00:14", "HIT_SL"),
+            call("paper-22h", "ETHUSDT", "1h", "2026-12-25T22:00:29", "HIT_SL"),
+            call("testnet-22h", "ETHUSDT", "1h", "2026-12-25T22:00:23", "HIT_SL")))
+            .containsExactly("testnet-23h", "testnet-22h");
+    }
+
+    @Test @DisplayName("Another candle, candle length, coin or direction is another call")
+    void oncePerCall_differentCalls() {
+        TradeCallRecord sell = call("sell", "ETHUSDT", "15m", "2026-12-25T22:00:29", "HIT_T1");
+        sell.setDirection("SHORT");
+        assertThat(counted(
+            call("next candle", "ETHUSDT", "15m", "2026-12-25T22:15:02", "HIT_SL"),
+            sell,
+            call("one hour", "ETHUSDT", "1h", "2026-12-25T22:00:28", "HIT_SL"),
+            call("btc", "BTCUSDT", "15m", "2026-12-25T22:00:27", "HIT_SL"),
+            call("first", "ETHUSDT", "15m", "2026-12-25T22:00:26", "HIT_SL"))).hasSize(5);
+    }
+
+    @Test @DisplayName("A finished copy stands for a call before one still open; without a candle length nothing is merged")
+    void oncePerCall_finishedFirst() {
+        assertThat(counted(call("done", "ETHUSDT", "1h", "2026-12-25T22:00:29", "HIT_T1"),
+            call("open", "ETHUSDT", "1h", "2026-12-25T22:00:23", "PENDING"))).containsExactly("done");
+        assertThat(counted(call("open", "ETHUSDT", "1h", "2026-12-25T22:00:29", "PENDING"),
+            call("done", "ETHUSDT", "1h", "2026-12-25T22:00:23", "HIT_T1"))).containsExactly("done");
+        assertThat(counted(call("a", "ETHUSDT", null, "2026-12-25T22:00:29", "HIT_T1"),
+            call("b", "ETHUSDT", null, "2026-12-25T22:00:29", "HIT_T1"),
+            call("c", "ETHUSDT", "1h", null, "HIT_T1"))).containsExactly("a", "b", "c");
+    }
+
+    @Test @DisplayName("The track record's numbers and the analytics page both count a doubled call once")
+    void resultsAndAnalytics_countOnce() {
+        var twice = List.of(call("paper", "ETHUSDT", "1h", "2026-12-25T22:00:29", "HIT_SL"),
+            call("testnet", "ETHUSDT", "1h", "2026-12-25T22:00:23", "HIT_SL"));
+        when(mongoTemplate.find(any(org.springframework.data.mongodb.core.query.Query.class), eq(TradeCallRecord.class))).thenReturn(twice);
+        when(callRepo.findByUserIdOrderByCalledAtDesc(eq("u1"), any())).thenReturn(twice);
+
+        assertThat((List<?>) callService.getResults("u1").getData()).singleElement()
+            .isEqualTo(new TradeCallService.CallResult("ETHUSDT", null, java.time.LocalDateTime.parse("2026-12-25T22:00:23"), "HIT_SL", null, null));
+        assertThat(callService.getStrategyAnalytics("u1").getData().toString()).contains("total=1");
+    }
+
     private TradeCallRecord callWithResult(String result) {
         TradeCallRecord r = new TradeCallRecord();
         r.setUserId("u1");

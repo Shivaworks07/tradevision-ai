@@ -81,7 +81,7 @@ export class AccuracyComponent implements OnInit {
 
   ngOnInit() {
     if (!this.auth.isLoggedIn) { this.loading = false; return; }
-    this.history.getRecentCalls(200).subscribe({
+    this.history.getResults().subscribe({
       next: (r: any) => {
         this.allCalls  = (r?.data || []).map((c: any) => this.withOutcome(c));
         this.compute();

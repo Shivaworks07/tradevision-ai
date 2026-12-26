@@ -231,6 +231,23 @@ public class TradeCallService {
             mongoTemplate.find(query, com.tradevision.model.TradeCallRecord.class), p, com.tradevision.dto.PageDto.SIZE, total));
     }
 
+    /** One call as the Track Record's numbers need it. */
+    public record CallResult(String symbol, String signal, LocalDateTime calledAt, String result, Double pnlPct, Double pnlR) {}
+
+    /** All of the user's calls, newest first, for the Track Record's numbers; one saved twice is listed once. */
+    public ApiResponse<?> getResults(String userId) {
+        var query = org.springframework.data.mongodb.core.query.Query.query(
+                org.springframework.data.mongodb.core.query.Criteria.where("userId").is(userId))
+            .with(org.springframework.data.domain.Sort.by(org.springframework.data.domain.Sort.Direction.DESC, "calledAt"));
+        // Without the indicator values, which are most of a call's size.
+        query.fields().include("symbol", "market", "timeframe", "direction", "signal", "calledAt",
+            "outcome.result", "outcome.pnlPct", "outcome.pnlR");
+        return ApiResponse.ok("OK", oncePerCall(mongoTemplate.find(query, TradeCallRecord.class)).stream().map(c -> {
+            TradeOutcome o = c.getOutcome() != null ? c.getOutcome() : new TradeOutcome();
+            return new CallResult(c.getSymbol(), c.getSignal(), c.getCalledAt(), o.getResult(), o.getPnlPct(), o.getPnlR());
+        }).toList());
+    }
+
     public ApiResponse<?> getRecentCalls(String userId, int limit) {
         return ApiResponse.ok("OK", callRepo.findByUserIdOrderByCalledAtDesc(
             userId, PageRequest.of(0, Math.min(limit, 100))));
@@ -490,8 +507,31 @@ public class TradeCallService {
     }
 
     // ── Helpers ───────────────────────────────────────────────
+    /**
+     * A call saved twice counts once: two of the user's bots (paper and testnet, say) watching the same coin each save
+     * it, as does the user by hand. The same call means the same symbol, direction and candle. The first one that
+     * finished stands for it. Takes and returns the newest first.
+     */
+    static List<TradeCallRecord> oncePerCall(List<TradeCallRecord> newestFirst) {
+        Map<Object, TradeCallRecord> calls = new LinkedHashMap<>();
+        for (TradeCallRecord c : newestFirst) {
+            long minutes = ScanActivityService.minutes(c.getTimeframe());
+            // Without a known candle length or time there is nothing to compare: it stays a call of its own.
+            Object call = minutes == Long.MAX_VALUE || c.getCalledAt() == null ? new Object()
+                : Arrays.asList(c.getMarket(), c.getSymbol(), minutes, c.getDirection(),
+                    c.getCalledAt().toEpochSecond(java.time.ZoneOffset.UTC) / (minutes * 60));
+            calls.merge(call, c, (newer, older) -> finished(older) || !finished(newer) ? older : newer);
+        }
+        return new ArrayList<>(calls.values());
+    }
+
+    private static boolean finished(TradeCallRecord c) {
+        String r = c.getOutcome() != null ? c.getOutcome().getResult() : null;
+        return r != null && (r.startsWith("HIT_") || r.equals("BREAKEVEN"));
+    }
+
     private List<TradeCallRecord> getResolved(String userId) {
-        return callRepo.findByUserIdOrderByCalledAtDesc(userId, PageRequest.of(0,500))
+        return oncePerCall(callRepo.findByUserIdOrderByCalledAtDesc(userId, PageRequest.of(0,500)))
             .stream().filter(c -> {
                 String res = c.getOutcome()!=null ? c.getOutcome().getResult() : null;
                 return res!=null && !res.equals("PENDING") && !res.equals("EXPIRED");

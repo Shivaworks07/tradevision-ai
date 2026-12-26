@@ -39,8 +39,8 @@
     </div>
     <!-- Signal -->
     <div class="fg-signal-box" [style.border-color]="'color-mix(in srgb, ' + data.color + ' 27%, transparent)'">
-      <div class="fsb-signal" [style.color]="data.color">{{data.signal.replace('_',' ')}}</div>
-      <div class="fsb-reason">{{data.signalReason}}</div>
+      <div class="fsb-signal" [style.color]="data.color">{{data.emoji}}</div>
+      <div class="fsb-reason">{{data.meaning}} This shows the market's mood. It is not a signal to buy or sell.</div>
     </div>
     <!-- Mini chart -->
     @if (data.history.length) {

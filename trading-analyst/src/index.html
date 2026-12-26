@@ -87,6 +87,9 @@
     .loader-title{font-size:28px;font-weight:700;background:linear-gradient(135deg,#00D4FF,#7B61FF,#00FF88);-webkit-background-clip:text;-webkit-text-fill-color:transparent;}
     .loader-bar-wrap{width:200px;background:#1E2D4A;border-radius:4px;height:3px;overflow:hidden;}
     .loader-bar{height:100%;width:0%;background:linear-gradient(90deg,#00D4FF,#7B61FF);border-radius:4px;animation:loadProg 1.8s ease forwards;}
+    .loader-slow{display:none;flex-direction:column;align-items:center;gap:14px;padding:0 24px;text-align:center;color:#8B9BB4;font-size:14px;line-height:1.5;}
+    #app-loader.slow .loader-slow{display:flex;}
+    .loader-slow button{padding:10px 22px;border-radius:8px;border:1px solid #00D4FF;background:transparent;color:#00D4FF;font:600 14px 'Segoe UI',sans-serif;cursor:pointer;}
     .loader-credit{position:absolute;bottom:28px;display:flex;flex-direction:column;align-items:center;gap:5px;}
     .lc-built{font-size:11px;color:#4A5568;}
     .lc-name{font-size:14px;font-weight:700;color:#E8EDF5;letter-spacing:3px;}
@@ -107,7 +110,10 @@
       <span class="loader-title">TradeVision 360</span>
     </div>
     <div class="loader-bar-wrap"><div class="loader-bar"></div></div>
-
+    <div class="loader-slow" role="status">
+      <p>This is taking longer than usual. Your connection may be slow.</p>
+      <button type="button" id="app-loader-retry">Try again</button>
+    </div>
   </div>
   <app-root>
     <!-- What a visitor (or a search engine) reads before the app starts; the app replaces it. -->
@@ -120,7 +126,8 @@
     </main>
   </app-root>
   <!-- External file, not inline -- the backend's CSP has no 'unsafe-inline' on script-src, so
-       an inline <script> here would be silently blocked and the loader would never fade out. -->
+       an inline <script> here would be silently blocked and the loader would never fade out. It listens before the app starts: the app's own
+       script is a module, which runs after this one. -->
   <script src="assets/app-loader.js"></script>
 </body>
 </html>

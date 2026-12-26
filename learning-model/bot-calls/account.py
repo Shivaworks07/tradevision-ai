@@ -1,4 +1,4 @@
-# One account, limited slots, buys at the next open. Idle money earns nothing.
+# One account, limited slots, buys at the next open. A slot freed during a day is used from the next open. Idle money earns nothing.
 import numpy as np,pandas as pd,os,sys,warnings; warnings.filterwarnings('ignore')
 L=os.path.dirname(os.path.abspath(__file__)); d=pd.read_pickle(L+'/hard.pkl'); Z=np.load(L+'/../monthly-stocks/px.npz'); days=pd.to_datetime(Z['d']); sy=list(Z['s']); C=pd.DataFrame(Z['c']).ffill().values; O=np.where(np.isnan(Z['o']),C,Z['o']); col={s:i for i,s in enumerate(sy)}
 d['di']=days.searchsorted(d.t.values); d['xi']=days.searchsorted(d.xt.values); d['ci']=d.s.map(col)
@@ -6,7 +6,7 @@ ch=lambda v:(min(20,.001*v)*2*1.18+v*(.002+.00015+2*1.18*.0000317)+23.6)+v*.002
 def sim(q,rank,slots=15,a='2016-07-01',b='2026-12-21',seed=0,start=250000,offs=0):
     i0,i1=days.searchsorted(pd.Timestamp(a))+offs,days.searchsorted(pd.Timestamp(b)); by={k:g for k,g in q.groupby('di')}; rng=np.random.default_rng(seed); cash=start; pos={}; eq=[];n=0;w=0;use=[]
     for i in range(i0,i1):
-        for s in [s for s,(sh,xi,xv,pd_) in pos.items() if xi<=i]: sh,xi,xv,pd_=pos.pop(s); cash+=xv; n+=1; w+=xv>pd_
+        for s in [s for s,(sh,xi,xv,pd_) in pos.items() if xi<i]: sh,xi,xv,pd_=pos.pop(s); cash+=xv; n+=1; w+=xv>pd_
         E=cash+sum(sh*C[i,s] for s,(sh,_,_,_) in pos.items()); g=by.get(i-1)
         if g is not None and len(pos)<slots:
             z=g[rank].values if rank!='rand' else rng.random(len(g))

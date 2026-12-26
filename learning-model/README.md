@@ -34,7 +34,10 @@ calls that had already finished, and was judged on the calls that came next.
 | Crypto 4h | -0.68% | -0.44% |
 
 One account of 2.5 lakh rupees with 15 slots, mid-2016 to 2026, a year after charges: calls of 70%+ confidence
--3.1% (worst fall 55%), the model's best 10% +12.8% (worst fall 27%), a NIFTY 50 fund +12.7% (worst fall 36%).
++1.0% (worst fall 46%), the model's best 10% +11.9% (worst fall 29%), a NIFTY 50 fund +12.7% (worst fall 36%).
+
+Corrected 26 December 2026: `account.py` used to count a stock sold during a day as already sold at that morning's
+open, which gave -3.1% and +12.8%. The conclusion below is the same.
 
 So the model helps the stock bot's swing calls a lot, but only level with NIFTY, and does not make crypto calls
 profitable. The replay leaves out the bot's market filters and its early exit on a sell call. Several versions

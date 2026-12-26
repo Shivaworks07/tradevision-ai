@@ -3,7 +3,6 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
 import { LiveDataService, IPOItem } from '../../services/live-data.service';
-import { CurrencyService } from '../../services/currency.service';
 import { IpoCountPipe } from '../../pipes/ipo-count.pipe';
 
 interface IpoAnalysis {
@@ -23,7 +22,6 @@ interface IpoAnalysis {
 })
 export class IpoComponent implements OnInit, OnDestroy {
   private liveData = inject(LiveDataService);
-  currency         = inject(CurrencyService);
   private sub?: Subscription;
 
   allIPOs:    IPOItem[] = [];
@@ -172,10 +170,8 @@ export class IpoComponent implements OnInit, OnDestroy {
 
   setFilter(f: string) { this.filter = f; this.applyFilter(); }
 
+  /** Always in rupees, whatever currency coins are shown in: that is how an Indian IPO is priced and paid for. */
   formatPrice(inrPrice: number): string {
-    if (this.currency.currency()==='USD') {
-      return `$${(inrPrice/this.currency.usdToInr()).toFixed(2)}`;
-    }
     if (inrPrice>=10000000) return `₹${(inrPrice/10000000).toFixed(2)}Cr`;
     if (inrPrice>=100000)   return `₹${(inrPrice/100000).toFixed(2)}L`;
     return `₹${inrPrice.toLocaleString('en-IN')}`;

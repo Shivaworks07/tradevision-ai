@@ -10,9 +10,8 @@ export interface FearGreedData {
   yesterday:      number;
   lastWeek:       number;
   lastMonth:      number;
-  // Analysis
-  signal:         'STRONG_BUY' | 'BUY' | 'NEUTRAL' | 'SELL' | 'STRONG_SELL';
-  signalReason:   string;
+  /** The mood in plain words. */
+  meaning:        string;
   color:          string;
   emoji:          string;
   // Chart data
@@ -56,8 +55,6 @@ export class FearGreedService {
 
     const val = parseInt(current.value);
 
-    const { signal, reason } = this.getSignal(val, parseInt(yesterday.value));
-
     return {
       value:          val,
       classification: current.value_classification,
@@ -65,8 +62,7 @@ export class FearGreedService {
       yesterday:      parseInt(yesterday.value),
       lastWeek:       parseInt(lastWeek.value),
       lastMonth:      parseInt(lastMonth.value),
-      signal,
-      signalReason: reason,
+      meaning:        this.meaning(val),
       color:          this.getColor(val),
       emoji:          this.getEmoji(val),
       history: data.slice(0, 30).map((d: any) => ({
@@ -78,32 +74,13 @@ export class FearGreedService {
     };
   }
 
-  private getSignal(val: number, prev: number): { signal: FearGreedData['signal']; reason: string } {
-    const trend = val - prev;
-
-    // Contrarian signal logic:
-    // Extreme Fear (0-25) = best time to BUY (everyone is scared = bottom)
-    // Extreme Greed (75-100) = best time to SELL (everyone is greedy = top)
-    if (val <= 20) return {
-      signal: 'STRONG_BUY',
-      reason: `Extreme Fear ${val} — historically the best time to accumulate. Market panic creates opportunity. ${trend > 0 ? 'Sentiment recovering (+' + trend + ').' : ''}`
-    };
-    if (val <= 35) return {
-      signal: 'BUY',
-      reason: `Fear ${val} — market is fearful. Contrarian signal: consider buying quality assets. ${trend > 5 ? 'Fear is decreasing — sentiment improving.' : ''}`
-    };
-    if (val >= 80) return {
-      signal: 'STRONG_SELL',
-      reason: `Extreme Greed ${val} — market is euphoric. Historically precedes corrections. ${trend < 0 ? 'Greed decreasing — watch for reversal.' : 'Consider taking profits.'}`
-    };
-    if (val >= 65) return {
-      signal: 'SELL',
-      reason: `Greed ${val} — market is overconfident. Reduce risk, take partial profits. ${trend > 0 ? 'Greed still rising — be cautious.' : ''}`
-    };
-    return {
-      signal: 'NEUTRAL',
-      reason: `Neutral ${val} — market sentiment balanced. Follow technical signals. ${trend > 5 ? 'Shifting towards greed.' : trend < -5 ? 'Shifting towards fear.' : 'Stable sentiment.'}`
-    };
+  /** What the reading says about the market's mood. Never advice to buy or sell: the app has not tested the index as a rule. */
+  private meaning(val: number): string {
+    if (val <= 20) return 'People are very worried. Prices can keep falling for weeks at levels like this.';
+    if (val <= 40) return 'People are worried, and many are selling or waiting.';
+    if (val <= 60) return 'The mood is balanced, with no strong lean either way.';
+    if (val <= 80) return 'People are confident, and many are buying.';
+    return 'People are very confident. Prices can keep rising, or drop quickly, at levels like this.';
   }
 
   getColor(val: number): string {
@@ -128,12 +105,12 @@ export class FearGreedService {
   /**
    * Returned whenever the real API fails, explicitly marked unavailable rather than a
    * fabricated "Neutral 50" reading that would be indistinguishable from genuine neutral
-   * sentiment to a consumer that didn't check signalReason's text. Fails closed instead of
+   * sentiment to a consumer that didn't check `available`. Fails closed instead of
    * inventing market data.
    */
   private unavailableData(): FearGreedData {
     return { value:0, classification:'Unavailable', timestamp:Date.now(), yesterday:0, lastWeek:0, lastMonth:0,
-      signal:'NEUTRAL', signalReason:'Data unavailable — source did not respond.', color:'var(--tv-text-3)', emoji:'—',
+      meaning:'Data unavailable — source did not respond.', color:'var(--tv-text-3)', emoji:'—',
       history:[], available:false };
   }
 }

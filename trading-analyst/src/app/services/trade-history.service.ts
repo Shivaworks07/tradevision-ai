@@ -114,6 +114,12 @@ export class TradeHistoryService {
       .pipe(catchError(() => of({ data: [] })));
   }
 
+  /** Every call with only its result, for the track record's numbers. */
+  getResults(): Observable<any> {
+    if (!this.authSvc.isLoggedIn) return of({ data: [] });
+    return this.http.get<any>(`${this.API}/results`).pipe(catchError(() => of({ data: [] })));
+  }
+
   /** One page (20) of the track record. */
   getHistory(market: string, result: string, page: number): Observable<any> {
     if (!this.authSvc.isLoggedIn) return of({ data: { items: [], total: 0 } });

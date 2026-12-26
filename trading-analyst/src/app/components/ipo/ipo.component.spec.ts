@@ -15,6 +15,12 @@ describe('IpoComponent details', () => {
     expect(c.lotGain(ipo({ gmp: null }))).toBeNull();
   });
 
+  it('writes prices in rupees', () => {
+    expect(c.formatPrice(83)).toBe('₹83');
+    expect(c.formatPrice(14875)).toBe('₹14,875');
+    expect(c.formatPrice(132800)).toBe('₹1.33L');
+  });
+
   it('writes dates as 17 Dec 2026 and says why there is no subscription yet', () => {
     expect(c.date('2026-12-17')).toBe('17 Dec 2026');
     expect(c.date(null)).toBe('TBA');

@@ -254,18 +254,19 @@
         <button class="btn-primary" (click)="saveRiskProfile()">Save risk profile</button>
         @if (riskProfile(); as rp) {
           <div class="bs-halt-row">
-            <span class="halt-status" [class.halted]="rp.tradingHalted">
-              {{ rp.tradingHalted ? ('⛔ Halted: ' + (rp.haltReason || 'manually halted')) : '✅ Auto-trading active' }}
-            </span>
-            @if (!rp.tradingHalted) {
-              <button class="btn-ghost-sm" (click)="haltThis()">Halt this credential</button>
-            }
             @if (rp.tradingHalted) {
+              <span class="halt-status halted">⛔ Halted: {{ rp.haltReason || 'manually halted' }}</span>
               <label class="halt-status">
                 <input type="checkbox" (change)="restartDrawdown = $any($event.target).checked">
                 I withdrew funds: measure drawdown from my current balance
               </label>
               <button class="btn-primary" (click)="resumeThis()">Resume</button>
+            } @else if (rp.autoTradeHalted) {
+              <span class="halt-status halted" role="alert">⏸️ Paused: {{ rp.autoTradeHaltReason }}</span>
+              <button class="btn-primary" (click)="resumeThis()">Resume</button>
+            } @else {
+              <span class="halt-status" [class.off]="!rp.autoTradeEnabled">{{ rp.autoTradeEnabled ? '✅ Auto-trading active' : 'Auto-trading is off' }}</span>
+              <button class="btn-ghost-sm" (click)="haltThis()">Halt this credential</button>
             }
           </div>
         }

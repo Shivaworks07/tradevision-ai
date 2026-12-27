@@ -49,6 +49,8 @@ class RiskEngineServiceTest {
     // MongoTemplate.
     @Mock MongoTemplate mongoTemplate;
     @Mock com.tradevision.repository.OrderRepository orderRepo;
+    @Mock com.tradevision.repository.BrokerCredentialRepository credentialRepo;
+    @Mock UserAlerts alerts;
     @InjectMocks RiskEngineService riskEngine;
 
     // tradingDayZone is a plain @Value field, not a mockable bean type @InjectMocks can wire on
@@ -467,8 +469,35 @@ class RiskEngineServiceTest {
 
         assertThat(p.getConsecutiveAutoTradeLosses()).isEqualTo(5);
         assertThat(p.isAutoTradeHalted()).isTrue();
-        assertThat(p.getAutoTradeHaltReason()).contains("5 consecutive");
+        assertThat(p.getAutoTradeHaltReason()).isEqualTo("5 bot trades in a row lost money. No new buys until you press Resume.");
         assertThat(p.isTradingHalted()).isFalse(); // the broader flag is untouched — manual trading still allowed
+    }
+
+    @Test
+    @DisplayName("recordAutoTradeOutcome: the user is told once when the bot pauses, with the account's name, even if that can't be looked up")
+    void recordAutoTradeOutcome_pause_tellsTheUserOnce() {
+        RiskProfile p = profile();
+        RiskProfile third = profile();
+        third.setConsecutiveAutoTradeLosses(3);
+        third.setMaxConsecutiveAutoTradeLosses(3);
+        stubFindAndModify(third);
+        var testnet = new com.tradevision.model.BrokerCredential();
+        testnet.setMode(com.tradevision.model.BrokerMode.TESTNET);
+        when(credentialRepo.findById(p.getCredentialId())).thenReturn(java.util.Optional.of(testnet)).thenThrow(new RuntimeException("db down"));
+
+        riskEngine.recordAutoTradeOutcome(p, "SIGNAL", true);
+        verify(alerts).send(eq(p.getUserId()), eq("Crypto bot paused"),
+            org.mockito.ArgumentMatchers.contains("3 trades in a row lost money on your Binance testnet account"), eq("/app/broker"),
+            eq("bot-paused-" + p.getCredentialId()));
+
+        riskEngine.recordAutoTradeOutcome(p, "SIGNAL", true);
+        verify(alerts).send(any(), any(), org.mockito.ArgumentMatchers.contains("on your crypto account"), any(), any());
+
+        // A trade that was still open when the bot paused, and then loses too, is not a new pause.
+        third.setConsecutiveAutoTradeLosses(4);
+        third.setAutoTradeHalted(true);
+        riskEngine.recordAutoTradeOutcome(p, "SIGNAL", true);
+        verify(alerts, org.mockito.Mockito.times(2)).send(any(), any(), any(), any(), any());
     }
 
     @Test

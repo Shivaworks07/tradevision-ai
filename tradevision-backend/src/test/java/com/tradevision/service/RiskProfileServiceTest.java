@@ -412,9 +412,11 @@ class RiskProfileServiceTest {
         // consecutiveOrderFailures, otherwise the very next single failure re-trips the breaker.
         assertThat(updateDoc.keySet()).containsExactlyInAnyOrder(
             "tradingHalted", "haltReason", "autoTradeHalted", "autoTradeHaltReason",
-            "consecutiveOrderFailures", "updatedAt");
+            "consecutiveOrderFailures", "consecutiveAutoTradeLosses", "updatedAt");
         assertThat(updateDoc.getBoolean("tradingHalted")).isFalse();
         assertThat(updateDoc.getBoolean("autoTradeHalted")).isFalse();
+        // Left at its limit, one more loss would pause the bot again.
+        assertThat(updateDoc.getInteger("consecutiveAutoTradeLosses")).isZero();
         assertThat(updateDoc.getInteger("consecutiveOrderFailures")).isZero();
         verify(riskProfileRepo, never()).save(any());
     }

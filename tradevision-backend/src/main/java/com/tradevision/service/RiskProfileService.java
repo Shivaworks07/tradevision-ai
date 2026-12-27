@@ -678,6 +678,8 @@ public class RiskProfileService {
                 // next order failure after a resume would immediately re-trip the breaker,
                 // since the counter would still sit at or above the threshold.
                 .set("consecutiveOrderFailures", 0)
+                // The same goes for losses in a row: left at its limit, one more loss would pause the bot again.
+                .set("consecutiveAutoTradeLosses", 0)
                 .set("updatedAt", profile.getUpdatedAt())
                 .inc("safetyStateVersion", 1);
         var raceResult = mongoTemplate.updateFirst(

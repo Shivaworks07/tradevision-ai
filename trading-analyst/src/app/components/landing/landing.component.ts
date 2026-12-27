@@ -13,6 +13,9 @@ import { of } from 'rxjs';
 
 interface TickerItem { label: string; price: string; change: number; }
 
+/** Rupees for 10 grams, before GST and making charges. */
+interface GoldCard { title: string; k24: number; k22: number; k18: number; changePct: number; source?: string; sourceUrl?: string; }
+
 /** Fewer ticker items than this are shown standing still rather than scrolling. */
 const TICKER_MIN_TO_SCROLL = 3;
 
@@ -97,10 +100,22 @@ export class LandingComponent implements OnInit, OnDestroy {
   // ── Gold prices (INR) ─────────────────────────────────────
   goldUsd    = 0;   // per troy oz
   goldChange = 0;
-  // Indian gold: spot USD/oz → INR per 10g with 6% import duty + 3% GST + state levies ~15% total premium
-  get gold24kInr10g(): number { return (this.goldUsd / 31.1035) * 10 * this.usdInr * 1.15; }
-  get gold22kInr10g(): number { return this.gold24kInr10g * 22/24; }
-  get gold18kInr10g(): number { return this.gold24kInr10g * 18/24; }
+  /** India's published rate; null while loading (goldAsked false) or when the server has none. */
+  private published: any = null;
+  private goldAsked = false;
+
+  /** The published rate, or else an estimate from the world price: 31.1035 g to the ounce, plus India's 15% import duty. */
+  get gold(): GoldCard | null {
+    const p = this.published;
+    if (p) {
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+      const day = new Date(p.date + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+      return { ...p, title: p.date === today ? 'Gold today' : `Gold, ${day}` };
+    }
+    if (!this.goldAsked || !this.goldUsd || !this.usdInr) return null;
+    const k24 = (this.goldUsd / 31.1035) * 10 * this.usdInr * 1.15;
+    return { title: 'Gold, estimate', k24, k22: k24 * 22/24, k18: k24 * 18/24, changePct: this.goldChange };
+  }
 
   // ── Nifty / Sensex ────────────────────────────────────────
   niftyPrice  = 0;
@@ -189,7 +204,15 @@ export class LandingComponent implements OnInit, OnDestroy {
       })
     );
 
-    // ── Gold via Metals-API alternative (Yahoo Finance) every 60s ──
+    // ── India's published gold rate every 30 min ──
+    this.subs.push(
+      interval(1_800_000).pipe(
+        startWith(0),
+        switchMap(() => this.http.get<any>(`${environment.apiUrl}/gold-rate`).pipe(catchError(() => of(null))))
+      ).subscribe(r => { this.published = r?.data ?? this.published; this.goldAsked = true; })
+    );
+
+    // ── World gold price (Yahoo Finance) every 60s ──
     this.subs.push(
       interval(60000).pipe(
         startWith(0),

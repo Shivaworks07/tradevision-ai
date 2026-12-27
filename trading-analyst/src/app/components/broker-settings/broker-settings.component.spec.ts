@@ -56,6 +56,26 @@ describe('BrokerSettingsComponent', () => {
     expect(component.clock('2026-12-21T04:30:00Z')).toBe('10:00');
   });
 
+  it('says when the bot is paused after losses, and Resume starts it again', () => {
+    const row = () => (fixture.nativeElement.querySelector('.bs-halt-row') as HTMLElement).textContent!;
+    const paused = { autoTradeEnabled: true, tradingHalted: false, autoTradeHalted: true, autoTradeHaltReason: '3 bot trades in a row lost money.' };
+    component.selected.set(credential as any);
+    component.riskProfile.set(paused as any);
+    fixture.detectChanges();
+    http.match(() => true);
+    expect(row()).toContain('Paused: 3 bot trades in a row lost money.');
+    expect(row()).not.toContain('active');
+
+    (fixture.nativeElement.querySelector('.bs-halt-row .btn-primary') as HTMLButtonElement).click();
+    http.expectOne(`${environment.apiUrl}/broker/risk-profile/cred1/resume`).flush({ success: true, data: { ...paused, autoTradeHalted: false, autoTradeHaltReason: null } });
+    fixture.detectChanges();
+    expect(row()).toContain('Auto-trading active');
+
+    component.riskProfile.set({ ...paused, autoTradeHalted: false, autoTradeEnabled: false } as any);
+    fixture.detectChanges();
+    expect(row()).toContain('Auto-trading is off');
+  });
+
   it('scan activity: says how close each coin is, in plain words', () => {
     const call = (direction: string | null, confidence: number | null, note: string | null = null) =>
       ({ symbol: 'BTCUSDT', timeframe: '1h', direction, confidence, checkedAt: null, candleAt: null, note });

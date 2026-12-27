@@ -52,6 +52,8 @@ public class RiskEngineService {
     private final RiskProfileRepository riskProfileRepo;
     private final MongoTemplate mongoTemplate;
     private final com.tradevision.repository.OrderRepository orderRepo;
+    private final com.tradevision.repository.BrokerCredentialRepository credentialRepo;
+    private final UserAlerts alerts;
 
     // Explicit, overridable trading-day zone (see this class's own header comment), defaults to
     // UTC. Not final -- @Value is field-injected after construction, same pattern already
@@ -301,13 +303,25 @@ public class RiskEngineService {
 
     private void haltAutoTradeForConsecutiveLosses(RiskProfile profile, int lossCount) {
         profile.setAutoTradeHalted(true);
-        profile.setAutoTradeHaltReason(lossCount + " consecutive autonomous (SIGNAL-driven) trades have lost money — "
-            + "autonomous trading halted for this profile. Manual trading is NOT affected.");
+        profile.setAutoTradeHaltReason(lossCount + " bot trades in a row lost money. No new buys until you press Resume.");
         // Targeted $set, same reasoning as haltForDailyLoss — never a full-document save.
         mongoTemplate.updateFirst(
             new Query(where("id").is(profile.getId())),
             new Update().set("autoTradeHalted", true).set("autoTradeHaltReason", profile.getAutoTradeHaltReason()),
             RiskProfile.class);
+        alerts.send(profile.getUserId(), "Crypto bot paused", lossCount + " trades in a row lost money on your " + accountName(profile)
+            + " account, so the bot has stopped buying. It still looks after open trades. To let it buy again, "
+            + "press Resume on the Bot Connection page.", "/app/broker", "bot-paused-" + profile.getCredentialId());
+    }
+
+    /** What the user calls the connection; plain "crypto" when it can't be looked up, so that the alert still goes out. */
+    private String accountName(RiskProfile profile) {
+        try {
+            return credentialRepo.findById(profile.getCredentialId())
+                .map(c -> "Binance " + c.getMode().name().toLowerCase(java.util.Locale.ROOT)).orElse("crypto");
+        } catch (RuntimeException e) {
+            return "crypto";
+        }
     }
 
     private void resetDailyCounterIfNewDay(RiskProfile profile) {

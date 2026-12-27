@@ -7,7 +7,7 @@ import { LiveDataService } from '../../services/live-data.service';
 import { TaEngineService } from '../../services/ta-engine.service';
 import { CurrencyService } from '../../services/currency.service';
 import { displaySymbol, yahooStockTicker } from '../../shared/symbols';
-import { isAwayFromLive, scrollToLive } from '../../shared/chart-live';
+import { fitPrices, isAwayFromLive, scrollToLive } from '../../shared/chart-live';
 import { MarketHoursService } from '../../services/market-hours.service';
 import { Subscription } from 'rxjs';
 
@@ -312,6 +312,7 @@ export class StockChartComponent implements OnChanges, AfterViewInit, OnDestroy 
         this.candleSer!.setData(this.candles.map(c=>({time:c.time as Time,open:c.open,high:c.high,low:c.low,close:c.close})));
         this.drawEmas();
         this.chart!.timeScale().fitContent();
+        fitPrices(this.chart);
         this.drawTradeLevels();
         this.loading = false;
         this.startLive();

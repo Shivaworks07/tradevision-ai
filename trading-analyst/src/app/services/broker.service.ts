@@ -59,6 +59,8 @@ export interface RiskProfile {
   correlationGroups: Record<string, string[]>;
   correlationGroupCaps: Record<string, number>;
   tradingHalted: boolean; haltReason: string;
+  /** Paused after too many losing trades in a row: no new buys, though nothing else is halted. */
+  autoTradeHalted: boolean; autoTradeHaltReason: string;
   liveAutoTradeAuthorized: boolean;
 }
 

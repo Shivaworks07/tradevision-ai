@@ -135,16 +135,19 @@
           }
 
           <!-- Gold prices -->
-          @if (goldUsd > 0 && usdInr > 0) {
+          @if (gold; as g) {
             <div class="gold-prices">
-              <div class="gp-label">GOLD TODAY
-                <span [class.up]="goldChange>=0" [class.dn]="goldChange<0">
-                  {{goldChange >= 0 ? '+' : ''}}{{goldChange | number:'1.2-2'}}%
+              <div class="gp-label">{{g.title}}
+                <span [class.up]="g.changePct>=0" [class.dn]="g.changePct<0">
+                  {{g.changePct >= 0 ? '+' : ''}}{{g.changePct | number:'1.2-2'}}%
                 </span>
               </div>
-              <div class="gp-row"><span class="gp-k">24K</span><span class="gp-val">{{fmtGold(gold24kInr10g)}}<span class="gp-unit">/10g</span></span></div>
-              <div class="gp-row"><span class="gp-k">22K</span><span class="gp-val">{{fmtGold(gold22kInr10g)}}<span class="gp-unit">/10g</span></span></div>
-              <div class="gp-row"><span class="gp-k">18K</span><span class="gp-val">{{fmtGold(gold18kInr10g)}}<span class="gp-unit">/10g</span></span></div>
+              <div class="gp-row"><span class="gp-k">24K</span><span class="gp-val">{{fmtGold(g.k24)}}<span class="gp-unit">/10g</span></span></div>
+              <div class="gp-row"><span class="gp-k">22K</span><span class="gp-val">{{fmtGold(g.k22)}}<span class="gp-unit">/10g</span></span></div>
+              <div class="gp-row"><span class="gp-k">18K</span><span class="gp-val">{{fmtGold(g.k18)}}<span class="gp-unit">/10g</span></span></div>
+              <div class="gp-note">Before GST and making charges.
+                @if (g.sourceUrl) { Source: <a [href]="g.sourceUrl" target="_blank" rel="noopener">{{g.source}}</a> } @else { Worked out from the world price. }
+              </div>
             </div>
           }
         </div>

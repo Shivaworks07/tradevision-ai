@@ -26,7 +26,7 @@ import { CallHistoryComponent } from '../call-history/call-history.component';
 import { FearGreedComponent } from '../fear-greed/fear-greed.component';
 import { SignalAlertService } from '../../services/signal-alert.service';
 import { binancePair } from '../../shared/symbols';
-import { isAwayFromLive, scrollToLive } from '../../shared/chart-live';
+import { fitPrices, isAwayFromLive, scrollToLive } from '../../shared/chart-live';
 import { CryptoAnalysisService } from '../../services/crypto-analysis.service';
 import { CryptoScannerComponent } from '../crypto-scanner/crypto-scanner.component';
 import { CryptoScanHit } from '../../services/crypto-scanner.service';
@@ -274,6 +274,7 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
         this.cdr.markForCheck();
       }
     });
+    effect(() => { this.currency.currency(); fitPrices(this.chart); });
   }
 
   ngOnInit() {
@@ -613,6 +614,7 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
 
   resetZoom() {
     this.userHasZoomed = false;
+    fitPrices(this.chart);
     this.chart?.timeScale().fitContent();
   }
 
@@ -700,6 +702,7 @@ export class CryptoTerminalComponent implements OnInit, OnDestroy, AfterViewInit
           return;
         }
         this.candles = base;
+        fitPrices(this.chart, this.rsiChart, this.macdChart);
         this.rebuildChart();
         this.updateRSIChart();
         this.updateMACDChart();

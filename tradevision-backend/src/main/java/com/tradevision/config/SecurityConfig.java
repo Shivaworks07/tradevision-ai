@@ -121,6 +121,7 @@ public class SecurityConfig {
                     "/api/feedback",
                     "/api/news/**",             // public news feed
                     "/api/ipo/**",              // public live IPO feed
+                    "/api/gold-rate",           // India's gold rate on the first page
                     "/api/stocks/symbols/**",   // public NSE symbol search
                     "/actuator/health/**",
                     // springdoc/Swagger UI is not used in this deployment, so no

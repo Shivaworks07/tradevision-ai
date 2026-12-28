@@ -134,6 +134,19 @@ class MarketDataQualityServiceTest {
     }
 
     @Test
+    @DisplayName("lastPriceJump: the candle after which the price history is clean again, so exactly then the coin passes")
+    void lastPriceJump_isTheCandleThatMustLeave() {
+        List<Candle> candles = cleanCandles(40);
+        Candle c = candles.get(10);
+        candles.set(10, new Candle(c.time(), 100, 131, 99, 130, 1000));   // up in candle 10, back down in candle 11
+
+        assertThat(MarketDataQualityService.lastPriceJump(candles)).isEqualTo(Instant.ofEpochMilli(candles.get(11).time()));
+        assertThat(MarketDataQualityService.lastPriceJump(candles.subList(10, 40))).isNotNull();
+        assertThat(MarketDataQualityService.lastPriceJump(candles.subList(11, 40))).isNull();
+        assertThat(MarketDataQualityService.lastPriceJump(cleanCandles(40))).isNull();
+    }
+
+    @Test
     @DisplayName("checkVolumeAnomaly (via isMarketSafeToTrade): the latest candle's volume at 20x the recent average is flagged")
     void volumeAnomaly_detected() {
         List<Candle> candles = cleanCandles(30);

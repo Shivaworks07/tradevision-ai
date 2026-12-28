@@ -78,13 +78,32 @@ class ScanActivityServiceTest {
     @Test
     @DisplayName("plainQualityNote: data-check reasons in plain words, each said once")
     void plainQualityNote() {
-        String note = ScanActivityService.plainQualityNote(java.util.List.of(
+        String note = plain(
             "Order book depth imbalance: bid/ask ratio 63.2x within the top 20 levels (bid qty 75.2260, ask qty 1.1901) — possible thin or one-sided liquidity",
             "Spread too wide: 0.900% (bid 1, ask 2) exceeds the 0.50% threshold",
-            "Spread too wide: 0.950% (bid 1, ask 2) exceeds the 0.50% threshold"));
+            "Spread too wide: 0.950% (bid 1, ask 2) exceeds the 0.50% threshold");
         assertThat(note).isEqualTo("Skipped this time: buyers and sellers are very lopsided right now (thin trading); "
             + "the gap between the buy and sell price is too wide. It checks again every minute.");
-        assertThat(ScanActivityService.plainQualityNote(java.util.List.of("Something new"))).contains("Something new");
+        assertThat(plain("Something new")).contains("Something new");
+    }
+
+    private static String plain(String... issues) {
+        return ScanActivityService.plainQualityNote(java.util.List.of(issues), null, java.time.Duration.ZERO);
+    }
+
+    @Test
+    @DisplayName("plainQualityNote: a price jump says until when the coin is skipped, in Indian time, not that it passes in a minute")
+    void plainQualityNote_priceJump() {
+        var jump = java.time.Instant.parse("2026-12-23T08:00:00Z");
+        var history = java.time.Duration.ofHours(299);
+        String issue = "Abnormal single-candle price jump at index 12: 24.0% (prev close 49000.0000, this close 60760.0000)";
+
+        String only = "Skipped until about 5 Jan, 12:30 AM: the price jumped abnormally in one candle on 23 Dec, 1:30 PM. "
+            + "The bot's calls could be wrong while that candle is in the price history it reads.";
+        // The price going up and back down again is two jumps, said once.
+        assertThat(ScanActivityService.plainQualityNote(java.util.List.of(issue, issue), jump, history)).isEqualTo(only);
+        assertThat(ScanActivityService.plainQualityNote(java.util.List.of(issue, "Volume anomaly on the most recent candle: 12.0x"), jump, history))
+            .isEqualTo(only + " Also: trading spiked abnormally on the latest candle.");
     }
 
     @Test

@@ -520,7 +520,8 @@ public class AutonomousScannerService {
             log.info("Autonomous scan: skipping {} ({}) — market data quality check failed: {}",
                 symbol, credential.getMode(), String.join("; ", quality.issues()));
             scanActivity.recordProblem(profile.getCredentialId(), symbol, scanInterval,
-                ScanActivityService.plainQualityNote(quality.issues()));
+                ScanActivityService.plainQualityNote(quality.issues(), MarketDataQualityService.lastPriceJump(candles),
+                    java.time.Duration.ofSeconds(timeframeToSeconds(scanInterval) * (CANDLE_LIMIT - 1))));
             return;
         }
 

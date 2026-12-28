@@ -2,10 +2,14 @@ package com.tradevision.service;
 
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
@@ -99,10 +103,22 @@ public class ScanActivityService {
         activity(credentialId).coins.put(key(symbol, timeframe), new CoinCall(symbol, timeframe, null, null, Instant.now(), null, note));
     }
 
-    /** A failed data check in plain words, for the screen. The detailed reasons stay in the server log. */
-    public static String plainQualityNote(List<String> issues) {
+    private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("d MMM, h:mm a", Locale.ENGLISH).withZone(ZoneId.of("Asia/Kolkata"));
+    private static final String PRICE_JUMP = "the price jumped abnormally in one candle";
+
+    /**
+     * A failed data check in plain words, for the screen. The detailed reasons stay in the server log.
+     * Most problems pass by themselves, but a price jump ({@code jumpAt}, null for none) keeps the coin out
+     * for {@code history}: until its candle has left the price history that each check reads.
+     */
+    public static String plainQualityNote(List<String> issues, Instant jumpAt, Duration history) {
         Set<String> plain = new java.util.LinkedHashSet<>();
         for (String issue : issues == null ? List.<String>of() : issues) plain.add(plainQualityIssue(issue));
+        if (jumpAt != null && plain.remove(PRICE_JUMP)) {
+            return "Skipped until about " + WHEN.format(jumpAt.plus(history)) + ": the price jumped abnormally in one candle on "
+                + WHEN.format(jumpAt) + ". The bot's calls could be wrong while that candle is in the price history it reads."
+                + (plain.isEmpty() ? "" : " Also: " + String.join("; ", plain) + ".");
+        }
         if (plain.isEmpty()) plain.add("the price data didn't pass a check");
         return "Skipped this time: " + String.join("; ", plain) + ". It checks again every minute.";
     }
@@ -113,7 +129,7 @@ public class ScanActivityService {
         if (issue.startsWith("Duplicate candle") || issue.startsWith("Out-of-order")) return "the exchange sent muddled price history";
         if (issue.contains("gap(s) detected")) return "there are gaps in the price history";
         if (issue.startsWith("Most recent candle is")) return "the latest prices are out of date";
-        if (issue.startsWith("Abnormal single-candle price jump")) return "the price jumped abnormally in one candle";
+        if (issue.startsWith("Abnormal single-candle price jump")) return PRICE_JUMP;
         if (issue.startsWith("Volume anomaly")) return "trading spiked abnormally on the latest candle";
         if (issue.startsWith("Spread too wide")) return "the gap between the buy and sell price is too wide";
         if (issue.startsWith("Could not verify spread")) return "couldn't check the gap between the buy and sell price";

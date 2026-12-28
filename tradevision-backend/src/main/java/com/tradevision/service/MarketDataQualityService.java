@@ -116,12 +116,24 @@ public class MarketDataQualityService {
         }
     }
 
+    /** When the newest abnormal price jump in these candles happened (its candle's open time); null when there is none. */
+    static Instant lastPriceJump(List<Candle> candles) {
+        for (int i = candles.size() - 1; i > 0; i--)
+            if (jumpPercent(candles, i) > MAX_SINGLE_CANDLE_JUMP_PERCENT) return Instant.ofEpochMilli(candles.get(i).time());
+        return null;
+    }
+
+    /** How far candle i closed from the one before it, in percent. */
+    private static double jumpPercent(List<Candle> candles, int i) {
+        double prevClose = candles.get(i - 1).close();
+        return prevClose <= 0 ? 0 : Math.abs((candles.get(i).close() - prevClose) / prevClose) * 100.0;
+    }
+
     private void checkPriceJumps(List<Candle> candles, List<String> issues) {
         for (int i = 1; i < candles.size(); i++) {
             double prevClose = candles.get(i - 1).close();
             double currClose = candles.get(i).close();
-            if (prevClose <= 0) continue;
-            double changePercent = Math.abs((currClose - prevClose) / prevClose) * 100.0;
+            double changePercent = jumpPercent(candles, i);
             if (changePercent > MAX_SINGLE_CANDLE_JUMP_PERCENT) {
                 issues.add(String.format("Abnormal single-candle price jump at index %d: %.1f%% (prev close %.4f, this close %.4f)",
                     i, changePercent, prevClose, currClose));

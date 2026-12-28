@@ -33,6 +33,7 @@ public class GoldRateService {
     private static final ZoneId INDIA = ZoneId.of("Asia/Kolkata");
     private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("MMM d, uuuu", Locale.ENGLISH);
     private static final Pattern CELL = Pattern.compile("<t[dh][^>]*>(.*?)</t[dh]>", Pattern.DOTALL);
+    private static final Pattern PRICE = Pattern.compile("₹\\s*([\\d,]+)");
     private static final Pattern PRICE_AND_CHANGE = Pattern.compile("₹\\s*([\\d,]+)\\s*\\(([+-]?[\\d,]+)\\)");
 
     /** Rupees for 10 grams; {@code changePct} is 24K against the day before. */
@@ -71,7 +72,7 @@ public class GoldRateService {
         List<String> day = rows(page, "Gold Rate in India for Last 10 Days").stream()
             .filter(r -> r.size() == 3 && PRICE_AND_CHANGE.matcher(r.get(1)).find()).findFirst()
             .orElseThrow(() -> new IllegalStateException("no daily rate on the page"));
-        double k24 = number(ten.get(1)), k22 = number(ten.get(2)), k18 = number(ten.get(3));
+        double k24 = price(ten.get(1)), k22 = price(ten.get(2)), k18 = price(ten.get(3));
         Matcher m = PRICE_AND_CHANGE.matcher(day.get(1));
         m.find();
         double gram = number(m.group(1)), change = number(m.group(2));
@@ -82,6 +83,13 @@ public class GoldRateService {
     }
 
     private static boolean near(double a, double b) { return Math.abs(a / b - 1) < 0.01; }
+
+    /** The price in a cell; on a day it moved, the change follows it: "₹1,25,950 (-1,310)". */
+    private static double price(String cell) {
+        Matcher m = PRICE.matcher(cell);
+        if (!m.find()) throw new IllegalStateException("no price in: " + cell);
+        return number(m.group(1));
+    }
 
     private static double number(String s) { return Double.parseDouble(s.replaceAll("[^\\d.-]", "")); }
 

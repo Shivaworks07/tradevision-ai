@@ -41,6 +41,19 @@ class GoldRateServiceTest {
         assertThat(GoldRateService.parse(page(TEN, day("Dec 5, 2026", "12,726", "-115"))).changePct()).isCloseTo(-0.8956, within(0.0001));
     }
 
+    @Test @DisplayName("On a day the price moved, the change beside each price isn't read as part of it")
+    void parse_priceMoved() {
+        String span = " <span class=\"red-span gr-delta-down\"> (%s) </span> </td> ";
+        String ten = "<tr> <td>10</td> <td> &#x20b9;1,25,950" + span.formatted("-1,310") + "<td> &#x20b9;1,15,450" + span.formatted("-1,200")
+            + "<td> &#x20b9;94,460" + span.formatted("-980") + "</tr>";
+
+        for (String page : new String[] { page(ten, day("Dec 28, 2026", "12,595", "-131")), page(ten.replace("-", "+"), day("Dec 28, 2026", "12,595", "+131")) }) {
+            GoldRate r = GoldRateService.parse(page);
+            assertThat(new double[] { r.k24(), r.k22(), r.k18() }).containsExactly(125950, 115450, 94460);
+        }
+        assertThat(GoldRateService.parse(page(ten, day("Dec 28, 2026", "12,595", "-131"))).changePct()).isCloseTo(-1.0294, within(0.0001));
+    }
+
     @Test @DisplayName("A page that has changed gives no price rather than a wrong one")
     void parse_changedPage_throws() {
         String ok = day("Dec 27, 2026", "12,726", "0");

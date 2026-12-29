@@ -167,8 +167,9 @@ public class WeeklyReportService {
 
         out.append("\nSTOCK BOT (").append(live ? "live" : "paper").append(")\n");
         if (thatWeek.isEmpty()) out.append("  That week: no trades closed.\n");
-        closedLine(out, "Swing", thatWeek.stream().filter(t -> !t.isIntraday()).toList());
+        closedLine(out, "Swing", thatWeek.stream().filter(StockBotTrade::isSwing).toList());
         closedLine(out, "Intraday", thatWeek.stream().filter(StockBotTrade::isIntraday).toList());
+        closedLine(out, "Monthly", thatWeek.stream().filter(StockBotTrade::isMonthly).toList());
 
         double net = closed.stream().mapToDouble(WeeklyReportService::closedNet).sum();
         boolean pricesOk = true;

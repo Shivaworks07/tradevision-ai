@@ -186,6 +186,9 @@ class StockBotIndexAndClaimIntegrationTest {
         run.setLastRunChecks(List.of(new StockBotAccount.RunCheck("INFO", "ok")));
         run.setDayLogDate("2026-12-23");
         run.setDayLog(List.of(new StockBotAccount.DayCheck("INFO", "ok", java.time.Instant.EPOCH, java.time.Instant.EPOCH, 1)));
+        run.setMonthlyPickedOn("2026-12-22");
+        run.setMonthlyBuyOn("2026-12-23");
+        run.setMonthlyToBuy(List.of(new StockBotAccount.MonthlyPick("SBIN", "INE062A01020", 4)));
         accounts.saveRun(run);
 
         StockBotAccount after = accounts.findByUserId("halt-user").orElseThrow();
@@ -195,10 +198,25 @@ class StockBotIndexAndClaimIntegrationTest {
         assertThat(after.getLastRunChecks()).extracting(StockBotAccount.RunCheck::getText).containsExactly("ok");
         assertThat(after.getDayLogDate()).isEqualTo("2026-12-23");
         assertThat(after.getDayLog()).extracting(StockBotAccount.DayCheck::getRuns).containsExactly(1);
+        assertThat(after.getMonthlyPickedOn()).isEqualTo("2026-12-22");
+        assertThat(after.getMonthlyBuyOn()).isEqualTo("2026-12-23");
+        assertThat(after.getMonthlyToBuy()).containsExactly(new StockBotAccount.MonthlyPick("SBIN", "INE062A01020", 4));
 
         after.setBotEnabled(true);
         accounts.save(after);
         accounts.pause(after.getId());
         assertThat(accounts.findByUserId("halt-user").orElseThrow().isBotEnabled()).isFalse();
+    }
+
+    @Autowired private com.tradevision.repository.StoredPriceDayRepository priceDays;
+
+    @Test
+    void theMonthlyPicksFindTheNewestStoredPricesAndCountTradingDays() {
+        for (String day : List.of("2026-12-21", "2026-12-23", "2026-12-18", "2026-12-22")) {
+            priceDays.save(new com.tradevision.model.StoredPriceDay(day, new byte[0]));
+        }
+        assertThat(priceDays.findFirstByOrderByDayDesc().orElseThrow().getDay()).isEqualTo("2026-12-23");
+        assertThat(priceDays.countByDayGreaterThan("2026-12-18")).isEqualTo(3);
+        assertThat(priceDays.countByDayGreaterThan("2026-12-23")).isZero();
     }
 }

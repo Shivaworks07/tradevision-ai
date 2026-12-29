@@ -17,6 +17,7 @@ import java.io.UncheckedIOException;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 
@@ -43,6 +44,11 @@ class NsePriceStore {
         return repository.findByDayLessThanEqualOrderByDayDesc(last.toString(), Limit.of(count)).reversed().stream()
             .map(d -> unpack(LocalDate.parse(d.getDay()), d.getData())).toList();
     }
+
+    Optional<LocalDate> newest() { return repository.findFirstByOrderByDayDesc().map(d -> LocalDate.parse(d.getDay())); }
+
+    /** Stored trading days after {@code day}. */
+    int daysAfter(String day) { return repository.countByDayGreaterThan(day); }
 
     void forgetBefore(LocalDate day) { repository.deleteByDayLessThan(day.toString()); }
 

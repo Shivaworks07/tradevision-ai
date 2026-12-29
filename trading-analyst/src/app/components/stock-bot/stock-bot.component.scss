@@ -72,8 +72,14 @@
     padding:10px 12px 0;margin-left:12px;border-left:2px solid var(--tv-line);
     > .sb-sub { grid-column:1 / -1;margin:0; } }
   .sb-style-fields .sb-sub { font-weight:500; }
+  .sb-style-fields > .full { grid-column:1 / -1; }
+  .sb-style-fields p { margin:0;line-height:1.55; }
+  .sb-style-fields .sb-monthly-now { font-size:12.5px;color:var(--tv-text-1); }
 }
-.sb-sub-inline { font-size:11px;color:var(--tv-text-2);margin-left:4px; }
+.sb-filter { display:flex;gap:6px;flex-wrap:wrap;
+  button { min-height:32px;padding:0 12px;border-radius:999px;border:1px solid var(--tv-line-2);background:transparent;color:var(--tv-text-2);font:inherit;font-size:12px;font-weight:700;cursor:pointer;
+    &:hover { border-color:var(--tv-cyan); }
+    &[aria-pressed=true] { color:var(--tv-cyan);border-color:var(--tv-cyan);background:color-mix(in srgb, var(--tv-cyan) 12%, transparent); } } }
 .sb-by-style { list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--tv-text-2);
   b { color:var(--tv-text-1);margin-right:4px; } .pos, .neg { white-space:nowrap; } .pos { color:var(--tv-green); } .neg { color:var(--tv-red); } }
 .sb-mode { border:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:10px;
@@ -131,7 +137,8 @@ label.sb-weekly { display:flex;flex-direction:row;align-items:center;justify-con
   &.live { color:var(--tv-gold);border-color:color-mix(in srgb, var(--tv-gold) 50%, transparent); }
   &.halt { color:var(--tv-red);border-color:color-mix(in srgb, var(--tv-red) 50%, transparent); }
   &.scan { color:var(--tv-cyan);border-color:color-mix(in srgb, var(--tv-cyan) 50%, transparent); }
-  &.intraday { color:var(--tv-purple-text);border-color:color-mix(in srgb, var(--tv-purple-text) 50%, transparent); } }
+  &.intraday { color:var(--tv-purple-text);border-color:color-mix(in srgb, var(--tv-purple-text) 50%, transparent); }
+  &.monthly { color:var(--tv-green);border-color:color-mix(in srgb, var(--tv-green) 50%, transparent); } }
 .sb-sub { display:block;margin-top:3px;font-size:11px;color:var(--tv-text-2);white-space:normal;
   &.pos { color:var(--tv-green); }
   &.neg { color:var(--tv-red); } }

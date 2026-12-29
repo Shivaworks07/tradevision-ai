@@ -3,11 +3,16 @@ import { HttpClient } from '@angular/common/http';
 import { Observable, map } from 'rxjs';
 import { environment } from '../../environments/environment';
 
+export type StockBotStyle = 'SWING' | 'INTRADAY' | 'MONTHLY';
+
 export interface StockBotTrade {
   id: string;
   live: boolean;
-  /** SWING (held for days, daily candles) or INTRADAY (5m/15m candles, sold the same day). Missing on old trades: swing. */
-  style?: 'SWING' | 'INTRADAY';
+  /** SWING (held for days, daily candles), INTRADAY (5m/15m candles, sold the same day) or MONTHLY (one of the trained
+   *  model's 20 best stocks; no stop or target). Missing on old trades: swing. */
+  style?: StockBotStyle;
+  /** Monthly trades: the last picks dropped this stock, and it is sold at the next chance. */
+  leaving?: boolean;
   /** The candle size the call was made on: 1d, 5m or 15m. */
   interval?: string;
   symbol: string;
@@ -20,7 +25,7 @@ export interface StockBotTrade {
   signal: string;
   /** How an intraday trade was chosen: an opening-range BREAKOUT (no confidence score) or the signal engine's buy call. */
   setup?: 'BREAKOUT' | 'SIGNAL';
-  source?: 'STARRED' | 'NIFTY100';
+  source?: 'STARRED' | 'NIFTY100' | 'MODEL';
   /** PENDING: buy sent, waiting for Angel One. CLOSING: sell sent, waiting for Angel One. */
   status: 'PENDING' | 'OPEN' | 'CLOSING' | 'CLOSED' | 'FAILED';
   requestedQuantity?: number;
@@ -31,7 +36,7 @@ export interface StockBotTrade {
   exitPriceEstimated?: boolean;
   /** Set when the bot could not tell what happened at Angel One and stopped acting on this trade. */
   needsReview?: boolean;
-  exitReason?: 'TARGET' | 'STOP' | 'SIGNAL' | 'MANUAL' | 'BROKER_STOP' | 'SQUARE_OFF';
+  exitReason?: 'TARGET' | 'STOP' | 'SIGNAL' | 'MANUAL' | 'BROKER_STOP' | 'SQUARE_OFF' | 'REPICK';
   exitPrice?: number;
   pnl?: number;
   gttRuleId?: string;
@@ -75,8 +80,18 @@ export interface StockBotView {
   /** IST times: no new intraday buys from intradayLastBuy; every intraday trade is sold from squareOffAt. */
   intradayLastBuy?: string;
   squareOffAt?: string;
-  /** The most open trades either style may be set to. */
+  /** The most open trades swing or intraday may be set to. */
   maxOpenTradesLimit?: number;
+  /** Monthly picks: the trained model's 20 best stocks, picked again every 20 trading days. Paper mode only. */
+  monthlyEnabled?: boolean;
+  monthlyPerStockInr?: number;
+  monthlyStocks?: number;
+  /** The trading day whose close the last picks were made from (IST date). */
+  monthlyPickedOn?: string;
+  /** Trading days until the next picks; 0 when they are due. */
+  monthlyNextPickIn?: number;
+  /** Picked but not bought yet: no price, or no sellers. Tried again until the day ends. */
+  monthlyToBuy?: string[];
   watchList: 'STARRED' | 'STARRED_NIFTY100';
   scanSize: number;
   /** Market filters, each off until turned on: no buys while NIFTY is below its 50-day average;
@@ -104,7 +119,7 @@ export interface StockBotView {
   /** Estimated Angel One charges on each closed trade, by trade id. */
   tradeCharges?: Record<string, number>;
   summary: StockBotSummary;
-  summaryByStyle?: { SWING: StockBotSummary; INTRADAY: StockBotSummary };
+  summaryByStyle?: { SWING: StockBotSummary; INTRADAY: StockBotSummary; MONTHLY?: StockBotSummary };
 }
 
 export interface StockBotSummary {
@@ -130,6 +145,8 @@ export interface StockBotSettings {
   intradayBreadthFilter?: boolean;
   intradayVwapFilter?: boolean;
   intradayHourTrendFilter?: boolean;
+  monthlyEnabled?: boolean;
+  monthlyPerStockInr?: number;
   watchList?: 'STARRED' | 'STARRED_NIFTY100';
   niftyTrendFilter?: boolean;
   strengthFilter?: boolean;

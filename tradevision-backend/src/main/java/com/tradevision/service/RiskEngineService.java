@@ -88,6 +88,7 @@ public class RiskEngineService {
                 && profile.getDailyRealizedLossQuote() != null
                 && profile.getDailyRealizedLossQuote().compareTo(profile.getDailyLossLimitQuote()) >= 0) {
             haltForDailyLoss(profile);
+            tellDailyLossHalt(profile, profile.getDailyRealizedLossQuote());
             return RiskCheckResult.reject("Daily loss limit reached — auto-trading halted for today.");
         }
 
@@ -229,6 +230,7 @@ public class RiskEngineService {
         if (realized.add(openLossQuote).compareTo(limit) >= 0) {
             haltForDailyLoss(profile, "Daily loss limit reached on " + today() + " (realised " + realized.toPlainString()
                 + " + open positions " + openLossQuote.toPlainString() + ", limit " + limit.toPlainString() + ")");
+            tellDailyLossHalt(profile, realized.add(openLossQuote));
         }
     }
 
@@ -261,6 +263,8 @@ public class RiskEngineService {
         if (updated.getDailyLossLimitQuote() != null && updated.getDailyLossLimitQuote().signum() > 0
                 && updated.getDailyRealizedLossQuote().compareTo(updated.getDailyLossLimitQuote()) >= 0) {
             haltForDailyLoss(profile);
+            // Another trade that closes at a loss after the bot has already stopped is not news.
+            if (!updated.isTradingHalted()) tellDailyLossHalt(profile, updated.getDailyRealizedLossQuote());
         }
     }
 
@@ -364,5 +368,24 @@ public class RiskEngineService {
             new Query(where("id").is(profile.getId())),
             new Update().set("tradingHalted", true).inc("safetyStateVersion", 1).set("haltReason", profile.getHaltReason()).set("updatedAt", profile.getUpdatedAt()),
             RiskProfile.class);
+    }
+
+    private static final java.time.format.DateTimeFormatter DAY_TIME =
+        java.time.format.DateTimeFormatter.ofPattern("d MMM, h:mm a", java.util.Locale.ENGLISH);
+
+    /** Tells the user why the bot stopped. Without this, a halt with no trade open showed only on the page. */
+    private void tellDailyLossHalt(RiskProfile profile, BigDecimal lost) {
+        String nextDay = today().plusDays(1).atStartOfDay(java.time.ZoneId.of(tradingDayZone))
+            .withZoneSameInstant(java.time.ZoneId.of("Asia/Kolkata")).format(DAY_TIME);
+        alerts.send(profile.getUserId(), "Crypto bot stopped: daily loss limit",
+            "Today's losses on your " + accountName(profile) + " account reached " + amount(lost) + ", and your daily limit is "
+                + amount(profile.getDailyLossLimitQuote()) + ", so the bot has stopped buying. It still looks after open trades. "
+                + "To let it buy again, press Resume on the Bot Connection page after " + nextDay
+                + " (IST), when the count starts again. Resumed before that, it stops again at the next buy.",
+            "/app/broker", "bot-daily-loss-" + profile.getCredentialId());
+    }
+
+    private static String amount(BigDecimal v) {
+        return v.setScale(2, java.math.RoundingMode.HALF_UP).stripTrailingZeros().toPlainString();
     }
 }

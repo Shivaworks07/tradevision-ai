@@ -365,6 +365,31 @@ class RiskEngineServiceTest {
     }
 
     @Test
+    @DisplayName("daily loss limit: the user is told once why the bot stopped, and when it can start again")
+    void dailyLossHalt_tellsTheUserOnce() {
+        RiskProfile p = profile();
+        p.setDailyLossLimitQuote(BigDecimal.valueOf(100));
+        RiskProfile postIncrement = profile();
+        postIncrement.setDailyLossLimitQuote(BigDecimal.valueOf(100));
+        postIncrement.setDailyRealizedLossQuote(new BigDecimal("110.5000"));
+        stubFindAndModify(postIncrement);
+
+        riskEngine.recordRealizedLoss(p, BigDecimal.valueOf(50));
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        verify(alerts).send(eq(p.getUserId()), eq("Crypto bot stopped: daily loss limit"), body.capture(), eq("/app/broker"),
+            eq("bot-daily-loss-" + p.getCredentialId()));
+        assertThat(body.getValue()).contains("reached 110.5, and your daily limit is 100,").contains("press Resume")
+            .containsPattern("after \\d+ \\w{3}, 5:30 AM \\(IST\\)");   // midnight UTC, when the count starts again
+
+        // The bot has stopped; another open trade then closes at a loss too, and a buy call is refused.
+        postIncrement.setTradingHalted(true);
+        riskEngine.recordRealizedLoss(p, BigDecimal.valueOf(5));
+        riskEngine.check(p, "BTCUSDT", BigDecimal.valueOf(10));
+        riskEngine.enforceDailyLoss(p, BigDecimal.valueOf(5));
+        verify(alerts).send(any(), any(), any(), any(), any());
+    }
+
+    @Test
     @DisplayName("recordRealizedLoss: a gain (non-positive 'loss' argument) is ignored, never subtracted")
     void recordRealizedLoss_ignoresNonPositiveAmount() {
         RiskProfile p = profile();

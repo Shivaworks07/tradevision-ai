@@ -55,7 +55,8 @@ import java.util.function.Function;
  * Two trading styles, each with its own switch and limits: swing (the above, on daily candles,
  * held for days) and intraday (on 5- or 15-minute candles, bought until 2:45 PM and always sold
  * from 3:15 PM; paper mode only for now). One stock is held by one trade at a time, whatever its
- * style, and the daily loss limit covers both.
+ * style, and the daily loss limit covers both. Monthly trades (paper only) are a third, separate
+ * pot with its own rules: see {@link StockBotMonthly}.
  *
  * Long-only NSE delivery (CNC). Paper mode records the trades at the quoted price and needs no
  * broker. Live mode places market orders through Angel One, then a GTT stop-loss there, so the
@@ -136,6 +137,12 @@ public class StockBotService {
     @org.springframework.beans.factory.annotation.Autowired
     void setCalibration(CallCalibrationService calibration) { this.calibration = calibration; }
 
+    /** Null in tests that don't cover monthly trades. */
+    private StockBotMonthly monthly;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    void setMonthly(StockBotMonthly monthly) { this.monthly = monthly; }
+
     void setClock(Clock clock) { this.clock = clock; orders.setClock(clock); }
 
     ZonedDateTime now() { return ZonedDateTime.now(clock).withZoneSameInstant(IST); }
@@ -150,7 +157,20 @@ public class StockBotService {
                                   Boolean skipLosingSetups, Boolean swingEnabled, Boolean intradayEnabled,
                                   String intradayInterval, Double intradayMaxPerTradeInr, Integer intradayMaxOpenTrades,
                                   Integer intradayMinConfidence, String intradayEntry, Boolean intradayBreadthFilter,
-                                  Boolean intradayVwapFilter, Boolean intradayHourTrendFilter) {
+                                  Boolean intradayVwapFilter, Boolean intradayHourTrendFilter,
+                                  Boolean monthlyEnabled, Double monthlyPerStockInr) {
+        public SettingsRequest(Boolean botEnabled, Boolean live, Double maxPerTradeInr, Integer maxOpenTrades,
+                               Integer minConfidence, Double dailyLossLimitInr, String pin, String watchList, String otp,
+                               Boolean niftyTrendFilter, Boolean strengthFilter, Boolean liquidityFilter, Boolean eventDayPause,
+                               Boolean skipLosingSetups, Boolean swingEnabled, Boolean intradayEnabled,
+                               String intradayInterval, Double intradayMaxPerTradeInr, Integer intradayMaxOpenTrades,
+                               Integer intradayMinConfidence, String intradayEntry, Boolean intradayBreadthFilter,
+                               Boolean intradayVwapFilter, Boolean intradayHourTrendFilter) {
+            this(botEnabled, live, maxPerTradeInr, maxOpenTrades, minConfidence, dailyLossLimitInr, pin, watchList, otp,
+                niftyTrendFilter, strengthFilter, liquidityFilter, eventDayPause, skipLosingSetups, swingEnabled, intradayEnabled,
+                intradayInterval, intradayMaxPerTradeInr, intradayMaxOpenTrades, intradayMinConfidence, intradayEntry,
+                intradayBreadthFilter, intradayVwapFilter, intradayHourTrendFilter, null, null);
+        }
         public SettingsRequest(Boolean botEnabled, Boolean live, Double maxPerTradeInr, Integer maxOpenTrades,
                                Integer minConfidence, Double dailyLossLimitInr, String pin, String watchList, String otp,
                                Boolean niftyTrendFilter, Boolean strengthFilter, Boolean liquidityFilter, Boolean eventDayPause,
@@ -186,10 +206,17 @@ public class StockBotService {
         });
     }
 
+    /** Trades the totals are worked out from, and how many ended ones the screen lists. */
+    static final int TRADES_COUNTED = 2000, ENDED_SHOWN = 100;
+
     /** What the screen shows: everything except the secrets. */
     public Map<String, Object> view(String userId) {
         StockBotAccount a = account(userId);
-        List<StockBotTrade> recent = trades.findByUserIdOrderByOpenedAtDesc(userId, PageRequest.of(0, 100));
+        List<StockBotTrade> all = trades.findByUserIdOrderByOpenedAtDesc(userId, PageRequest.of(0, TRADES_COUNTED));
+        // Every open trade, however old: a monthly one can be held long after 100 newer ones came and went.
+        java.util.concurrent.atomic.AtomicInteger ended = new java.util.concurrent.atomic.AtomicInteger();
+        List<StockBotTrade> recent = all.stream()
+            .filter(t -> StockBotTrade.ACTIVE.contains(t.getStatus()) || ended.incrementAndGet() <= ENDED_SHOWN).toList();
         Map<String, Object> v = new LinkedHashMap<>();
         v.put("broker", a.getBroker());
         v.put("connected", a.hasCredentials());
@@ -216,6 +243,12 @@ public class StockBotService {
         v.put("intradayLastBuy", INTRADAY_LAST_BUY.toString());
         v.put("squareOffAt", SQUARE_OFF_AT.toString());
         v.put("maxOpenTradesLimit", MAX_OPEN_TRADES);
+        v.put("monthlyEnabled", a.isMonthlyEnabled());
+        v.put("monthlyPerStockInr", a.getMonthlyPerStockInr());
+        v.put("monthlyStocks", StockBotMonthly.STOCKS);
+        v.put("monthlyPickedOn", a.getMonthlyPickedOn());
+        v.put("monthlyNextPickIn", monthly == null ? 0 : monthly.nextPickIn(a));
+        v.put("monthlyToBuy", a.getMonthlyToBuy().stream().map(StockBotAccount.MonthlyPick::getSymbol).toList());
         v.put("niftyTrendFilter", a.isNiftyTrendFilter());
         v.put("strengthFilter", a.isStrengthFilter());
         v.put("liquidityFilter", a.isLiquidityFilter());
@@ -239,10 +272,11 @@ public class StockBotService {
         Map<String, Double> tradeCharges = new LinkedHashMap<>();
         for (StockBotTrade t : recent) if (StockBotTrade.CLOSED.equals(t.getStatus()) && t.getId() != null) tradeCharges.put(t.getId(), round2(charges(t)));
         v.put("tradeCharges", tradeCharges);
-        v.put("summary", summary(recent));
+        v.put("summary", summary(all));
         Map<String, Object> byStyle = new LinkedHashMap<>();
-        byStyle.put(StockBotTrade.SWING, summary(recent.stream().filter(t -> !t.isIntraday()).toList()));
-        byStyle.put(StockBotTrade.INTRADAY, summary(recent.stream().filter(StockBotTrade::isIntraday).toList()));
+        byStyle.put(StockBotTrade.SWING, summary(all.stream().filter(StockBotTrade::isSwing).toList()));
+        byStyle.put(StockBotTrade.INTRADAY, summary(all.stream().filter(StockBotTrade::isIntraday).toList()));
+        byStyle.put(StockBotTrade.MONTHLY, summary(all.stream().filter(StockBotTrade::isMonthly).toList()));
         v.put("summaryByStyle", byStyle);
         return v;
     }
@@ -366,6 +400,11 @@ public class StockBotService {
         if (req.intradayBreadthFilter() != null) a.setIntradayBreadthFilter(req.intradayBreadthFilter());
         if (req.intradayVwapFilter() != null) a.setIntradayVwapFilter(req.intradayVwapFilter());
         if (req.intradayHourTrendFilter() != null) a.setIntradayHourTrendFilter(req.intradayHourTrendFilter());
+        if (req.monthlyPerStockInr() != null) a.setMonthlyPerStockInr(range(req.monthlyPerStockInr(), 1_000, 200_000, "Monthly amount per stock"));
+        if (req.monthlyEnabled() != null) {
+            if (req.monthlyEnabled() && !a.isMonthlyEnabled()) a.setMonthlyPickedOn(null);   // pick on the next run
+            a.setMonthlyEnabled(req.monthlyEnabled());
+        }
         if (req.watchList() != null) {
             if (!StockBotAccount.WATCH_STARRED.equals(req.watchList())
                     && !StockBotAccount.WATCH_STARRED_NIFTY100.equals(req.watchList())) {
@@ -750,14 +789,14 @@ public class StockBotService {
         return sym -> cache.computeIfAbsent(interval + ":" + sym, k -> quotes.intraday(sym, interval)).filter(q -> fresh(q, now));
     }
 
-    /** The styles this account trades, swing first; a style's notes are prefixed only when both are on. */
+    /** The styles this account trades, swing first; swing's notes are prefixed only when another style is on too. */
     List<Style> styles(StockBotAccount a, Function<String, Optional<StockQuoteService.Quote>> daily,
                        Map<String, Optional<StockQuoteService.Quote>> cache, ZonedDateTime now) {
-        boolean both = a.isSwingEnabled() && a.isIntradayEnabled();
+        boolean several = a.isSwingEnabled() && (a.isIntradayEnabled() || a.isMonthlyEnabled());
         List<Style> list = new ArrayList<>();
         if (a.isSwingEnabled()) {
             list.add(new Style(StockBotTrade.SWING, "1d", a.getMaxPerTradeInr(), a.getMaxOpenTrades(), a.getMinConfidence(),
-                daily, both ? "Swing: " : ""));
+                daily, several ? "Swing: " : ""));
         }
         if (a.isIntradayEnabled()) {
             String iv = intervalOf(a);
@@ -773,7 +812,7 @@ public class StockBotService {
                                 ZonedDateTime now, RunNotes notes, Lease lease) {
         Map<String, Double> marks = new HashMap<>();   // trade id → the price the bot judged it on this run
         for (StockBotTrade t : trades.findByUserIdAndStatusIn(a.getUserId(), StockBotTrade.ACTIVE)) {
-            if (t.isLive() && s == null) continue;
+            if (t.isMonthly() || t.isLive() && s == null) continue;
             lease.require();
             try {
                 if (t.isNeedsReview()) {
@@ -788,6 +827,9 @@ public class StockBotService {
                 orders.note(t, "Could not check with Angel One (" + e.getMessage() + "); trying again on the next run.", lease);
             }
         }
+        StockBotMonthly.Run monthlyRun = new StockBotMonthly.Run(quote, syms -> prefetch(syms, cache),
+            () -> stoppedMeanwhile(a, notes), now, notes, lease);
+        if (monthly != null) monthly.follow(a, monthlyRun);
         if (!a.isBotEnabled()) {
             notes.block(a.getHaltedAt() != null ? "Halted by the kill switch: no new buys." : "The bot is off: no new buys.");
             return;
@@ -798,8 +840,12 @@ public class StockBotService {
                 + "). The bot waits for the next trading day.");
             return;
         }
+        if (a.isMonthlyEnabled() && monthly != null && entryWindow(now)) monthly.run(a, monthlyRun);
         List<Style> styles = styles(a, quote, cache, now);
-        if (styles.isEmpty()) { notes.block("Swing and intraday trading are both off: no new buys."); return; }
+        if (styles.isEmpty()) {
+            if (!a.isMonthlyEnabled()) notes.block("Swing and intraday trading are both off: no new buys.");
+            return;
+        }
         if (!entryWindow(now)) {
             if (inSession(now)) notes.detail(RunCheck.INFO, "Outside buying hours (9:30 AM to 3:10 PM): open trades are still followed up.");
             return;
@@ -811,7 +857,9 @@ public class StockBotService {
         }
         lease.require();
 
-        List<StockBotTrade> stillActive = trades.findByUserIdAndStatusIn(a.getUserId(), StockBotTrade.ACTIVE);
+        // Monthly trades are a pot of their own: they take no room, no stock and no loss limit from the other styles.
+        List<StockBotTrade> stillActive = trades.findByUserIdAndStatusIn(a.getUserId(), StockBotTrade.ACTIVE).stream()
+            .filter(t -> !t.isMonthly()).toList();
         double today = todayResult(a, now, stillActive, marks);
         if (today <= -a.getDailyLossLimitInr()) {
             notes.block("Daily loss limit reached (" + inr(today) + " today, counting open losses and estimated charges); no new buys today.");
@@ -1082,7 +1130,7 @@ public class StockBotService {
         return lastScan == null || lastScan.getEpochSecond() < settled;
     }
 
-    private static final java.time.format.DateTimeFormatter DAY_MONTH =
+    static final java.time.format.DateTimeFormatter DAY_MONTH =
         java.time.format.DateTimeFormatter.ofPattern("d MMM", java.util.Locale.ENGLISH);
     /** The last day NSE was seen trading: once it is today, there is nothing left to check. */
     private volatile LocalDate seenTradingOn;
@@ -1148,13 +1196,14 @@ public class StockBotService {
     /**
      * Today's result in the account's current mode for the daily loss limit (SB-08): trades closed
      * today, less estimated charges on them and on today's buys still open, plus the loss (never
-     * the gain) on each open trade at the price the bot judged it on this run.
+     * the gain) on each open trade at the price the bot judged it on this run. Monthly trades are
+     * not in it: twenty stocks held for months lose more than a day's limit on an ordinary bad day.
      */
     double todayResult(StockBotAccount a, ZonedDateTime now, List<StockBotTrade> active, Map<String, Double> marks) {
         Instant dayStart = now.toLocalDate().atStartOfDay(IST).toInstant();
         double result = 0;
         for (StockBotTrade t : trades.findByUserIdAndStatusAndClosedAtAfter(a.getUserId(), StockBotTrade.CLOSED, dayStart)) {
-            if (t.isLive() != a.isLive()) continue;
+            if (t.isLive() != a.isLive() || t.isMonthly()) continue;
             result += t.getPnl() - charges(t);
         }
         for (StockBotTrade t : active) {
@@ -1220,6 +1269,7 @@ public class StockBotService {
         }
         if (!StockBotTrade.OPEN.equals(t.getStatus())) return;
         Optional<StockQuoteService.Quote> q = quote.apply(t.getSymbol());
+        if (!t.isLive() && q.isPresent() && PaperSplit.follow(t, q.get().daily())) trades.save(t);
         // A live trade's stop and target are judged on Angel One's own price (SB-09). Without one
         // this run, only the signal is checked; the GTT at Angel One still guards the stop.
         double price = t.isLive() ? livePriceOrNone(s, t) : q.map(StockQuoteService.Quote::price).orElse(0.0);
@@ -1302,11 +1352,16 @@ public class StockBotService {
                 t.setNote(missed.note());
             }
         }
+        sold(t, reason, sale, at);
+        trades.save(t);
+    }
+
+    /** Marks every share of a paper trade as sold; the caller saves it. */
+    static void sold(StockBotTrade t, String reason, double price, Instant at) {
         t.setExitReason(reason);
-        StockBotOrders.sold(t, t.getQuantity(), sale, false);
+        StockBotOrders.sold(t, t.getQuantity(), price, false);
         t.setStatus(StockBotTrade.CLOSED);
         t.setClosedAt(at);
-        trades.save(t);
     }
 
     // ── Angel One session ───────────────────────────────────

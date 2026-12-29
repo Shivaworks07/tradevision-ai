@@ -40,6 +40,9 @@ public class StockBotTrade {
     public static final String SWING = "SWING";
     /** Bought on 5- or 15-minute candles and always sold the same day from 3:15 PM. */
     public static final String INTRADAY = "INTRADAY";
+    /** One of the trained model's 20 best stocks, held until it leaves the best 40 at a pick about every month. Paper only. */
+    public static final String MONTHLY = "MONTHLY";
+    public static final String SOURCE_MODEL = "MODEL";
     /** Trades that hold, or may hold, shares: they count toward the open-trade limit. */
     public static final List<String> ACTIVE = List.of(PENDING, OPEN, CLOSING);
 
@@ -47,12 +50,21 @@ public class StockBotTrade {
     private String userId;
     private boolean live;
 
-    /** SWING or INTRADAY; null on trades saved before intraday existed, which are swing trades. */
+    /** SWING, INTRADAY or MONTHLY; null on trades saved before intraday existed, which are swing trades. */
     private String style;
     /** The candle size the call was made on: 1d for swing, 5m or 15m for intraday. */
     private String interval;
 
     public boolean isIntraday() { return INTRADAY.equals(style); }
+    public boolean isMonthly() { return MONTHLY.equals(style); }
+    /** Held for days until its stop-loss, target or a sell call. */
+    public boolean isSwing() { return !isIntraday() && !isMonthly(); }
+    /** Monthly trades only: the stock's ISIN, which stays the same when its symbol changes. */
+    private String isin;
+    /** Monthly trades only: the last picks let it go, and it is sold at the next chance. */
+    private boolean leaving;
+    /** Monthly trades only: the day (IST) the bot last checked for a share split. */
+    private String splitCheckedOn;
 
     private String symbol;
     /** Angel One's names, live trades only. */
@@ -76,7 +88,7 @@ public class StockBotTrade {
     private String setup;
 
     public boolean isBreakout() { return com.tradevision.model.StockBotAccount.ENTRY_BREAKOUT.equals(setup); }
-    /** Why the bot looked at this stock: STARRED or NIFTY100 (found by the scan). */
+    /** Why the bot looked at this stock: STARRED, NIFTY100 (found by the scan) or MODEL (monthly). */
     private String source;
     /** Shares of this stock held just before the bot bought: only used to tell whether a lost buy added any. */
     private int heldBefore;
@@ -84,7 +96,7 @@ public class StockBotTrade {
     private String status = OPEN;
     /** When the status last changed through an atomic claim (see StockBotTradeRepository#transition). */
     private Instant statusChangedAt;
-    /** TARGET, STOP, SIGNAL, MANUAL, SQUARE_OFF (intraday, sold before the close) or BROKER_STOP (the GTT at Angel One sold it). */
+    /** TARGET, STOP, SIGNAL, MANUAL, SQUARE_OFF (intraday, sold before the close), REPICK (monthly, no longer among the best) or BROKER_STOP (the GTT at Angel One sold it). */
     private String exitReason;
     /** Average price of every share sold so far. */
     private double exitPrice;

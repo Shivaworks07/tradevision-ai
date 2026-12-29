@@ -2,7 +2,7 @@
   <header class="sb-header">
     <div>
       <h1>Stock bot</h1>
-      <p>Buys your starred NSE stocks (and, if you choose, the Nifty 100) on confident BUY calls and sells at the stop-loss, the first target, or when the call turns to SELL. Two styles, each with its own switch: <b>swing</b> trades on daily candles are held for days; <b>intraday</b> trades on 5- or 15-minute candles buy opening-range breakouts (or confident buy calls, if you choose) and are always sold the same day. Buys only. It runs on the server every 5 minutes while NSE is open.</p>
+      <p>Buys your starred NSE stocks (and, if you choose, the Nifty 100) on confident BUY calls and sells at the stop-loss, the first target, or when the call turns to SELL. Three styles, each with its own switch: <b>swing</b> trades on daily candles are held for days; <b>intraday</b> trades on 5- or 15-minute candles buy opening-range breakouts (or confident buy calls, if you choose) and are always sold the same day; <b>monthly</b> picks hold the trained model's best stocks on practice money. Buys only. It runs on the server every 5 minutes while NSE is open.</p>
     </div>
     @if (view(); as v) {
       <div class="sb-chips">
@@ -132,6 +132,7 @@
               <label>Minimum confidence (%)
                 <input name="minConfidence" type="number" min="55" max="95" [(ngModel)]="minConfidence">
               </label>
+              <small class="sb-sub full">Small trades lose more to charges. Buying and selling costs about 0.93% of a ₹5,000 trade, 0.62% of ₹15,000 and 0.36% of ₹50,000.</small>
             </div>
           }
         </fieldset>
@@ -193,6 +194,28 @@
                 <input type="checkbox" name="intradayHourTrendFilter" [(ngModel)]="intradayHourTrendFilter" class="sb-toggle">
               </label>
               <p class="sb-sub">Intraday is for practice: on 2 years of Nifty 100 hourly prices (to December 2026), none of the 47 ways of picking trades we tested, breakouts included, made money in both years after charges and slippage. A ₹5,000 trade costs about ₹14 in charges. Brokerage is 0.1% of each order, at least ₹5 and at most ₹20.</p>
+            </div>
+          }
+        </fieldset>
+
+        <fieldset class="sb-style full">
+          <legend>
+            <label class="sb-toggle-row">
+              <span><b>Monthly picks</b><small>The trained model's {{ v.monthlyStocks || 20 }} best stocks, picked again about once a month. A stock is held until a later pick drops it. Paper mode only for now.</small></span>
+              <input type="checkbox" name="monthlyEnabled" [(ngModel)]="monthlyEnabled" class="sb-toggle" aria-label="Monthly picks">
+            </label>
+          </legend>
+          @if (monthlyEnabled) {
+            @if (mode === 'LIVE') {
+              <p class="sb-warn" role="note">Monthly picks run in paper mode only for now. While live is on, the bot makes no monthly buys.</p>
+            }
+            <div class="sb-style-fields">
+              <label>Amount per stock (₹)
+                <input name="monthlyPerStockInr" type="number" min="1000" max="200000" step="500" [(ngModel)]="monthlyPerStockInr">
+                <small class="sb-sub">{{ inr(monthlyPerStockInr * (v.monthlyStocks || 20)) }} of practice money for {{ v.monthlyStocks || 20 }} stocks.</small>
+              </label>
+              @if (v.monthlyEnabled) { <p class="sb-sub sb-monthly-now full" role="status">{{ monthlyStatus(v) }}</p> }
+              <p class="sb-sub full">On past prices, after charges, these picks made about 25% a year in 2016 to 2021 and 20% in 2022 to 2026. A NIFTY 50 fund made 15.5% and 9.1%. At their worst they were down 29%, and part of the lead could be luck, so they run on practice money first. They have no stop-loss, and the daily loss limit and market filters below don't apply to them. Turning this off stops new picks; stocks already held stay until you sell them.</p>
             </div>
           }
         </fieldset>
@@ -291,18 +314,26 @@
           <div class="sb-tile"><span>P&amp;L after charges</span><b [class.pos]="v.summary.netPnl > 0" [class.neg]="v.summary.netPnl < 0">{{ signedInr(v.summary.netPnl) }}</b></div>
         }
       </div>
-      @if (v.summaryByStyle; as by) {
-        @if (by.INTRADAY.open + by.INTRADAY.closed > 0) {
-          <ul class="sb-by-style" aria-label="Results by style">
-            <li><b>Swing</b> {{ by.SWING.open }} open · {{ by.SWING.closed }} closed · win rate {{ by.SWING.winRate === null ? '—' : by.SWING.winRate + '%' }} · <span [class.pos]="net(by.SWING) > 0" [class.neg]="net(by.SWING) < 0">{{ signedInr(net(by.SWING)) }}</span>@if (by.SWING.netPnl !== undefined) { <small class="sb-sub-inline">after charges</small> }</li>
-            <li><b>Intraday</b> {{ by.INTRADAY.open }} open · {{ by.INTRADAY.closed }} closed · win rate {{ by.INTRADAY.winRate === null ? '—' : by.INTRADAY.winRate + '%' }} · <span [class.pos]="net(by.INTRADAY) > 0" [class.neg]="net(by.INTRADAY) < 0">{{ signedInr(net(by.INTRADAY)) }}</span>@if (by.INTRADAY.netPnl !== undefined) { <small class="sb-sub-inline">after charges</small> }</li>
-          </ul>
-        }
+      @if (styles().length > 1 || styles()[0]?.key === 'MONTHLY') {
+        <ul class="sb-by-style" aria-label="Results by style">
+          @for (s of styles(); track s.key) {
+            <li><b>{{ s.name }}</b> {{ s.sum.open }} open@if (s.openPnl !== null) {{{ ' ' }}(<span [class.pos]="s.openPnl > 0" [class.neg]="s.openPnl < 0">{{ signedInr(s.openPnl) }}</span> now)} · {{ s.sum.closed }} closed@if (s.sum.closed) {{{ ' ' }}· win rate {{ s.sum.winRate }}% · <span [class.pos]="net(s.sum) > 0" [class.neg]="net(s.sum) < 0">{{ signedInr(net(s.sum)) }}</span>@if (s.sum.netPnl !== undefined) {{{ ' ' }}<small>after charges</small>}}</li>
+          }
+        </ul>
       }
 
       @if (v.trades.length === 0) {
+        @if (v.monthlyEnabled) { <p class="sb-desc">Monthly picks: {{ monthlyStatus(v) }}</p> }
         <p class="sb-desc">No trades yet. Star some NSE stocks or choose the Nifty 100 scan, turn the bot on, and it will buy when one gets a BUY call of at least {{ (v.swingEnabled ?? true) ? v.minConfidence : v.intradayMinConfidence }}%.</p>
       } @else {
+        @if (styles().length > 1) {
+          <div class="sb-filter" role="group" aria-label="Show trades of">
+            <button type="button" [attr.aria-pressed]="shown() === null" (click)="shown.set(null)">All {{ v.trades.length }}</button>
+            @for (s of styles(); track s.key) {
+              <button type="button" [attr.aria-pressed]="shown() === s.key" (click)="shown.set(s.key)">{{ s.name }} {{ s.count }}</button>
+            }
+          </div>
+        }
         @if (pricesAt(); as at) {
           <p class="sb-live-note">
             <span class="sb-live-dot" [class.on]="nseOpen()" aria-hidden="true"></span>
@@ -321,7 +352,7 @@
                   <td role="cell">
                     <b>{{ t.symbol }}</b>
                     <span class="sb-tag" [class.live]="t.live">{{ t.live ? 'Live' : 'Paper' }}</span>
-                    <span class="sb-tag" [class.intraday]="t.style === 'INTRADAY'">{{ styleLabel(t) }}</span>
+                    <span class="sb-tag" [class.intraday]="t.style === 'INTRADAY'" [class.monthly]="t.style === 'MONTHLY'">{{ styleLabel(t) }}</span>
                     @if (t.source === 'NIFTY100') { <span class="sb-tag scan" title="Found by the Nifty 100 scan">Scan</span> }
                     <small class="sb-sub">{{ when(t.openedAt) }} · {{ callLabel(t) }}</small>
                   </td>
@@ -336,8 +367,8 @@
                       <small class="sb-sub">sold</small>
                     } @else { — }
                   </td>
-                  <td role="cell" data-label="Stop">{{ inr(t.stopLoss) }}@if (distance(t, 'stop'); as d) {<small class="sb-sub" [class.neg]="d === 'reached'">{{ d }}</small>}</td>
-                  <td role="cell" data-label="Target">{{ inr(t.target) }}@if (distance(t, 'target'); as d) {<small class="sb-sub" [class.pos]="d === 'reached'">{{ d }}</small>}</td>
+                  <td role="cell" data-label="Stop">{{ t.style === 'MONTHLY' ? 'None' : inr(t.stopLoss) }}@if (distance(t, 'stop'); as d) {<small class="sb-sub" [class.neg]="d === 'reached'">{{ d }}</small>}</td>
+                  <td role="cell" data-label="Target">{{ t.style === 'MONTHLY' ? 'None' : inr(t.target) }}@if (distance(t, 'target'); as d) {<small class="sb-sub" [class.pos]="d === 'reached'">{{ d }}</small>}</td>
                   <td role="cell" data-label="P&amp;L" [class.pos]="(livePnl(t) ?? t.pnl ?? 0) > 0" [class.neg]="(livePnl(t) ?? t.pnl ?? 0) < 0">{{ t.status === 'CLOSED' ? signedInr(t.pnl) : signedInr(livePnl(t)) }}@if (livePnl(t) !== null) {<small class="sb-sub" [class.pos]="livePnl(t)! > 0" [class.neg]="livePnl(t)! < 0">{{ signedPct(livePnlPct(t)) }} so far</small>}@if (netPnl(t); as n) {<small class="sb-sub" [class.pos]="n > 0" [class.neg]="n < 0" title="After estimated Angel One charges">{{ signedInr(n) }} after charges</small>}</td>
                   <td role="cell">
                     <span class="sb-status" [attr.data-s]="t.needsReview && t.status !== 'CLOSED' && t.status !== 'FAILED' ? 'REVIEW' : t.status">{{ statusLabel(t) }}</span>

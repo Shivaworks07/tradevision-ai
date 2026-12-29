@@ -72,6 +72,18 @@ public class StockBotAccount {
     /** When the last intraday Nifty 100 scan ran; at most every 15 minutes, like the swing scan. */
     private Instant lastIntradayScanAt;
 
+    /**
+     * Monthly trades: the trained model's 20 best stocks, picked again every 20 trading days. Paper
+     * mode only. They have their own money and are not counted in the daily loss limit.
+     */
+    private boolean monthlyEnabled = false;
+    private double monthlyPerStockInr = 12_500;
+    /** The trading day whose close the last picks were made from; null picks on the next run. */
+    private String monthlyPickedOn;
+    /** Picks not bought yet, and the one day (IST) they are tried on. */
+    private java.util.List<MonthlyPick> monthlyToBuy = new java.util.ArrayList<>();
+    private String monthlyBuyOn;
+
     public static final String INTERVAL_5M = "5m";
     public static final String INTERVAL_15M = "15m";
     /** No new buys for the rest of the day once today's closed trades lose this much. */
@@ -109,6 +121,14 @@ public class StockBotAccount {
 
     public boolean hasCredentials() {
         return encryptedApiKey != null && encryptedPin != null && encryptedTotpSecret != null && clientCode != null;
+    }
+
+    /** A stock the model picked: its place in the ranking, 1 for the best. */
+    @Data @NoArgsConstructor @lombok.AllArgsConstructor
+    public static class MonthlyPick {
+        private String symbol;
+        private String isin;
+        private int rank;
     }
 
     /** One line of a run: what the bot did not do, and why. */

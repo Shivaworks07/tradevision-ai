@@ -252,6 +252,56 @@ describe('StockBotComponent', () => {
     expect(fixture.nativeElement.querySelector('.sb-by-style').textContent).toContain('Intraday');
   });
 
+  const monthlyTrade = (id: string, symbol: string, over: object = {}) => ({ id, live: false, style: 'MONTHLY' as const, interval: '1d', symbol,
+    quantity: 10, entryPrice: 1000, entryConfirmed: true, stopLoss: 0, target: 0, confidence: 0, signal: "Model's no. 3", source: 'MODEL' as const,
+    status: 'OPEN' as const, openedAt: '2026-12-30T04:05:00Z', ...over });
+  const none = { open: 0, closed: 0, wins: 0, pnl: 0, winRate: null };
+
+  it('shows monthly picks without a stop or target, with their own result, and lists one style at a time', () => {
+    stockPrices.and.returnValue(of({ GLAND: { price: 1050, changePct: 1, time: Date.now() }, NYKAA: { price: 990, changePct: -1, time: Date.now() }, TCS: { price: 3500, changePct: 0, time: Date.now() } }));
+    create(baseView({
+      summaryByStyle: { SWING: { ...none, open: 1 }, INTRADAY: none, MONTHLY: { open: 2, closed: 1, wins: 1, pnl: 300, winRate: 100, netPnl: 210 } },
+      trades: [
+        monthlyTrade('m1', 'GLAND'), monthlyTrade('m2', 'NYKAA', { leaving: true }),
+        monthlyTrade('m3', 'SBC', { status: 'CLOSED', exitReason: 'REPICK', exitPrice: 1030, pnl: 300 }),
+        { id: 's1', live: false, symbol: 'TCS', quantity: 1, entryPrice: 3500, entryConfirmed: true, stopLoss: 3400, target: 3600,
+          confidence: 76, signal: 'BUY', status: 'OPEN', openedAt: '2026-12-21T06:00:00Z' },
+      ],
+    }));
+    const el: HTMLElement = fixture.nativeElement;
+    const text = (x: Element) => x.textContent!.replace(/\s+/g, ' ').trim();
+    const rows = () => Array.from(el.querySelectorAll('tbody tr'), text);
+    expect(rows()[0]).toMatch(/^GLAND ?Paper ?Monthly.*Model's no\. 3 ?10 ?₹1,000 ?₹1,050.*None ?None ?\+₹500/);
+    expect(rows()[1]).toContain('Selling next');
+    expect(rows()[3]).toContain('Dropped by the model');
+    expect(Array.from(el.querySelectorAll('.sb-by-style li'), text)).toEqual([
+      'Swing 1 open (₹0 now) · 0 closed', 'Monthly 2 open (+₹400 now) · 1 closed · win rate 100% · +₹210 after charges']);
+
+    const filter = Array.from(el.querySelectorAll<HTMLButtonElement>('.sb-filter button'));
+    expect(filter.map(text)).toEqual(['All 4', 'Swing 1', 'Monthly 3']);
+    filter[2].click();
+    fixture.detectChanges();
+    expect(rows().length).toBe(3);
+    expect(filter[2].getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('says where the monthly picks stand and sends their settings', () => {
+    create(baseView({ botEnabled: true, monthlyEnabled: true, monthlyPerStockInr: 15000, monthlyStocks: 20, monthlyPickedOn: '2026-12-29', monthlyNextPickIn: 1, monthlyToBuy: ['NYKAA'] }));
+    const el: HTMLElement = fixture.nativeElement;
+    expect(el.querySelector('.sb-monthly-now')!.textContent).toBe('Picked from the close on 29 Dec. Picks again in 1 trading day. Still trying to buy today: NYKAA.');
+    expect(el.textContent).toContain('₹3,00,000 of practice money for 20 stocks');
+    expect(comp.monthlyStatus(baseView({ botEnabled: true, monthlyEnabled: true, monthlyNextPickIn: 0 }))).toContain('from 9:30 AM on the next trading day');
+    expect(comp.monthlyStatus(baseView({ monthlyEnabled: true }))).toContain('Turn the bot on');
+    api.saveSettings.and.returnValue(of({ success: true, message: 'Saved.', data: baseView() }));
+    comp.save();
+    expect(api.saveSettings).toHaveBeenCalledWith(jasmine.objectContaining({ monthlyEnabled: true, monthlyPerStockInr: 15000 }));
+  });
+
+  it('warns that monthly picks are paper only while live is chosen', () => {
+    create(baseView({ connected: true, live: true, monthlyEnabled: true }));
+    expect(fixture.nativeElement.textContent).toContain('Monthly picks run in paper mode only for now');
+  });
+
   it('lists trades with their outcome and P&L', () => {
     create(baseView({
       connected: true,

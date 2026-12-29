@@ -7,7 +7,7 @@ import com.tradevision.model.StockBotAccount;
  * minutes; saving that whole copy would undo a kill switch or setting the user changed meanwhile.
  */
 public interface StockBotAccountRepositoryCustom {
-    /** Saves what a run found (last run, scan and sign-in times, notes, errors) and nothing else. */
+    /** Saves what a run found (last run, scan and sign-in times, monthly picks, notes, errors) and nothing else. */
     void saveRun(StockBotAccount account);
 
     /** Turns the bot off and nothing else: used when Angel One refuses the sign-in. */

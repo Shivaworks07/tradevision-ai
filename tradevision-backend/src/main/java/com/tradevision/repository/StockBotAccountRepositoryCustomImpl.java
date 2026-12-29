@@ -23,6 +23,9 @@ public class StockBotAccountRepositoryCustomImpl implements StockBotAccountRepos
             .set("dayLog", a.getDayLog())
             .set("lastScanAt", a.getLastScanAt())
             .set("lastIntradayScanAt", a.getLastIntradayScanAt())
+            .set("monthlyPickedOn", a.getMonthlyPickedOn())
+            .set("monthlyToBuy", a.getMonthlyToBuy())
+            .set("monthlyBuyOn", a.getMonthlyBuyOn())
             .set("lastLoginAt", a.getLastLoginAt())
             .set("lastError", a.getLastError())
             .set("lastErrorAt", a.getLastErrorAt()), StockBotAccount.class);

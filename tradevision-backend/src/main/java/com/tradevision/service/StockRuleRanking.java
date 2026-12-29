@@ -33,7 +33,7 @@ final class StockRuleRanking {
     /** Trading days to load: a year for the winners rule plus room for days a stock didn't trade. */
     static final int DAYS = 290;
     static final int UNIVERSE = 300;
-    private static final int MIN_DAYS_LISTED = 260;
+    static final int MIN_DAYS_LISTED = 260;
     private static final float MIN_PRICE = 20;
     private static final int BINS = 32;
     private static final double NAN = Double.NaN;

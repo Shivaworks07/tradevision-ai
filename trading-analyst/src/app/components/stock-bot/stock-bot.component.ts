@@ -3,7 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Subscription, interval } from 'rxjs';
-import { StockBotService, StockBotSummary, StockBotTrade, StockBotView } from '../../services/stock-bot.service';
+import { StockBotService, StockBotStyle, StockBotSummary, StockBotTrade, StockBotView } from '../../services/stock-bot.service';
 import { LiveDataService, StockPrice } from '../../services/live-data.service';
 import { BrokerService } from '../../services/broker.service';
 import { MarketHoursService } from '../../services/market-hours.service';
@@ -32,14 +32,22 @@ export class StockBotComponent implements OnInit, OnDestroy {
   prices = signal<Record<string, StockPrice>>({});
   nseOpen = computed(() => this.hours.nse().open);
   /** Open trades' profit or loss at the latest prices, before charges; null until every one has a price. */
-  openPnl = computed(() => {
-    const open = (this.view()?.trades ?? []).filter(t => t.status === 'OPEN' && this.isHeld(t)).map(t => this.livePnl(t));
-    return open.length && open.every(p => p !== null) ? open.reduce((a, b) => a! + b!, 0) : null;
+  openPnl = computed(() => this.openPnlOf(this.view()?.trades ?? []));
+  /** Each style that has traded, for the results by style and the filter over the list. */
+  styles = computed(() => {
+    const by = this.view()?.summaryByStyle, trades = this.view()?.trades ?? [];
+    return ([['SWING', 'Swing'], ['INTRADAY', 'Intraday'], ['MONTHLY', 'Monthly']] as const).flatMap(([key, name]) => {
+      const own = trades.filter(t => this.styleOf(t) === key), sum = by?.[key];
+      return own.length && sum ? [{ key, name, sum, count: own.length, openPnl: this.openPnlOf(own) }] : [];
+    });
   });
+  /** The style whose trades are listed; null lists all. */
+  shown = signal<StockBotStyle | null>(null);
   /** Trades still running first, then finished ones; newest first in each group, as the server sends them. */
   trades = computed(() => {
     const done = (t: StockBotTrade) => t.status === 'CLOSED' || t.status === 'FAILED' ? 1 : 0;
-    return [...(this.view()?.trades ?? [])].sort((a, b) => done(a) - done(b));
+    const style = this.styles().some(s => s.key === this.shown()) ? this.shown() : null;
+    return (this.view()?.trades ?? []).filter(t => !style || this.styleOf(t) === style).sort((a, b) => done(a) - done(b));
   });
   pricesAt = computed(() => Math.max(0, ...this.held().map(s => this.prices()[s]?.time ?? 0)) || null);
 
@@ -73,6 +81,8 @@ export class StockBotComponent implements OnInit, OnDestroy {
   intradayBreadthFilter = true;
   intradayVwapFilter = true;
   intradayHourTrendFilter = false;
+  monthlyEnabled = false;
+  monthlyPerStockInr = 12500;
   watchList: 'STARRED' | 'STARRED_NIFTY100' = 'STARRED';
   niftyTrendFilter = false;
   strengthFilter = false;
@@ -105,6 +115,13 @@ export class StockBotComponent implements OnInit, OnDestroy {
   }
 
   isHeld(t: StockBotTrade): boolean { return (t.status === 'OPEN' || t.status === 'CLOSING') && t.entryConfirmed !== false; }
+
+  styleOf(t: StockBotTrade): StockBotStyle { return t.style ?? 'SWING'; }
+
+  private openPnlOf(trades: StockBotTrade[]): number | null {
+    const open = trades.filter(t => t.status === 'OPEN' && this.isHeld(t)).map(t => this.livePnl(t));
+    return open.length && open.every(p => p !== null) ? open.reduce((a, b) => a! + b!, 0) : null;
+  }
 
   private loadPrices() {
     const held = this.held();
@@ -140,6 +157,8 @@ export class StockBotComponent implements OnInit, OnDestroy {
     this.intradayBreadthFilter = v.intradayBreadthFilter ?? true;
     this.intradayVwapFilter = v.intradayVwapFilter ?? true;
     this.intradayHourTrendFilter = !!v.intradayHourTrendFilter;
+    this.monthlyEnabled = !!v.monthlyEnabled;
+    this.monthlyPerStockInr = v.monthlyPerStockInr ?? 12500;
     this.watchList = v.watchList ?? 'STARRED';
     this.niftyTrendFilter = !!v.niftyTrendFilter;
     this.strengthFilter = !!v.strengthFilter;
@@ -203,6 +222,8 @@ export class StockBotComponent implements OnInit, OnDestroy {
       intradayBreadthFilter: this.intradayBreadthFilter,
       intradayVwapFilter: this.intradayVwapFilter,
       intradayHourTrendFilter: this.intradayHourTrendFilter,
+      monthlyEnabled: this.monthlyEnabled,
+      monthlyPerStockInr: Number(this.monthlyPerStockInr),
       watchList: this.watchList,
       niftyTrendFilter: this.niftyTrendFilter,
       strengthFilter: this.strengthFilter,
@@ -326,7 +347,7 @@ export class StockBotComponent implements OnInit, OnDestroy {
   /** How far the latest price is from the stop or target: "3.6% away", or "reached". Empty without a price. */
   distance(t: StockBotTrade, level: 'stop' | 'target'): string {
     const p = this.livePrice(t)?.price;
-    if (!p) return '';
+    if (!p || t.style === 'MONTHLY') return '';
     const gap = (level === 'stop' ? p - t.stopLoss : t.target - p) / p * 100;
     return gap > 0 ? `${gap.toFixed(1)}% away` : 'reached';
   }
@@ -343,14 +364,24 @@ export class StockBotComponent implements OnInit, OnDestroy {
 
   /** "BUY 72%", or what the breakout was, for a trade's second line. */
   callLabel(t: StockBotTrade): string {
-    return t.setup === 'BREAKOUT' ? t.signal : `${t.signal} ${t.confidence}%`;
+    return t.setup === 'BREAKOUT' || t.style === 'MONTHLY' ? t.signal : `${t.signal} ${t.confidence}%`;
   }
 
   /** The style's result after charges, falling back to before charges from an older server. */
   net(s: StockBotSummary): number { return s.netPnl ?? s.pnl; }
 
-  /** "Intraday 15m" or "Swing", for a trade's tag. */
+  /** Where monthly picks stand, in one line. */
+  monthlyStatus(v: StockBotView): string {
+    if (!v.monthlyPickedOn || !v.monthlyNextPickIn) {
+      return v.botEnabled ? 'The next picks are made and bought from 9:30 AM on the next trading day.' : 'Turn the bot on to start picking.';
+    }
+    const waiting = v.monthlyToBuy?.length ? ` Still trying to buy today: ${v.monthlyToBuy.join(', ')}.` : '';
+    return `Picked from the close on ${this.day(v.monthlyPickedOn)}. Picks again in ${v.monthlyNextPickIn} trading ${v.monthlyNextPickIn === 1 ? 'day' : 'days'}.${waiting}`;
+  }
+
+  /** "Intraday 15m", "Monthly" or "Swing", for a trade's tag. */
   styleLabel(t: StockBotTrade): string {
+    if (t.style === 'MONTHLY') return 'Monthly';
     return t.style === 'INTRADAY' ? 'Intraday' + (t.interval ? ' ' + t.interval : '') : 'Swing';
   }
 
@@ -366,8 +397,9 @@ export class StockBotComponent implements OnInit, OnDestroy {
     if (t.needsReview && t.status !== 'CLOSED' && t.status !== 'FAILED') return 'Check needed';
     if (t.status === 'PENDING') return 'Buying';
     if (t.status === 'CLOSING') return 'Selling';
+    if (t.status === 'OPEN' && t.leaving) return 'Selling next';
     if (t.status === 'OPEN') return t.live && !t.entryConfirmed ? 'Buying' : 'Open';
     if (t.status === 'FAILED') return 'Failed';
-    return ({ TARGET: 'Target hit', STOP: 'Stop-loss', SIGNAL: 'Call turned', MANUAL: 'Sold by you', BROKER_STOP: 'Stop at Angel One', SQUARE_OFF: 'Sold before close' } as Record<string, string>)[t.exitReason || ''] || 'Closed';
+    return ({ TARGET: 'Target hit', STOP: 'Stop-loss', SIGNAL: 'Call turned', MANUAL: 'Sold by you', BROKER_STOP: 'Stop at Angel One', SQUARE_OFF: 'Sold before close', REPICK: 'Dropped by the model' } as Record<string, string>)[t.exitReason || ''] || 'Closed';
   }
 }

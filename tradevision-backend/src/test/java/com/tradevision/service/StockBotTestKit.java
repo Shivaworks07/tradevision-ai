@@ -94,6 +94,9 @@ class StockBotTestKit {
             account.setLastRunChecks(a.getLastRunChecks());
             account.setLastScanAt(a.getLastScanAt());
             account.setLastIntradayScanAt(a.getLastIntradayScanAt());
+            account.setMonthlyPickedOn(a.getMonthlyPickedOn());
+            account.setMonthlyToBuy(a.getMonthlyToBuy());
+            account.setMonthlyBuyOn(a.getMonthlyBuyOn());
             account.setLastLoginAt(a.getLastLoginAt());
             account.setLastError(a.getLastError());
             account.setLastErrorAt(a.getLastErrorAt());
